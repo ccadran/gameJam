@@ -1,0 +1,103 @@
+import type { FolderApi } from "tweakpane";
+import Experience from "../Experience/Experience";
+import type InputSource from "./InputSource";
+import type { ButtonState, InputState } from "./InputState";
+import KeyboardSource from "./KeyboardSource";
+
+export default class InputManager {
+  public readonly state: InputState = {
+    move: { x: 0, y: 0 },
+    grab: { pressed: false, justPressed: false },
+    use: { pressed: false, justPressed: false },
+    ears: 0,
+    mouth: 0,
+    eyes: 0,
+  };
+
+  private sources: InputSource[];
+  private debugFolder: FolderApi | null = null;
+
+  constructor() {
+    this.sources = [new KeyboardSource()];
+
+    this.setDebug();
+  }
+
+  private setDebug(): void {
+    const ui = new Experience().debug.ui;
+    if (!ui) return;
+
+    this.debugFolder = ui.addFolder({ title: "Input", expanded: false });
+    this.debugFolder.addBinding(this.state.move, "x", {
+      label: "move x",
+      readonly: true,
+    });
+    this.debugFolder.addBinding(this.state.move, "y", {
+      label: "move y",
+      readonly: true,
+    });
+    this.debugFolder.addBinding(this.state.grab, "pressed", {
+      label: "grab",
+      readonly: true,
+    });
+    this.debugFolder.addBinding(this.state.use, "pressed", {
+      label: "use",
+      readonly: true,
+    });
+    for (const sense of ["ears", "mouth", "eyes"] as const) {
+      this.debugFolder.addBinding(this.state, sense, {
+        readonly: true,
+        view: "graph",
+        min: 0,
+        max: 1,
+      });
+    }
+  }
+
+  private updateButton(button: ButtonState, pressed: boolean): void {
+    button.justPressed = pressed && !button.pressed;
+    button.pressed = pressed;
+  }
+
+  public update(): void {
+    let moveX = 0;
+    let moveY = 0;
+    let moveMagnitude = 0;
+    let grab = false;
+    let use = false;
+    let ears = 0;
+    let mouth = 0;
+    let eyes = 0;
+
+    for (const source of this.sources) {
+      source.update();
+      const raw = source.raw;
+
+      const magnitude = raw.move.x * raw.move.x + raw.move.y * raw.move.y;
+      if (magnitude > moveMagnitude) {
+        moveMagnitude = magnitude;
+        moveX = raw.move.x;
+        moveY = raw.move.y;
+      }
+
+      grab ||= raw.grab;
+      use ||= raw.use;
+      ears = Math.max(ears, raw.ears);
+      mouth = Math.max(mouth, raw.mouth);
+      eyes = Math.max(eyes, raw.eyes);
+    }
+
+    this.state.move.x = moveX;
+    this.state.move.y = moveY;
+    this.updateButton(this.state.grab, grab);
+    this.updateButton(this.state.use, use);
+    this.state.ears = ears;
+    this.state.mouth = mouth;
+    this.state.eyes = eyes;
+  }
+
+  public destroy(): void {
+    for (const source of this.sources) source.destroy();
+    this.debugFolder?.dispose();
+  }
+}
