@@ -27,7 +27,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 
 - three.js 0.187, TypeScript (strict, `noUnusedLocals`/`noUnusedParameters`), Vite, SCSS. Package manager: **pnpm**.
 - Runtime deps: `three`, `gsap`, `tweakpane`. Scripts: `pnpm dev`, `pnpm build` (`tsc && vite build`), `pnpm preview`, `pnpm format`.
-- GLB models compressed with Draco, animations made in Blender.
+- GLB models compressed with Draco, animations made in Blender. `Resources` decodes Draco with the decoder served locally from `public/draco/` (works offline on the cabinet). Those files are copied from `node_modules/three/examples/jsm/libs/draco/gltf/`: copy them again when upgrading three.
 - No physics engine: simple player/wall collisions only.
 
 ### Architecture
