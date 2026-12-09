@@ -2,10 +2,11 @@ import Experience from "../../Experience/Experience";
 import * as THREE from "three";
 import Environment from "./Environment";
 import House from "./House";
+import Collisions from "./Collisions";
+import Player from "../Player/Player";
+import Senses from "../Senses/Senses";
 import Doors from "../Interactables/Doors";
 import type Resources from "../../Utils/Resources";
-
-const DOLL_EYE_HEIGHT = 1.1;
 
 export default class World {
   experience: Experience;
@@ -13,7 +14,11 @@ export default class World {
   resources: Resources;
   environment: Environment;
   house: House;
+  collisions: Collisions;
   doors: Doors;
+  player: Player;
+  senses: Senses;
+  private unsubscribeUsed: () => void;
 
   constructor() {
     this.experience = new Experience();
@@ -21,29 +26,41 @@ export default class World {
     this.resources = this.experience.resources;
     this.environment = new Environment();
     this.house = new House();
+    this.collisions = new Collisions(this.house);
     this.doors = new Doors(this.house);
+    this.player = new Player(this.collisions, this.house);
+    this.senses = new Senses();
 
-    this.placeCameraAtSpawn();
+    this.unsubscribeUsed = this.connectDoors();
   }
 
-  // Temporary: the camera stays at the spawn until a Player class drives it
-  private placeCameraAtSpawn(): void {
-    const spawn = this.house.getMarker("SPAWN_player");
-    const camera = this.experience.camera.instance;
+  private connectDoors(): () => void {
+    for (const door of this.doors.doors) this.player.registerUsable(door);
 
-    spawn.getWorldPosition(camera.position);
-    camera.position.y += DOLL_EYE_HEIGHT;
-    spawn.getWorldQuaternion(camera.quaternion);
+    return this.player.on("used", ({ targetId, itemId }) => {
+      if (this.doors.use(targetId, itemId) === "unlocked") {
+        this.player.consumeHeldItem();
+      }
+    });
   }
 
   public reset(): void {
     this.doors.reset();
+    this.player.reset();
+    this.senses.reset();
   }
 
-  public update(): void {}
+  public update(): void {
+    this.collisions.update();
+    this.player.update();
+    this.senses.update();
+  }
 
   public destroy(): void {
+    this.unsubscribeUsed();
     this.doors.destroy();
+    this.player.destroy();
+    this.senses.destroy();
     this.house.destroy();
     this.environment.destroy();
   }

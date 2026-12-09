@@ -1,0 +1,118 @@
+import type { FolderApi } from "tweakpane";
+import Experience from "../../Experience/Experience";
+import type { InputState } from "../../Input/InputState";
+import type Time from "../../Utils/Time";
+import Ears from "./Ears";
+import Eyes from "./Eyes";
+import Mouth from "./Mouth";
+import type SenseCover from "./SenseCover";
+
+export default class Senses {
+  public readonly ears = new Ears();
+  public readonly mouth = new Mouth();
+  public readonly eyes = new Eyes();
+  public nannyNear = false;
+
+  private input: InputState;
+  private time: Time;
+  private debugFolder: FolderApi | null = null;
+
+  constructor() {
+    const experience = new Experience();
+    this.input = experience.input.state;
+    this.time = experience.time;
+
+    this.setDebug();
+  }
+
+  private setDebug(): void {
+    const ui = new Experience().debug.ui;
+    if (!ui) return;
+
+    this.debugFolder = ui.addFolder({ title: "Senses", expanded: false });
+    this.debugFolder.addBinding(this, "nannyNear", { label: "nanny near" });
+
+    const ears = this.debugFolder.addFolder({ title: "Ears" });
+    this.addCoverDebug(ears, this.ears.cover);
+    ears.addBinding(this.ears, "phase", { readonly: true });
+    ears.addBinding(this.ears, "tinnitus", { readonly: true });
+    ears.addBinding(this.ears, "cueDuration", { min: 0, max: 5 });
+    ears.addBinding(this.ears, "screamDuration", { min: 0.5, max: 5 });
+    ears
+      .addButton({ title: "Trigger scream" })
+      .on("click", () => this.ears.triggerScream());
+
+    const mouth = this.debugFolder.addFolder({ title: "Mouth" });
+    this.addCoverDebug(mouth, this.mouth.cover);
+    mouth.addBinding(this.mouth, "breathing", {
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 1,
+    });
+    mouth.addBinding(this.mouth, "gasping", { readonly: true });
+    mouth.addBinding(this.mouth, "calmLevel", { min: 0, max: 1 });
+    mouth.addBinding(this.mouth, "panicLevel", { min: 0, max: 1 });
+    mouth.addBinding(this.mouth, "riseSpeed", { min: 0, max: 2 });
+    mouth.addBinding(this.mouth, "fallSpeed", { min: 0, max: 2 });
+    mouth.addBinding(this.mouth, "gaspDuration", { min: 0, max: 5 });
+
+    const eyes = this.debugFolder.addFolder({ title: "Eyes" });
+    this.addCoverDebug(eyes, this.eyes.cover);
+    eyes.addBinding(this.eyes, "madness", {
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 1,
+    });
+    eyes.addBinding(this.eyes, "mad", { readonly: true });
+    eyes.addBinding(this.eyes, "nextScreamerIn", { readonly: true });
+    eyes.addBinding(this.eyes, "baseGrowth", { min: 0, max: 0.05 });
+    eyes.addBinding(this.eyes, "growthRamp", { min: 0, max: 0.001 });
+    eyes.addBinding(this.eyes, "recoverySpeed", { min: 0, max: 0.5 });
+    eyes.addBinding(this.eyes, "screamerBump", { min: 0, max: 0.5 });
+    eyes.addBinding(this.eyes, "coveredAttenuation", { min: 0, max: 1 });
+    eyes.addBinding(this.eyes, "maxInterval", { min: 1, max: 120 });
+    eyes.addBinding(this.eyes, "minInterval", { min: 1, max: 60 });
+    eyes
+      .addButton({ title: "Trigger screamer" })
+      .on("click", () => this.eyes.triggerScreamer());
+
+    this.debugFolder
+      .addButton({ title: "Reset senses" })
+      .on("click", () => this.reset());
+  }
+
+  private addCoverDebug(folder: FolderApi, cover: SenseCover): void {
+    folder.addBinding(cover, "covered", { readonly: true });
+    folder.addBinding(cover, "reserve", {
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 1,
+    });
+    folder.addBinding(cover, "exhausted", { readonly: true });
+    folder.addBinding(cover, "threshold", { min: 0, max: 1 });
+    folder.addBinding(cover, "maxDuration", { min: 1, max: 30 });
+    folder.addBinding(cover, "rechargeDuration", { min: 1, max: 30 });
+    folder.addBinding(cover, "unlockReserve", { min: 0, max: 1 });
+  }
+
+  public update(): void {
+    const delta = this.time.delta;
+    this.ears.update(this.input.ears, delta);
+    this.mouth.update(this.input.mouth, this.nannyNear, delta);
+    this.eyes.update(this.input.eyes, delta);
+  }
+
+  public reset(): void {
+    this.ears.reset();
+    this.mouth.reset();
+    this.eyes.reset();
+    this.nannyNear = false;
+  }
+
+  public destroy(): void {
+    this.debugFolder?.dispose();
+  }
+}

@@ -11,7 +11,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 
 **Player 1: body**
 
-- First-person, tank controls on the joystick, constant speed, fixed forward gaze.
+- First-person, tank controls on joystick 1 at constant speed (slower backwards). P1 uses both hands: joystick 2 moves the gaze (yaw and pitch, limited) and it springs back to the body's facing when released.
 - Grab button and use button, no drop: a grabbed object is kept until it is used (e.g. the key on the door). The arm animation is visible, and the held object is attached to the hand bone in code.
 - Only P1 wears a headset.
 
@@ -51,11 +51,11 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - **Class style.** One default-exported class per file, file name = class name, in PascalCase. Setup goes in `setX()`/`initX()` methods called from the constructor. `public instance` holds the wrapped three.js object (`Camera.instance`, `Renderer.instance`).
 - **Folders.**
   - `src/Experience/`: engine (Experience, Camera, Renderer).
-  - `src/Game/`: gameplay (Game, World/: World, Environment, Lights, House). `House` adds the level GLB to the scene, hides the helpers and exposes `getMarker(name)`.
+  - `src/Game/`: gameplay (Game, World/: World, Environment, Lights, House, Collisions; Player/: Player, Usable). `House` adds the level GLB to the scene, hides the helpers and exposes `getMarker(name)` and `findByPrefix(prefix)`.
   - `src/Utils/`: engine utilities (Sizes, Time, Resources, Debug, EventEmitter).
   - `src/Input/`: input layer (InputManager, InputState, InputSource, KeyboardSource).
-  - `src/Game/Interactables/`: `Doors` builds one `Door` per `DOOR_` mesh (`get(id)`, `use(targetId, itemId)`, `reset()`). A `Door` swings open/closed with a gsap tween (`open()`, `close()`), keeps `aimPoint` (middle of the leaf, world space) up to date for aiming, and `use(itemId)` returns `"opened" | "closed" | "unlocked" | "locked"`: a locked door opens only with the item whose id equals its `lockedBy`; an unlocked door toggles. `reset()` puts every door back to its exported state. Debug folder "Doors".
-  - Planned, create when needed: `src/Game/Player/`, `src/Game/Nanny/`, `src/Game/Senses/`, `src/Audio/`.
+  - `src/Game/Interactables/`: `Doors` builds one `Door` per `DOOR_` mesh (`get(id)`, `use(targetId, itemId)`, `reset()`). A `Door` swings open/closed with a gsap tween (`open()`, `close()`), keeps `aimPoint` (middle of the leaf, world space) up to date for aiming, and `use(itemId)` returns `"opened" | "closed" | "unlocked" | "locked"`: a locked door opens only with the item whose id equals its `lockedBy`; an unlocked door toggles. `reset()` puts every door back to its exported state. `World` registers every door as a player `Usable` and, on `used`, calls `doors.use(...)` then `player.consumeHeldItem()` when the result is `"unlocked"`. Debug folder "Doors".
+  - Planned, create when needed: `src/Game/Nanny/`, `src/Audio/`.
 - **Events.** `EventEmitter<Events>` is typed: `class Foo extends EventEmitter<{ caught: { by: string }; ready: void }>`. `on()` returns an unsubscribe function, store it and call it in `destroy()`. Events in use: `Sizes` → `resize`, `Time` → `tick`, `Resources` → `ready`.
 - **Time.** `time.delta` and `time.elapsed` are in **seconds**. `delta` is clamped to 0.1 s so a long frame can't make objects tunnel through walls.
 - **Assets.** Declare them in [src/sources.ts](src/sources.ts) (`{ name, type: "gltfModel" | "texture" | "cubeTexture", path }`), keeping the array `as const`: names become typed. Read them with `resources.getGLTF(name)`, `getTexture(name)`, `getCubeTexture(name)`; a wrong name is a type error, a missing item throws. Classes created by `World` can assume resources are loaded.
@@ -67,32 +67,41 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - Export: 1 unit = 1 m, transforms applied, Z-up in Blender (the exporter converts to Y-up), Draco on, custom properties on (they become `object.userData`).
 - Only what the code looks up is named; everything else is decor with free names, merged by material to save draw calls. Code matches **prefixes**, never full names (Blender's `.001` becomes `001` in three.js). Parameters go in custom properties, not in names.
 
-| Prefix                                        | Blender object                             | Meaning                                                                                                                                          |
-| --------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `COL_`                                        | box, rotated only around the vertical axis | wall/obstacle; hidden                                                                                                                            |
-| `FLOOR_`                                      | mesh                                       | walkable surface, ray cast down for height (stairs = ramp); hidden                                                                               |
-| `CEILING_`                                    | mesh                                       | ceiling; hidden while the debug camera is active                                                                                                 |
-| `TRIGGER_<id>`                                | box                                        | zone test (`TRIGGER_exit`); hidden                                                                                                               |
-| `DOOR_<id>`                                   | mesh, origin on the hinge                  | rotates around the vertical axis; `lockedBy: "<keyId>"` if locked; unlocked doors are exported open                                              |
-| `KEY_<keyId>`                                 | mesh                                       | grabbable, unlocks the door whose `lockedBy` matches                                                                                             |
-| `SPAWN_wakeup`, `SPAWN_player`, `SPAWN_nanny` | empty                                      | wake-up pose in bed, then where the player takes control (next to the bed, outside its collider), nanny start; facing = Blender +Y (three.js −Z) |
-| `WP_<area>_<n>`                               | empty on the floor                         | nanny graph node                                                                                                                                 |
-| `LIGHT_<id>`                                  | empty                                      | the code creates the light from `type`, `color`, `intensity`, `distance`, `flicker`, `castShadow`; tunable in debug                              |
+| Prefix                                        | Blender object                             | Meaning                                                                                                                                              |
+| --------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COL_`                                        | box, rotated only around the vertical axis | wall/obstacle; hidden                                                                                                                                |
+| `FLOOR_`                                      | mesh                                       | walkable surface, ray cast down for height (stairs = ramp); hidden                                                                                   |
+| `CEILING_`                                    | mesh                                       | ceiling; hidden while the debug camera is active                                                                                                     |
+| `TRIGGER_<id>`                                | box                                        | zone test (`TRIGGER_exit`); hidden                                                                                                                   |
+| `DOOR_<id>`                                   | mesh, origin on the hinge                  | rotates around the vertical axis; `lockedBy: "<keyId>"` if locked; unlocked doors are exported open; has a `COL_door_<id>` child that swings with it |
+| `KEY_<keyId>`                                 | mesh                                       | grabbable, unlocks the door whose `lockedBy` matches                                                                                                 |
+| `SPAWN_wakeup`, `SPAWN_player`, `SPAWN_nanny` | empty                                      | wake-up pose in bed, then where the player takes control (next to the bed, outside its collider), nanny start; facing = Blender +Y (three.js −Z)     |
+| `WP_<area>_<n>`                               | empty on the floor                         | nanny graph node                                                                                                                                     |
+| `LIGHT_<id>`                                  | empty                                      | the code creates the light from `type`, `color`, `intensity`, `distance`, `flicker`, `castShadow`; tunable in debug                                  |
 
 - Hidden helpers (`COL_`, `FLOOR_`, `TRIGGER_`) use a magenta material, so a helper the code forgot to hide is obvious.
 - Collisions are 2D: the XY footprint of `COL_` boxes, only those whose height range overlaps the character's (ground floor and cellar never collide with each other).
 - Waypoint links are computed at load: two `WP_` are linked if a segment as thick as the nanny crosses no `COL_`. A link crossing a `DOOR_` that has `lockedBy` stays disabled while that door is locked. Place waypoints on the axis of doors and passages.
 - Sizes: doll eye height ≈ 1.1 m, nanny 1.9 m, doors 0.9 m, corridors ≥ 1.2 m.
 
+### Player and collisions
+
+- `Collisions` (created by `World` from `House`) turns every `COL_` box into a 2D oriented footprint with a height range, once. `COL_door_*` footprints are recomputed every frame from their world matrix so they follow the doors. `resolve(position, radius, minY, maxY)` pushes a circle out of the overlapping footprints (a few passes, which gives wall sliding). `getFloorHeight(x, z, fromY)` casts a ray down on the `FLOOR_` meshes (0.4 m step up).
+- `Player` owns the P1 body: `position` (feet), `yaw`, `heldItem`, `enabled`. It drives `camera.instance` (eye height, look offset). Speeds, radius, reach and look limits are in `settings`, tunable in the "Player" debug folder.
+- `enabled = false` stops reading input and leaves the camera alone, for scripted sequences. `setPose(position, yaw)` places it; `reset()` puts it back on `SPAWN_player`, empties the hand and shows the keys again.
+- Grab (`KEY_*`) and use pick the closest target in reach and inside a cone around the gaze. Grabbing hides the key and sets `heldItem` to its id (`KEY_cellar` → `cellar`, comparable to `lockedBy`). Use targets are registered with `registerUsable({ id, aimPoint })`; the player only emits `used`, the target decides and calls `consumeHeldItem()` if the key was spent.
+- Events: `footstep` (feet position, every `stepLength` metres actually walked; the vector is reused, copy it), `grabbed { id }`, `used { targetId, itemId }`.
+
 ### Input layer
 
 - Gameplay code only reads `experience.input.state`, never devices:
   - `move: { x, y }` from -1 to 1 (tank controls: `x` turns, positive = right; `y` moves, positive = forward).
+  - `look: { x, y }` from -1 to 1 (gaze offset: positive `x` = right, positive `y` = up).
   - `grab`, `use`: `{ pressed, justPressed }`. `justPressed` is true for one frame only.
   - `ears`, `mouth`, `eyes`: analog, from 0 to 1. Thresholds belong to gameplay, not to the input layer.
-- `InputManager` (owned by `Experience`, updated first every frame) updates every `InputSource`, then merges their `raw` values: buttons are OR-ed, senses take the max, `move` comes from the source with the largest vector. It computes `justPressed` itself, so sources only report what is held.
+- `InputManager` (owned by `Experience`, updated first every frame) updates every `InputSource`, then merges their `raw` values: buttons are OR-ed, senses take the max, `move` and `look` each come from the source with the largest vector. It computes `justPressed` itself, so sources only report what is held.
 - A source implements `InputSource` (`raw`, `update()`, `destroy()`) and writes into its preallocated `raw` object. Adding a device means adding a source to `InputManager`, without touching gameplay.
-- `KeyboardSource` (dev) uses `KeyboardEvent.code` (physical keys, so AZERTY and QWERTY behave the same). Bindings: move = ZQSD on AZERTY (WASD on QWERTY) or arrows, grab = E, use = F, ears / mouth / eyes = top-row 1 / 2 / 3 (on or off for now). `H` is taken by the debug panel. Held keys are cleared on window `blur`.
+- `KeyboardSource` (dev) uses `KeyboardEvent.code` (physical keys, so AZERTY and QWERTY behave the same). Bindings: move = ZQSD on AZERTY (WASD on QWERTY), look = arrows, grab = E, use = F, ears / mouth / eyes = top-row 1 / 2 / 3 (on or off for now). `H` is taken by the debug panel. Held keys are cleared on window `blur`.
 - Debug: an "Input" folder in the Tweakpane panel shows the live state (`#debug` only).
 
 ### Arcade cabinet (Axis), not integrated yet
@@ -101,7 +110,7 @@ The cabinet is handled later; the game is developed with the keyboard first. Ref
 
 - **Axis Hub**: https://axis-hub.netlify.app/ (one account per group: upload the game and link it to our alternative controller). Docs: https://axis-hub.netlify.app/documentation (same as the `axis-api` README). Registered alternative controllers: https://axis-hub.netlify.app/controllers.
 - **Repos** (https://github.com/gobelins-axis): `axis-api` (the JS API, installed with `npm i github:gobelins-axis/axis-api`, no TypeScript types: we will need a small `.d.ts`), `axis-launcher-electron` (runs the cabinet launcher locally; its README says it needs secret env files from the Axis team), `arduino` (sketches, see `scripts/AlternativeController`).
-- **Hardware**: 2 groups, each with 1 joystick and 5 buttons (`a`, `x`, `i`, `s`, `w`), plus a Home button. Joystick `x`/`y` from -1 to 1 (`y = 1` is up), 0.2 deadzone already applied. P1 uses group 1. The LEDs of the group 1 buttons are broken.
+- **Hardware**: 2 groups, each with 1 joystick and 5 buttons (`a`, `x`, `i`, `s`, `w`), plus a Home button. Joystick `x`/`y` from -1 to 1 (`y = 1` is up), 0.2 deadzone already applied. P1 uses both joysticks (1 = move, 2 = look). The LEDs of the group 1 buttons are broken.
 - **API**: singleton `Axis`, same code on the cabinet and on a computer. Buttons: `keydown`/`keyup` events (`e.key`, `e.id`). Joysticks: `joystick:move` events or polling `Axis.joystick1.position`.
 - **Emulation on a computer**: `Axis.registerKeys` maps keyboard keys to buttons (matched on `KeyboardEvent.key`). The joystick can only be emulated with a gamepad (`Axis.createGamepadEmulator(index)`, whose `update()` must run every frame). Don't register the same keys in both `KeyboardSource` and `registerKeys`, or one key press triggers an action twice.
 - **Arduino (P2 senses)**: an "alternative controller" read through the launcher, not directly. The board talks over serial (115200 baud), answers the launcher's `type:ping` with `type:ready__controller:<name>`, then sends lines like `type:alternative__key:ears__value:512`. The game reads them with `Axis.getAlternativeController("<name>")` → `message` event; `data` values are **strings** (parse and normalize to 0–1 ourselves). On a computer, emulate with `controller.messageHandler({ ... })`. The message format (keys, value range, send on change) must be agreed with whoever writes the sketch.
