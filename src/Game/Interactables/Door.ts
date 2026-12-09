@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import gsap from "gsap";
+import EventEmitter from "../../Utils/EventEmitter";
 
 const VERTICAL = new THREE.Vector3(0, 1, 0);
 const OPEN_ANGLE = Math.PI / 2;
@@ -8,7 +9,12 @@ export type DoorUseResult = "opened" | "closed" | "unlocked" | "locked";
 
 export type DoorSettings = { swingDuration: number };
 
-export default class Door {
+export default class Door extends EventEmitter<{
+  opened: void;
+  closed: void;
+  unlocked: void;
+  locked: void;
+}> {
   id: string;
   instance: THREE.Object3D;
   aimPoint = new THREE.Vector3();
@@ -26,6 +32,7 @@ export default class Door {
   private initiallyOpen: boolean;
 
   constructor(instance: THREE.Object3D, id: string, settings: DoorSettings) {
+    super();
     this.id = id;
     this.instance = instance;
     this.settings = settings;
@@ -88,20 +95,28 @@ export default class Door {
   }
 
   public open(duration = this.settings.swingDuration): void {
+    const wasOpen = this.isOpen;
     this.isOpen = true;
     this.swingTo(1, duration);
+    if (!wasOpen) this.trigger("opened");
   }
 
   public close(duration = this.settings.swingDuration): void {
+    const wasOpen = this.isOpen;
     this.isOpen = false;
     this.swingTo(0, duration);
+    if (wasOpen) this.trigger("closed");
   }
 
   public use(itemId: string | null): DoorUseResult {
     if (this.isLocked) {
-      if (itemId === null || itemId !== this.lockedBy) return "locked";
+      if (itemId === null || itemId !== this.lockedBy) {
+        this.trigger("locked");
+        return "locked";
+      }
 
       this.isLocked = false;
+      this.trigger("unlocked");
       this.open();
       return "unlocked";
     }

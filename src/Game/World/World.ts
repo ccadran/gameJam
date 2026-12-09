@@ -7,6 +7,7 @@ import Player from "../Player/Player";
 import Senses from "../Senses/Senses";
 import Doors from "../Interactables/Doors";
 import ExitZone from "../Interactables/ExitZone";
+import GameAudio from "../Audio/GameAudio";
 import type Resources from "../../Utils/Resources";
 
 export default class World {
@@ -20,6 +21,7 @@ export default class World {
   exitZone: ExitZone;
   player: Player;
   senses: Senses;
+  gameAudio: GameAudio;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
 
@@ -34,6 +36,12 @@ export default class World {
     this.exitZone = new ExitZone(this.house);
     this.player = new Player(this.collisions, this.house);
     this.senses = new Senses();
+    this.gameAudio = new GameAudio(
+      this.player,
+      this.senses,
+      this.doors,
+      this.house
+    );
 
     this.unsubscribeUsed = this.connectDoors();
     this.unsubscribeMadness = this.senses.eyes.on("madness", () =>
@@ -55,12 +63,14 @@ export default class World {
     this.doors.reset();
     this.player.reset();
     this.senses.reset();
+    this.gameAudio.reset();
   }
 
   public update(): void {
     this.collisions.update();
     this.player.update();
     this.senses.update();
+    this.gameAudio.update();
 
     if (this.exitZone.contains(this.player.position)) {
       this.experience.game.win();
@@ -72,6 +82,7 @@ export default class World {
     this.unsubscribeMadness();
     this.doors.destroy();
     this.player.destroy();
+    this.gameAudio.destroy();
     this.senses.destroy();
     this.house.destroy();
     this.environment.destroy();
