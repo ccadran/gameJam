@@ -1,16 +1,147 @@
+import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
+import type { InputState } from "../Input/InputState";
+import EventEmitter from "../Utils/EventEmitter";
+import Screens from "../UI/Screens";
 import World from "./World/World";
+import WakeUpSequence from "./Sequences/WakeUpSequence";
+import DeathSequence from "./Sequences/DeathSequence";
 
-export default class Game {
+export type GamePhase =
+  "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying" | "victory";
+
+export type DeathCause = "caught" | "madness";
+
+export default class Game extends EventEmitter<{
+  phase: { from: GamePhase; to: GamePhase };
+  death: { cause: DeathCause };
+  victory: void;
+}> {
+  public phase: GamePhase = "loading";
+
+  private input: InputState;
+  private screens = new Screens();
   private world: World | null = null;
+  private wakeUp: WakeUpSequence | null = null;
+  private death: DeathSequence | null = null;
   private unsubscribeReady: () => void;
+  private debugFolder: FolderApi | null = null;
 
   constructor() {
-    const resources = new Experience().resources;
+    super();
+    const experience = new Experience();
+    this.input = experience.input.state;
+    this.screens.setVeil(1);
 
-    this.unsubscribeReady = resources.on("ready", () => {
-      this.world = new World();
+    this.unsubscribeReady = experience.resources.on("ready", () => {
+      const world = new World();
+      this.world = world;
+      this.wakeUp = new WakeUpSequence(
+        world.house,
+        world.doors.get("bedroom"),
+        this.screens
+      );
+      this.death = new DeathSequence(this.screens);
+      this.setDebug();
+      this.showTitle();
     });
+  }
+
+  private setDebug(): void {
+    const ui = new Experience().debug.ui;
+    if (!ui || !this.wakeUp || !this.death) return;
+
+    this.debugFolder = ui.addFolder({ title: "Game", expanded: false });
+    this.debugFolder.addBinding(this, "phase", { readonly: true });
+    this.debugFolder
+      .addButton({ title: "kill (caught)" })
+      .on("click", () => this.kill("caught"));
+    this.debugFolder
+      .addButton({ title: "kill (madness)" })
+      .on("click", () => this.kill("madness"));
+    this.debugFolder.addButton({ title: "win" }).on("click", () => this.win());
+
+    const wakeUp = this.debugFolder.addFolder({ title: "Wake-up" });
+    const w = this.wakeUp.settings;
+    wakeUp.addBinding(w, "headHeight", { min: 0, max: 1 });
+    wakeUp.addBinding(w, "fadeIn", { min: 0, max: 3 });
+    wakeUp.addBinding(w, "doorDelay", { min: 0, max: 3 });
+    wakeUp.addBinding(w, "doorDuration", { min: 0.1, max: 4 });
+    wakeUp.addBinding(w, "getUpDuration", { min: 0.1, max: 4 });
+
+    const death = this.debugFolder.addFolder({ title: "Death" });
+    const d = this.death.settings;
+    death.addBinding(d, "duration", { min: 0.1, max: 4 });
+    death.addBinding(d, "drop", { min: 0, max: 1 });
+    death.addBinding(d, "pitch", { min: -90, max: 90 });
+    death.addBinding(d, "roll", { min: -90, max: 90 });
+    death.addBinding(d, "fadeOut", { min: 0.1, max: 4 });
+  }
+
+  private setPhase(phase: GamePhase): void {
+    const from = this.phase;
+    this.phase = phase;
+    this.debugFolder?.refresh();
+    this.trigger("phase", { from, to: phase });
+  }
+
+  private showTitle(): void {
+    this.screens.setVeil(1);
+    this.screens.show("title");
+    this.setPhase("title");
+  }
+
+  private startRun(): void {
+    this.screens.show(null);
+    this.screens.setVeil(1);
+    this.playWakeUp();
+  }
+
+  private playWakeUp(): void {
+    if (!this.world || !this.wakeUp) return;
+
+    this.reset();
+    this.world.player.enabled = false;
+    this.setPhase("wakeUp");
+    this.wakeUp.play(() => {
+      if (this.world) this.world.player.enabled = true;
+      this.setPhase("playing");
+    });
+  }
+
+  public kill(cause: DeathCause): void {
+    if (this.phase !== "playing" || !this.world || !this.death) return;
+
+    this.world.player.enabled = false;
+    this.setPhase("dying");
+    this.trigger("death", { cause });
+    this.death.play(() => this.playWakeUp());
+  }
+
+  public win(): void {
+    if (this.phase !== "playing" || !this.world) return;
+
+    this.world.player.enabled = false;
+    this.setPhase("victory");
+    this.trigger("victory");
+    this.screens.fade(1, 0.6);
+    this.screens.show("victory");
+  }
+
+  public pause(): void {
+    if (this.phase !== "playing") return;
+
+    this.setPhase("paused");
+  }
+
+  public resume(): void {
+    if (this.phase !== "paused") return;
+
+    this.setPhase("playing");
+  }
+
+  private anyButtonPressed(): boolean {
+    return this.input.grab.justPressed || this.input.use.justPressed;
   }
 
   public reset(): void {
@@ -18,11 +149,25 @@ export default class Game {
   }
 
   public update(): void {
-    this.world?.update();
+    switch (this.phase) {
+      case "title":
+        if (this.anyButtonPressed()) this.startRun();
+        break;
+      case "victory":
+        if (this.anyButtonPressed()) this.showTitle();
+        break;
+      case "playing":
+        this.world?.update();
+        break;
+    }
   }
 
   public destroy(): void {
     this.unsubscribeReady();
+    this.wakeUp?.stop();
+    this.death?.stop();
+    this.screens.destroy();
+    this.debugFolder?.dispose();
     this.world?.destroy();
     this.world = null;
   }
