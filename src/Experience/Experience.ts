@@ -5,7 +5,7 @@ import * as THREE from "three";
 import Camera from "./Camera";
 import Renderer from "./Renderer";
 import sources from "../sources";
-import World from "./World/World";
+import Game from "../Game/Game";
 import Debug from "../Utils/Debug";
 
 let instance = null as any;
@@ -19,7 +19,7 @@ export default class Experience {
   canvas!: HTMLCanvasElement;
   camera!: Camera;
   renderer!: Renderer;
-  world!: World;
+  game!: Game;
   constructor(canvas?: HTMLCanvasElement) {
     if (instance) {
       return instance;
@@ -35,7 +35,7 @@ export default class Experience {
     this.scene = new THREE.Scene();
     this.camera = new Camera();
     this.renderer = new Renderer();
-    this.world = new World();
+    this.game = new Game();
 
     // window.experience = this;
     this.update();
@@ -55,11 +55,13 @@ export default class Experience {
   }
 
   update() {
+    this.game.update();
     this.camera.update();
     this.renderer.update();
   }
 
   destroy() {
+    this.game.destroy();
     this.camera.controls.dispose();
     this.debug.destroy();
   }

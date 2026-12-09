@@ -1,4 +1,4 @@
-import Experience from "../Experience";
+import Experience from "../../Experience/Experience";
 import * as THREE from "three";
 import Environment from "./Environment";
 import type Resources from "../../Utils/Resources";
@@ -14,9 +14,11 @@ export default class World {
     this.scene = this.experience.scene;
     this.resources = this.experience.resources;
     this.environment = new Environment();
-
-    this.resources.on("ready", () => {});
   }
 
   public update(): void {}
+
+  public destroy(): void {
+    this.environment.destroy();
+  }
 }

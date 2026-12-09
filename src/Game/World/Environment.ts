@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import Experience from "../Experience";
+import Experience from "../../Experience/Experience";
 import Lights from "./Lights";
 
 export default class Environment {
@@ -18,5 +18,10 @@ export default class Environment {
     const near = 5;
     const far = 20;
     this.scene.fog = new THREE.Fog(color, near, far);
+  }
+
+  destroy() {
+    this.lights.destroy();
+    this.scene.fog = null;
   }
 }
