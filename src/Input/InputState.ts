@@ -10,6 +10,7 @@ export interface ButtonState {
 
 export interface RawInput {
   move: Axis2D;
+  look: Axis2D;
   grab: boolean;
   use: boolean;
   ears: number;
@@ -19,6 +20,7 @@ export interface RawInput {
 
 export interface InputState {
   move: Axis2D;
+  look: Axis2D;
   grab: ButtonState;
   use: ButtonState;
   ears: number;

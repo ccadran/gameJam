@@ -7,6 +7,7 @@ import KeyboardSource from "./KeyboardSource";
 export default class InputManager {
   public readonly state: InputState = {
     move: { x: 0, y: 0 },
+    look: { x: 0, y: 0 },
     grab: { pressed: false, justPressed: false },
     use: { pressed: false, justPressed: false },
     ears: 0,
@@ -36,6 +37,14 @@ export default class InputManager {
       label: "move y",
       readonly: true,
     });
+    this.debugFolder.addBinding(this.state.look, "x", {
+      label: "look x",
+      readonly: true,
+    });
+    this.debugFolder.addBinding(this.state.look, "y", {
+      label: "look y",
+      readonly: true,
+    });
     this.debugFolder.addBinding(this.state.grab, "pressed", {
       label: "grab",
       readonly: true,
@@ -63,6 +72,9 @@ export default class InputManager {
     let moveX = 0;
     let moveY = 0;
     let moveMagnitude = 0;
+    let lookX = 0;
+    let lookY = 0;
+    let lookMagnitude = 0;
     let grab = false;
     let use = false;
     let ears = 0;
@@ -80,6 +92,13 @@ export default class InputManager {
         moveY = raw.move.y;
       }
 
+      const lookLength = raw.look.x * raw.look.x + raw.look.y * raw.look.y;
+      if (lookLength > lookMagnitude) {
+        lookMagnitude = lookLength;
+        lookX = raw.look.x;
+        lookY = raw.look.y;
+      }
+
       grab ||= raw.grab;
       use ||= raw.use;
       ears = Math.max(ears, raw.ears);
@@ -89,6 +108,8 @@ export default class InputManager {
 
     this.state.move.x = moveX;
     this.state.move.y = moveY;
+    this.state.look.x = lookX;
+    this.state.look.y = lookY;
     this.updateButton(this.state.grab, grab);
     this.updateButton(this.state.use, use);
     this.state.ears = ears;

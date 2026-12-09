@@ -4,10 +4,14 @@ import type { RawInput } from "./InputState";
 // KeyboardEvent.code is the physical key, so the layout (AZERTY/QWERTY) doesn't matter:
 // "KeyW" is Z on AZERTY, "Digit1" is the top-row 1 key.
 const BINDINGS = {
-  forward: ["KeyW", "ArrowUp"],
-  backward: ["KeyS", "ArrowDown"],
-  left: ["KeyA", "ArrowLeft"],
-  right: ["KeyD", "ArrowRight"],
+  forward: ["KeyW"],
+  backward: ["KeyS"],
+  left: ["KeyA"],
+  right: ["KeyD"],
+  lookUp: ["ArrowUp"],
+  lookDown: ["ArrowDown"],
+  lookLeft: ["ArrowLeft"],
+  lookRight: ["ArrowRight"],
   grab: ["KeyE"],
   use: ["KeyF"],
   ears: ["Digit1"],
@@ -20,6 +24,7 @@ type Action = keyof typeof BINDINGS;
 export default class KeyboardSource implements InputSource {
   public readonly raw: RawInput = {
     move: { x: 0, y: 0 },
+    look: { x: 0, y: 0 },
     grab: false,
     use: false,
     ears: 0,
@@ -62,6 +67,8 @@ export default class KeyboardSource implements InputSource {
   public update(): void {
     this.raw.move.x = this.axis("left", "right");
     this.raw.move.y = this.axis("backward", "forward");
+    this.raw.look.x = this.axis("lookLeft", "lookRight");
+    this.raw.look.y = this.axis("lookDown", "lookUp");
     this.raw.grab = this.isHeld("grab");
     this.raw.use = this.isHeld("use");
     this.raw.ears = Number(this.isHeld("ears"));
