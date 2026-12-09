@@ -33,14 +33,19 @@ Read this at the start of every session. Section 4 overrides default agent behav
 ### Boilerplate conventions (as they are in the repo)
 
 - **Singleton `Experience`** ([src/Experience/Experience.ts](src/Experience/Experience.ts)). `main.ts` creates it with the canvas. Any other class calls `new Experience()` in its constructor to get the same instance, then caches what it needs (`scene`, `sizes`, `time`, `resources`, `camera`...) as fields.
-- **Lifecycle.** `Experience` owns the subsystems and handles `sizes` → `resize()` and `time` → `update()`, which it passes on to `camera` and `renderer`. New per-frame or resize logic follows the same pattern: a public `update()`/`resize()` method on the class, called from its parent.
+- **Persistent engine vs. resettable run.** `Experience` (renderer, camera, loaded resources, debug) lives for the whole session. Everything that belongs to one attempt (house content, nanny, items, senses state, player) lives under `Game` ([src/Game/Game.ts](src/Game/Game.ts)). `Game` waits once for `resources` → `ready`, then creates `World`. `game.reset()` destroys the `World` and creates a new one, which is how death resets the run.
+- **`destroy()` is mandatory for run-scoped classes.** It must undo everything the constructor did: remove objects from the scene, dispose the geometries, materials and textures the class created (not the shared ones from `resources`), and remove event listeners. A parent's `destroy()` calls its children's.
+- **Update order.** It is defined in one place, `Experience.update()`: `game` → `camera` → `renderer`. Inside `Game`, children are updated by their parent's `update()`. Intended order inside a run: input → player → nanny → senses → audio.
+- **Resize.** `Experience` handles `sizes` → `resize()` and passes it on to `camera` and `renderer`.
 - **Class style.** One default-exported class per file, file name = class name, in PascalCase. Setup goes in `setX()`/`initX()` methods called from the constructor. `public instance` holds the wrapped three.js object (`Camera.instance`, `Renderer.instance`).
 - **Folders.**
-  - `src/Experience/`: core (Camera, Renderer).
-  - `src/Experience/World/`: scene content (World, Environment, Lights).
+  - `src/Experience/`: persistent engine (Experience, Camera, Renderer).
+  - `src/Game/`: run-scoped gameplay (Game, World/: World, Environment, Lights).
   - `src/Utils/`: engine utilities (Sizes, Time, Resources, Debug, EventEmitter).
-- **Events.** Utilities extend `EventEmitter` (`on`/`off`/`trigger`, namespaces via `event.namespace`). Events in use: `Sizes` → `resize`, `Time` → `tick` (`delta`/`elapsed` in **ms**), `Resources` → `ready`.
-- **Assets.** Declare them in [src/sources.ts](src/sources.ts) (`{ name, type: "gltfModel" | "texture" | "cubeTexture", path }`). Read them with `resources.getItem(name)`, and build scene content only after `resources.on("ready")` (see `World`).
+  - Planned, create when needed: `src/Input/` (actions + device sources), `src/Game/Player/`, `src/Game/Nanny/`, `src/Game/Senses/`, `src/Game/Interactables/`, `src/Audio/`.
+- **Events.** Utilities extend `EventEmitter` (`on`/`off`/`trigger`, namespaces via `event.namespace`). Events in use: `Sizes` → `resize`, `Time` → `tick`, `Resources` → `ready`.
+- **Time.** `time.delta` and `time.elapsed` are in **seconds**. `delta` is clamped to 0.1 s so a long frame can't make objects tunnel through walls.
+- **Assets.** Declare them in [src/sources.ts](src/sources.ts) (`{ name, type: "gltfModel" | "texture" | "cubeTexture", path }`). Read them with `resources.getItem(name)`. Classes created by `World` can assume resources are loaded.
 - **Debug.** A Tweakpane panel (`experience.debug.ui`), toggled with `H`.
 
 ### Input layer (to build)
