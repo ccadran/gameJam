@@ -51,7 +51,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - **Class style.** One default-exported class per file, file name = class name, in PascalCase. Setup goes in `setX()`/`initX()` methods called from the constructor. `public instance` holds the wrapped three.js object (`Camera.instance`, `Renderer.instance`).
 - **Folders.**
   - `src/Experience/`: engine (Experience, Camera, Renderer).
-  - `src/Game/`: gameplay (Game, World/: World, Environment, Lights).
+  - `src/Game/`: gameplay (Game, World/: World, Environment, Lights, House). `House` adds the level GLB to the scene, hides the helpers and exposes `getMarker(name)`.
   - `src/Utils/`: engine utilities (Sizes, Time, Resources, Debug, EventEmitter).
   - Planned, create when needed: `src/Input/` (actions + device sources), `src/Game/Player/`, `src/Game/Nanny/`, `src/Game/Senses/`, `src/Game/Interactables/`, `src/Audio/`.
 - **Events.** `EventEmitter<Events>` is typed: `class Foo extends EventEmitter<{ caught: { by: string }; ready: void }>`. `on()` returns an unsubscribe function, store it and call it in `destroy()`. Events in use: `Sizes` → `resize`, `Time` → `tick`, `Resources` → `ready`.
