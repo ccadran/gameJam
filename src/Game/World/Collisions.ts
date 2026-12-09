@@ -19,11 +19,13 @@ interface Footprint {
   halfB: number;
   minY: number;
   maxY: number;
+  dynamic: boolean;
 }
 
 export default class Collisions {
   private dynamicFootprints: Footprint[] = [];
   private footprints: Footprint[] = [];
+  private byObject = new Map<THREE.Object3D, Footprint>();
   private floors: THREE.Object3D[];
   private raycaster = new THREE.Raycaster();
   private hits: THREE.Intersection[] = [];
@@ -58,13 +60,13 @@ export default class Collisions {
         halfB: 0,
         minY: 0,
         maxY: 0,
+        dynamic: object.name.startsWith(DYNAMIC_PREFIX),
       };
       this.computeFootprint(footprint);
 
-      if (object.name.startsWith(DYNAMIC_PREFIX)) {
-        this.dynamicFootprints.push(footprint);
-      }
+      if (footprint.dynamic) this.dynamicFootprints.push(footprint);
       this.footprints.push(footprint);
+      this.byObject.set(object, footprint);
     }
   }
 
@@ -185,6 +187,70 @@ export default class Collisions {
 
     position.x += pushA * footprint.axisAX + pushB * footprint.axisBX;
     position.z += pushA * footprint.axisAZ + pushB * footprint.axisBZ;
+    return true;
+  }
+
+  public isSegmentClear(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    radius: number,
+    minY: number,
+    maxY: number,
+    includeDynamic = true
+  ): boolean {
+    for (const footprint of this.footprints) {
+      if (footprint.maxY <= minY || footprint.minY >= maxY) continue;
+      if (footprint.dynamic && !includeDynamic) continue;
+      if (this.segmentHits(footprint, from, to, radius)) return false;
+    }
+
+    return true;
+  }
+
+  public segmentCrosses(
+    object: THREE.Object3D,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    radius: number
+  ): boolean {
+    const footprint = this.byObject.get(object);
+    return footprint ? this.segmentHits(footprint, from, to, radius) : false;
+  }
+
+  // Slab test against the footprint grown by the radius (square corners, slightly conservative)
+  private segmentHits(
+    footprint: Footprint,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    radius: number
+  ): boolean {
+    const fromX = from.x - footprint.centerX;
+    const fromZ = from.z - footprint.centerZ;
+    const deltaX = to.x - from.x;
+    const deltaZ = to.z - from.z;
+
+    let enter = 0;
+    let exit = 1;
+    for (let slab = 0; slab < 2; slab++) {
+      const axisX = slab === 0 ? footprint.axisAX : footprint.axisBX;
+      const axisZ = slab === 0 ? footprint.axisAZ : footprint.axisBZ;
+      const half = (slab === 0 ? footprint.halfA : footprint.halfB) + radius;
+      const start = fromX * axisX + fromZ * axisZ;
+      const direction = deltaX * axisX + deltaZ * axisZ;
+
+      if (Math.abs(direction) < 1e-9) {
+        if (Math.abs(start) > half) return false;
+        continue;
+      }
+
+      let t0 = (-half - start) / direction;
+      let t1 = (half - start) / direction;
+      if (t0 > t1) [t0, t1] = [t1, t0];
+      enter = Math.max(enter, t0);
+      exit = Math.min(exit, t1);
+      if (enter > exit) return false;
+    }
+
     return true;
   }
 

@@ -1,0 +1,478 @@
+import * as THREE from "three";
+import type { FolderApi } from "tweakpane";
+import Experience from "../../Experience/Experience";
+import EventEmitter from "../../Utils/EventEmitter";
+import type Time from "../../Utils/Time";
+import type House from "../World/House";
+import type Collisions from "../World/Collisions";
+import type Doors from "../Interactables/Doors";
+import type Player from "../Player/Player";
+import type Senses from "../Senses/Senses";
+import NavGraph from "./NavGraph";
+import NannyBody from "./NannyBody";
+import NannyDebugView from "./NannyDebugView";
+
+export type NannyState = "patrol" | "investigate" | "listen";
+
+const FEET_CLEARANCE = 0.05;
+const MAX_STEP = 1.5;
+const REPATH_DISTANCE = 1;
+const STUCK_RATIO = 0.25;
+
+export default class Nanny extends EventEmitter<{
+  state: { from: NannyState; to: NannyState };
+  footstep: THREE.Vector3;
+}> {
+  public readonly settings = {
+    height: 1.9,
+    radius: 0.3,
+    patrolSpeed: 0.7,
+    investigateSpeed: 1,
+    turnSpeed: 160,
+    hearingRadius: 8,
+    killRadius: 3,
+    contactRadius: 0.5,
+    stepLoudness: 1,
+    listenDuration: 3,
+    maxPause: 1.5,
+    waypointJitter: 0.25,
+    arriveDistance: 0.3,
+    doorReach: 1,
+    stuckDuration: 1.5,
+    stepLength: 0.8,
+    leanAngle: 25,
+    leanSpeed: 3,
+    screamMinInterval: 20,
+    screamMaxInterval: 45,
+  };
+
+  public readonly position = new THREE.Vector3();
+  public yaw = 0;
+  public state: NannyState = "patrol";
+  public nextScreamIn = 0;
+
+  private experience: Experience;
+  private time: Time;
+  private collisions: Collisions;
+  private doors: Doors;
+  private player: Player;
+  private senses: Senses;
+  private graph: NavGraph;
+  private body: NannyBody;
+  private debugView: NannyDebugView | null = null;
+  private debugFolder: FolderApi | null = null;
+  private unsubscribeFootstep: () => void;
+
+  private spawnPosition = new THREE.Vector3();
+  private spawnYaw = 0;
+
+  private path: number[] = [];
+  private pathIndex = 0;
+  private hasDestination = false;
+  private destination = new THREE.Vector3();
+  private target = new THREE.Vector3();
+  private lastWaypoint = -1;
+  private previousWaypoint = -1;
+
+  private pauseTime = 0;
+  private listenTime = 0;
+  private stuckTime = 0;
+  private stepDistance = 0;
+  private lean = 0;
+  private previousPosition = new THREE.Vector3();
+  private footstepPosition = new THREE.Vector3();
+
+  constructor(
+    house: House,
+    collisions: Collisions,
+    doors: Doors,
+    player: Player,
+    senses: Senses
+  ) {
+    super();
+    this.experience = new Experience();
+    this.time = this.experience.time;
+    this.collisions = collisions;
+    this.doors = doors;
+    this.player = player;
+    this.senses = senses;
+
+    this.graph = new NavGraph(house, collisions, doors.doors, {
+      radius: this.settings.radius,
+      height: this.settings.height,
+      maxStep: MAX_STEP,
+    });
+    this.body = new NannyBody(this.settings.height);
+    this.setSpawn(house);
+
+    this.unsubscribeFootstep = player.on("footstep", (position) =>
+      this.hear(position, this.settings.stepLoudness)
+    );
+
+    this.setDebug();
+    this.reset();
+  }
+
+  private setSpawn(house: House): void {
+    const spawn = house.getMarker("SPAWN_nanny");
+    const forward = new THREE.Vector3();
+    spawn.getWorldPosition(this.spawnPosition);
+    spawn.getWorldDirection(forward);
+    // Object3D.getWorldDirection returns local +Z, markers face local -Z
+    this.spawnYaw = Math.atan2(forward.x, forward.z);
+  }
+
+  private setDebug(): void {
+    const debug = this.experience.debug;
+    if (!debug.active) return;
+
+    this.debugView = new NannyDebugView(this.graph);
+
+    const ui = debug.ui;
+    if (!ui) return;
+
+    this.debugFolder = ui.addFolder({ title: "Nanny", expanded: false });
+    const s = this.settings;
+    this.debugFolder.addBinding(this, "state", { readonly: true });
+    this.debugFolder.addBinding(this, "nextScreamIn", {
+      label: "scream in",
+      readonly: true,
+    });
+
+    const hearing = this.debugFolder.addFolder({ title: "Hearing" });
+    hearing.addBinding(s, "hearingRadius", { min: 0, max: 20 });
+    hearing.addBinding(s, "killRadius", { min: 0, max: 10 });
+    hearing.addBinding(s, "contactRadius", { min: 0.1, max: 2 });
+    hearing.addBinding(s, "stepLoudness", { min: 0, max: 2 });
+    hearing.addBinding(s, "listenDuration", { min: 0, max: 10 });
+
+    const movement = this.debugFolder.addFolder({ title: "Movement" });
+    movement.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
+    movement.addBinding(s, "investigateSpeed", { min: 0, max: 4 });
+    movement.addBinding(s, "turnSpeed", { min: 10, max: 720, step: 1 });
+    movement.addBinding(s, "maxPause", { min: 0, max: 5 });
+    movement.addBinding(s, "waypointJitter", { min: 0, max: 1 });
+    movement.addBinding(s, "doorReach", { min: 0, max: 3 });
+    movement.addBinding(s, "stuckDuration", { min: 0.2, max: 5 });
+    movement.addBinding(s, "stepLength", { min: 0.2, max: 2 });
+    movement.addBinding(s, "leanAngle", { min: 0, max: 60 });
+
+    const scream = this.debugFolder.addFolder({ title: "Scream" });
+    scream.addBinding(s, "screamMinInterval", { min: 1, max: 120 });
+    scream.addBinding(s, "screamMaxInterval", { min: 1, max: 120 });
+    scream
+      .addButton({ title: "Scream now" })
+      .on("click", () => (this.nextScreamIn = 0));
+
+    this.debugFolder
+      .addButton({ title: "Reset nanny" })
+      .on("click", () => this.reset());
+  }
+
+  public reset(): void {
+    this.position.copy(this.spawnPosition);
+    this.previousPosition.copy(this.spawnPosition);
+    this.yaw = this.spawnYaw;
+    this.lean = 0;
+    this.stepDistance = 0;
+    this.stuckTime = 0;
+    this.listenTime = 0;
+    this.pauseTime = 0;
+    this.lastWaypoint = -1;
+    this.previousWaypoint = -1;
+    this.state = "patrol";
+    this.scheduleScream();
+    this.walkToNearestWaypoint();
+    this.body.setPose(this.position, this.yaw, 0);
+  }
+
+  private setState(to: NannyState): void {
+    if (to === this.state) return;
+    const from = this.state;
+    this.state = to;
+    this.trigger("state", { from, to });
+  }
+
+  private scheduleScream(): void {
+    const { screamMinInterval, screamMaxInterval } = this.settings;
+    this.nextScreamIn = THREE.MathUtils.randFloat(
+      screamMinInterval,
+      Math.max(screamMinInterval, screamMaxInterval)
+    );
+  }
+
+  public hear(position: THREE.Vector3, loudness: number): void {
+    if (loudness <= 0) return;
+
+    const distance = position.distanceTo(this.position);
+    if (this.state === "listen" && distance <= this.settings.killRadius) {
+      this.experience.game.kill("caught");
+      return;
+    }
+
+    if (distance <= this.settings.hearingRadius * loudness) {
+      this.investigate(position);
+    }
+  }
+
+  private investigate(noise: THREE.Vector3): void {
+    if (
+      this.state === "investigate" &&
+      this.destination.distanceTo(noise) < REPATH_DISTANCE
+    ) {
+      this.destination.copy(noise);
+      if (this.pathIndex >= this.path.length) this.target.copy(noise);
+      return;
+    }
+
+    this.setState("investigate");
+    this.pauseTime = 0;
+    this.destination.copy(noise);
+    this.hasDestination = true;
+    this.path.length = 0;
+
+    if (!this.graph.isWalkable(this.position, noise)) {
+      const from = this.graph.nearest(this.position);
+      const to = this.graph.nearest(noise);
+      if (from !== -1 && to !== -1) this.graph.findPath(from, to, this.path);
+    }
+    this.startPath();
+  }
+
+  private walkToNearestWaypoint(): void {
+    const nearest = this.graph.nearest(this.position);
+    this.hasDestination = false;
+    this.path.length = 0;
+    if (nearest !== -1) this.path.push(nearest);
+    this.startPath();
+  }
+
+  private startPatrolLeg(): void {
+    if (this.lastWaypoint === -1) {
+      this.walkToNearestWaypoint();
+      return;
+    }
+
+    const next = this.graph.randomNeighbour(
+      this.lastWaypoint,
+      this.previousWaypoint
+    );
+    this.hasDestination = false;
+    this.path.length = 0;
+    this.path.push(next);
+    this.startPath();
+  }
+
+  private startPath(): void {
+    this.pathIndex = 0;
+    this.stuckTime = 0;
+    this.aimAtCurrentPoint();
+  }
+
+  private aimAtCurrentPoint(): boolean {
+    if (this.pathIndex < this.path.length) {
+      const waypoint = this.graph.waypoints[this.path[this.pathIndex]];
+      const angle = Math.random() * Math.PI * 2;
+      const offset = this.settings.waypointJitter * Math.sqrt(Math.random());
+      this.target.copy(waypoint.position);
+      this.target.x += Math.cos(angle) * offset;
+      this.target.z += Math.sin(angle) * offset;
+      return true;
+    }
+
+    if (this.hasDestination && this.pathIndex === this.path.length) {
+      this.target.copy(this.destination);
+      return true;
+    }
+
+    return false;
+  }
+
+  private advance(): void {
+    if (this.pathIndex < this.path.length) {
+      this.previousWaypoint = this.lastWaypoint;
+      this.lastWaypoint = this.path[this.pathIndex];
+    }
+    this.pathIndex++;
+    this.stuckTime = 0;
+
+    if (!this.aimAtCurrentPoint()) this.arrive();
+  }
+
+  private arrive(): void {
+    if (this.state === "investigate") {
+      this.listenTime = 0;
+      this.setState("listen");
+      return;
+    }
+
+    this.pauseTime = Math.random() * this.settings.maxPause;
+    if (this.pauseTime === 0) this.startPatrolLeg();
+  }
+
+  private skipAhead(): void {
+    const next = this.pathIndex + 1;
+    let point: THREE.Vector3 | null = null;
+    if (next < this.path.length) {
+      point = this.graph.waypoints[this.path[next]].position;
+    } else if (this.hasDestination && next === this.path.length) {
+      point = this.destination;
+    }
+
+    if (point && this.graph.isWalkable(this.position, point)) this.advance();
+  }
+
+  public update(): void {
+    const delta = this.time.delta;
+    const s = this.settings;
+
+    this.openDoorsAhead();
+
+    if (this.state === "listen") {
+      this.listenTime += delta;
+      if (this.listenTime >= s.listenDuration) {
+        this.setState("patrol");
+        this.lastWaypoint = -1;
+        this.previousWaypoint = -1;
+        this.walkToNearestWaypoint();
+      }
+    } else if (this.pauseTime > 0) {
+      this.pauseTime -= delta;
+      if (this.pauseTime <= 0) this.startPatrolLeg();
+    } else {
+      this.move(delta);
+    }
+
+    const leanTarget = this.state === "listen" ? 1 : 0;
+    this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
+    this.body.setPose(
+      this.position,
+      this.yaw,
+      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD
+    );
+
+    this.hear(this.player.position, this.senses.mouth.breathing);
+    this.checkPlayer();
+    this.updateScream(delta);
+
+    this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
+  }
+
+  private move(delta: number): void {
+    const s = this.settings;
+    const dx = this.target.x - this.position.x;
+    const dz = this.target.z - this.position.z;
+    if (Math.hypot(dx, dz) <= s.arriveDistance) {
+      this.advance();
+      return;
+    }
+
+    this.skipAhead();
+
+    const desiredYaw = Math.atan2(-dx, -dz);
+    const turn =
+      THREE.MathUtils.euclideanModulo(
+        desiredYaw - this.yaw + Math.PI,
+        Math.PI * 2
+      ) - Math.PI;
+    const maxTurn = s.turnSpeed * THREE.MathUtils.DEG2RAD * delta;
+    this.yaw += THREE.MathUtils.clamp(turn, -maxTurn, maxTurn);
+
+    const alignment = Math.max(0, Math.cos(turn));
+    const speed =
+      this.state === "investigate" ? s.investigateSpeed : s.patrolSpeed;
+    const step = speed * alignment * delta;
+    this.position.x -= Math.sin(this.yaw) * step;
+    this.position.z -= Math.cos(this.yaw) * step;
+
+    this.collisions.resolve(
+      this.position,
+      s.radius,
+      this.position.y + FEET_CLEARANCE,
+      this.position.y + s.height
+    );
+    const floor = this.collisions.getFloorHeight(
+      this.position.x,
+      this.position.z,
+      this.position.y
+    );
+    if (floor !== null) this.position.y = floor;
+
+    const moved = Math.hypot(
+      this.position.x - this.previousPosition.x,
+      this.position.z - this.previousPosition.z
+    );
+    this.previousPosition.copy(this.position);
+    this.updateStuck(moved, step, delta);
+    this.updateFootsteps(moved);
+  }
+
+  // Blocked by a wall or a door she can't open: give up on the current point instead of pushing forever
+  private updateStuck(moved: number, expected: number, delta: number): void {
+    if (expected > 0 && moved < expected * STUCK_RATIO) {
+      this.stuckTime += delta;
+      if (this.stuckTime >= this.settings.stuckDuration) this.advance();
+    } else {
+      this.stuckTime = 0;
+    }
+  }
+
+  private updateFootsteps(moved: number): void {
+    this.stepDistance += moved;
+    if (this.stepDistance < this.settings.stepLength) return;
+
+    this.stepDistance = 0;
+    this.footstepPosition.copy(this.position);
+    this.trigger("footstep", this.footstepPosition);
+  }
+
+  private openDoorsAhead(): void {
+    const reach = this.settings.doorReach;
+    const forwardX = -Math.sin(this.yaw);
+    const forwardZ = -Math.cos(this.yaw);
+    for (const door of this.doors.doors) {
+      if (door.isLocked || door.isOpen) continue;
+      const dx = door.aimPoint.x - this.position.x;
+      const dz = door.aimPoint.z - this.position.z;
+      if (dx * forwardX + dz * forwardZ <= 0) continue;
+      if (Math.abs(door.aimPoint.y - this.position.y) > this.settings.height) {
+        continue;
+      }
+      if (dx * dx + dz * dz <= reach * reach) door.open();
+    }
+  }
+
+  private checkPlayer(): void {
+    const s = this.settings;
+    const player = this.player.position;
+    this.senses.nannyNear = player.distanceTo(this.position) <= s.killRadius;
+
+    const horizontal = Math.hypot(
+      player.x - this.position.x,
+      player.z - this.position.z
+    );
+    if (
+      horizontal <= s.contactRadius &&
+      Math.abs(player.y - this.position.y) < s.height
+    ) {
+      this.experience.game.kill("caught");
+    }
+  }
+
+  private updateScream(delta: number): void {
+    if (this.state !== "patrol") return;
+
+    this.nextScreamIn -= delta;
+    if (this.nextScreamIn > 0) return;
+
+    this.senses.ears.triggerScream();
+    this.scheduleScream();
+  }
+
+  public destroy(): void {
+    this.unsubscribeFootstep();
+    this.debugFolder?.dispose();
+    this.debugView?.destroy();
+    this.body.destroy();
+  }
+}
