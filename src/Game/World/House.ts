@@ -38,7 +38,7 @@ export default class House {
     }
   }
 
-  private findByPrefix(prefix: string): THREE.Object3D[] {
+  public findByPrefix(prefix: string): THREE.Object3D[] {
     const found: THREE.Object3D[] = [];
     this.instance.traverse((child) => {
       if (child.name.startsWith(prefix)) found.push(child);

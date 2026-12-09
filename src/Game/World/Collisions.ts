@@ -1,0 +1,199 @@
+import * as THREE from "three";
+import type House from "./House";
+
+const DYNAMIC_PREFIX = "COL_door_";
+const RESOLVE_PASSES = 3;
+const STEP_UP = 0.4;
+const MAX_DROP = 1;
+
+interface Footprint {
+  object: THREE.Object3D;
+  localBox: THREE.Box3;
+  centerX: number;
+  centerZ: number;
+  axisAX: number;
+  axisAZ: number;
+  halfA: number;
+  axisBX: number;
+  axisBZ: number;
+  halfB: number;
+  minY: number;
+  maxY: number;
+}
+
+export default class Collisions {
+  private dynamicFootprints: Footprint[] = [];
+  private footprints: Footprint[] = [];
+  private floors: THREE.Object3D[];
+  private raycaster = new THREE.Raycaster();
+  private hits: THREE.Intersection[] = [];
+  private rayOrigin = new THREE.Vector3();
+  private rayDirection = new THREE.Vector3(0, -1, 0);
+  private boxCenter = new THREE.Vector3();
+  private boxHalf = new THREE.Vector3();
+  private axis = new THREE.Vector3();
+
+  constructor(house: House) {
+    this.setFootprints(house);
+    this.floors = house.findByPrefix("FLOOR_");
+    this.raycaster.far = STEP_UP + MAX_DROP;
+  }
+
+  private setFootprints(house: House): void {
+    for (const object of house.findByPrefix("COL_")) {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) continue;
+
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const footprint: Footprint = {
+        object,
+        localBox: mesh.geometry.boundingBox!,
+        centerX: 0,
+        centerZ: 0,
+        axisAX: 0,
+        axisAZ: 0,
+        halfA: 0,
+        axisBX: 0,
+        axisBZ: 0,
+        halfB: 0,
+        minY: 0,
+        maxY: 0,
+      };
+      this.computeFootprint(footprint);
+
+      if (object.name.startsWith(DYNAMIC_PREFIX)) {
+        this.dynamicFootprints.push(footprint);
+      }
+      this.footprints.push(footprint);
+    }
+  }
+
+  // Boxes only rotate around the vertical axis: the local axis closest to world Y gives the
+  // height range, the two others give the oriented rectangle on the ground.
+  private computeFootprint(footprint: Footprint): void {
+    footprint.object.updateWorldMatrix(true, false);
+    const matrix = footprint.object.matrixWorld;
+    footprint.localBox.getCenter(this.boxCenter);
+    footprint.localBox.getSize(this.boxHalf).multiplyScalar(0.5);
+
+    let verticalIndex = 0;
+    let bestVertical = -1;
+    for (let i = 0; i < 3; i++) {
+      this.axis.setFromMatrixColumn(matrix, i);
+      const vertical = Math.abs(this.axis.y) / this.axis.length();
+      if (vertical > bestVertical) {
+        bestVertical = vertical;
+        verticalIndex = i;
+      }
+    }
+
+    this.boxCenter.applyMatrix4(matrix);
+    footprint.centerX = this.boxCenter.x;
+    footprint.centerZ = this.boxCenter.z;
+
+    let horizontalSlot = 0;
+    for (let i = 0; i < 3; i++) {
+      this.axis
+        .setFromMatrixColumn(matrix, i)
+        .multiplyScalar(this.boxHalf.getComponent(i));
+
+      if (i === verticalIndex) {
+        const halfHeight = Math.abs(this.axis.y);
+        footprint.minY = this.boxCenter.y - halfHeight;
+        footprint.maxY = this.boxCenter.y + halfHeight;
+        continue;
+      }
+
+      const length = Math.hypot(this.axis.x, this.axis.z);
+      const unitX = length > 0 ? this.axis.x / length : 0;
+      const unitZ = length > 0 ? this.axis.z / length : 0;
+      if (horizontalSlot === 0) {
+        footprint.axisAX = unitX;
+        footprint.axisAZ = unitZ;
+        footprint.halfA = length;
+      } else {
+        footprint.axisBX = unitX;
+        footprint.axisBZ = unitZ;
+        footprint.halfB = length;
+      }
+      horizontalSlot++;
+    }
+  }
+
+  public update(): void {
+    for (const footprint of this.dynamicFootprints) {
+      this.computeFootprint(footprint);
+    }
+  }
+
+  public resolve(
+    position: THREE.Vector3,
+    radius: number,
+    minY: number,
+    maxY: number
+  ): void {
+    for (let pass = 0; pass < RESOLVE_PASSES; pass++) {
+      let pushed = false;
+      for (const footprint of this.footprints) {
+        if (footprint.maxY <= minY || footprint.minY >= maxY) continue;
+        if (this.pushOut(footprint, position, radius)) pushed = true;
+      }
+      if (!pushed) return;
+    }
+  }
+
+  private pushOut(
+    footprint: Footprint,
+    position: THREE.Vector3,
+    radius: number
+  ): boolean {
+    const dx = position.x - footprint.centerX;
+    const dz = position.z - footprint.centerZ;
+    const localA = dx * footprint.axisAX + dz * footprint.axisAZ;
+    const localB = dx * footprint.axisBX + dz * footprint.axisBZ;
+    const closestA = THREE.MathUtils.clamp(
+      localA,
+      -footprint.halfA,
+      footprint.halfA
+    );
+    const closestB = THREE.MathUtils.clamp(
+      localB,
+      -footprint.halfB,
+      footprint.halfB
+    );
+    const offsetA = localA - closestA;
+    const offsetB = localB - closestB;
+    const distanceSq = offsetA * offsetA + offsetB * offsetB;
+    if (distanceSq >= radius * radius) return false;
+
+    let pushA = 0;
+    let pushB = 0;
+    if (distanceSq > 1e-12) {
+      const distance = Math.sqrt(distanceSq);
+      const scale = (radius - distance) / distance;
+      pushA = offsetA * scale;
+      pushB = offsetB * scale;
+    } else {
+      const depthA = footprint.halfA - Math.abs(localA);
+      const depthB = footprint.halfB - Math.abs(localB);
+      if (depthA < depthB) {
+        pushA = (Math.sign(localA) || 1) * (depthA + radius);
+      } else {
+        pushB = (Math.sign(localB) || 1) * (depthB + radius);
+      }
+    }
+
+    position.x += pushA * footprint.axisAX + pushB * footprint.axisBX;
+    position.z += pushA * footprint.axisAZ + pushB * footprint.axisBZ;
+    return true;
+  }
+
+  public getFloorHeight(x: number, z: number, fromY: number): number | null {
+    this.rayOrigin.set(x, fromY + STEP_UP, z);
+    this.raycaster.set(this.rayOrigin, this.rayDirection);
+    this.hits.length = 0;
+    this.raycaster.intersectObjects(this.floors, false, this.hits);
+
+    return this.hits.length > 0 ? this.hits[0].point.y : null;
+  }
+}
