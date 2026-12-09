@@ -16,6 +16,8 @@ export default class World {
     this.environment = new Environment();
   }
 
+  public reset(): void {}
+
   public update(): void {}
 
   public destroy(): void {

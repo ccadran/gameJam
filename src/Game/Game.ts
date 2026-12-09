@@ -1,26 +1,20 @@
 import Experience from "../Experience/Experience";
-import type Resources from "../Utils/Resources";
 import World from "./World/World";
 
 export default class Game {
-  private resources: Resources;
   private world: World | null = null;
+  private unsubscribeReady: () => void;
 
   constructor() {
-    this.resources = new Experience().resources;
+    const resources = new Experience().resources;
 
-    this.resources.on("ready", () => {
-      this.start();
+    this.unsubscribeReady = resources.on("ready", () => {
+      this.world = new World();
     });
   }
 
-  private start(): void {
-    this.world = new World();
-  }
-
   public reset(): void {
-    this.world?.destroy();
-    this.start();
+    this.world?.reset();
   }
 
   public update(): void {
@@ -28,7 +22,7 @@ export default class Game {
   }
 
   public destroy(): void {
-    this.resources.off("ready");
+    this.unsubscribeReady();
     this.world?.destroy();
     this.world = null;
   }
