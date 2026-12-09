@@ -1,0 +1,66 @@
+import Resources from "../Utils/Resources";
+import Sizes from "../Utils/Sizes";
+import Time from "../Utils/Time";
+import * as THREE from "three";
+import Camera from "./Camera";
+import Renderer from "./Renderer";
+import sources from "../sources";
+import World from "./World/World";
+import Debug from "../Utils/Debug";
+
+let instance = null as any;
+
+export default class Experience {
+  debug!: Debug;
+  sizes!: Sizes;
+  time!: Time;
+  resources!: Resources;
+  scene!: THREE.Scene;
+  canvas!: HTMLCanvasElement;
+  camera!: Camera;
+  renderer!: Renderer;
+  world!: World;
+  constructor(canvas?: HTMLCanvasElement) {
+    if (instance) {
+      return instance;
+    }
+    instance = this;
+
+    this.canvas = canvas!;
+    //SETUP
+    this.debug = new Debug();
+    this.sizes = new Sizes();
+    this.time = new Time();
+    this.resources = new Resources(sources);
+    this.scene = new THREE.Scene();
+    this.camera = new Camera();
+    this.renderer = new Renderer();
+    this.world = new World();
+
+    // window.experience = this;
+    this.update();
+
+    this.sizes.on("resize", () => {
+      this.resize();
+    });
+
+    this.time.on("tick", () => {
+      this.update();
+    });
+  }
+
+  resize() {
+    this.camera.resize();
+    this.renderer.resize();
+  }
+
+  update() {
+    this.camera.update();
+    this.renderer.update();
+  }
+
+  destroy() {
+    this.camera.controls.dispose();
+    this.debug.destroy();
+  }
+}
