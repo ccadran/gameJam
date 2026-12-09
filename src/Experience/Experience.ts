@@ -62,7 +62,7 @@ export default class Experience {
 
   destroy() {
     this.game.destroy();
-    this.camera.controls.dispose();
+    this.camera.destroy();
     this.debug.destroy();
   }
 }
