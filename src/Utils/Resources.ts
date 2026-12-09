@@ -3,6 +3,7 @@ import {
   GLTFLoader,
   type GLTF,
 } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import EventEmitter from "./EventEmitter";
 import type sources from "../sources";
 
@@ -20,6 +21,7 @@ type SourceName<T extends SourceType> = Extract<
 >["name"];
 
 interface Loaders {
+  dracoLoader: DRACOLoader;
   gltfLoader: GLTFLoader;
   textureLoader: THREE.TextureLoader;
   cubeTextureLoader: THREE.CubeTextureLoader;
@@ -44,8 +46,15 @@ export default class Resources extends EventEmitter<{ ready: void }> {
   }
 
   private setLoaders(): void {
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setDRACOLoader(dracoLoader);
+
     this.loaders = {
-      gltfLoader: new GLTFLoader(),
+      dracoLoader,
+      gltfLoader,
       textureLoader: new THREE.TextureLoader(),
       cubeTextureLoader: new THREE.CubeTextureLoader(),
     };
@@ -91,6 +100,8 @@ export default class Resources extends EventEmitter<{ ready: void }> {
     this.loaded++;
 
     if (this.loaded === this.toLoad) {
+      // Everything is loaded up front, so the decoder workers are no longer needed
+      this.loaders.dracoLoader.dispose();
       this.trigger("ready");
     }
   }
