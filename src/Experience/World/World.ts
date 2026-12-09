@@ -15,7 +15,6 @@ export default class World {
     this.resources = this.experience.resources;
     this.environment = new Environment();
 
-    // Attente du chargement des ressources
     this.resources.on("ready", () => {});
   }
 

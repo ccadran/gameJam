@@ -48,7 +48,7 @@ export default class Resources extends EventEmitter {
   }
 
   private startLoading(): void {
-    // Aucune source : on déclenche "ready" quand même (en différé, pour laisser le temps aux listeners de s'abonner)
+    // Deferred so listeners registered right after construction still receive "ready"
     if (this.toLoad === 0) {
       setTimeout(() => this.trigger("ready"));
       return;
@@ -92,11 +92,8 @@ export default class Resources extends EventEmitter {
     }
   }
 
-  /**
-   * Récupère une ressource déjà chargée par son nom.
-   */
   getItem(name: string): GLTF | THREE.Texture | THREE.CubeTexture | undefined {
-    if (!this.items[name]) console.log("No ressources with this name");
+    if (!this.items[name]) console.log("No resources with this name");
 
     return this.items[name];
   }
