@@ -180,7 +180,7 @@ def build():
     col_helpers = make_collection("helpers")
     col_markers = make_collection("markers")
 
-    walls, floors, props = Batch(), Batch(), Batch()
+    walls, ceilings, floors, props = Batch(), Batch(), Batch(), Batch()
 
     def rdc_wall(run_axis, fixed, start, end, openings=()):
         wall(walls, col_helpers, mat_helper, run_axis, fixed, start, end, RDC_Z, RDC_H, openings)
@@ -212,9 +212,9 @@ def build():
     cellar_wall("x", 2.0, -9.5, STAIRS_X0)
     cellar_wall("x", 8.0, -9.5, STAIRS_X0)
 
-    walls.box((-WALL_T / 2, -WALL_T / 2, RDC_H), (14.0 + WALL_T / 2, 10.0 + WALL_T / 2, RDC_H + 0.15))
-    walls.box((STAIRS_X0, CORRIDOR_Y0, RDC_H), (STAIRS_X1, CORRIDOR_Y1, RDC_H + 0.15))
-    walls.box((-9.5, 2.0, CELLAR_Z + CELLAR_H), (STAIRS_X0, 8.0, CELLAR_Z + CELLAR_H + 0.15))
+    ceilings.box((-WALL_T / 2, -WALL_T / 2, RDC_H), (14.0 + WALL_T / 2, 10.0 + WALL_T / 2, RDC_H + 0.15))
+    ceilings.box((STAIRS_X0, CORRIDOR_Y0, RDC_H), (STAIRS_X1, CORRIDOR_Y1, RDC_H + 0.15))
+    ceilings.box((-9.5, 2.0, CELLAR_Z + CELLAR_H), (STAIRS_X0, 8.0, CELLAR_Z + CELLAR_H + 0.15))
 
     floors.box((0.0, 0.0, RDC_Z - 0.1), (14.0, 10.0, RDC_Z))
     floors.box((10.0, -2.0, RDC_Z - 0.1), (12.0, 0.0, RDC_Z))
@@ -262,6 +262,7 @@ def build():
     add_prop("cellar_shelf", (-9.4, 4.0, CELLAR_Z), (-9.0, 7.0, CELLAR_Z + 1.8))
 
     walls.build("walls", mat_wall, col_visual)
+    ceilings.build("CEILING_house", mat_wall, col_visual)
     floors.build("floors", mat_floor, col_visual)
     props.build("props", mat_prop, col_visual)
 
