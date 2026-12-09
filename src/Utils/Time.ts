@@ -2,7 +2,7 @@ import EventEmitter from "./EventEmitter";
 
 const MAX_DELTA = 0.1;
 
-export default class Time extends EventEmitter {
+export default class Time extends EventEmitter<{ tick: void }> {
   public start: number;
   public current: number;
   public elapsed: number;
