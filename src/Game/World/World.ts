@@ -2,6 +2,7 @@ import Experience from "../../Experience/Experience";
 import * as THREE from "three";
 import Environment from "./Environment";
 import House from "./House";
+import Doors from "../Interactables/Doors";
 import type Resources from "../../Utils/Resources";
 
 const DOLL_EYE_HEIGHT = 1.1;
@@ -12,6 +13,7 @@ export default class World {
   resources: Resources;
   environment: Environment;
   house: House;
+  doors: Doors;
 
   constructor() {
     this.experience = new Experience();
@@ -19,6 +21,7 @@ export default class World {
     this.resources = this.experience.resources;
     this.environment = new Environment();
     this.house = new House();
+    this.doors = new Doors(this.house);
 
     this.placeCameraAtSpawn();
   }
@@ -33,11 +36,14 @@ export default class World {
     spawn.getWorldQuaternion(camera.quaternion);
   }
 
-  public reset(): void {}
+  public reset(): void {
+    this.doors.reset();
+  }
 
   public update(): void {}
 
   public destroy(): void {
+    this.doors.destroy();
     this.house.destroy();
     this.environment.destroy();
   }

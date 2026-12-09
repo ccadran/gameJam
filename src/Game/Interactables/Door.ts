@@ -1,0 +1,129 @@
+import * as THREE from "three";
+import gsap from "gsap";
+
+const VERTICAL = new THREE.Vector3(0, 1, 0);
+const OPEN_ANGLE = Math.PI / 2;
+
+export type DoorUseResult = "opened" | "closed" | "unlocked" | "locked";
+
+export type DoorSettings = { swingDuration: number };
+
+export default class Door {
+  id: string;
+  instance: THREE.Object3D;
+  aimPoint = new THREE.Vector3();
+  lockedBy: string | null;
+  isLocked: boolean;
+  isOpen: boolean;
+
+  private settings: DoorSettings;
+
+  private closedQuaternion = new THREE.Quaternion();
+  private openQuaternion = new THREE.Quaternion();
+  private leafCenter = new THREE.Vector3();
+  private swing = { amount: 0 };
+  private tween: gsap.core.Tween | null = null;
+  private initiallyOpen: boolean;
+
+  constructor(instance: THREE.Object3D, id: string, settings: DoorSettings) {
+    this.id = id;
+    this.instance = instance;
+    this.settings = settings;
+    this.lockedBy =
+      typeof instance.userData.lockedBy === "string"
+        ? instance.userData.lockedBy
+        : null;
+    this.isLocked = this.lockedBy !== null;
+    // Unlocked doors are exported open (see build_test_world.py)
+    this.initiallyOpen = !this.isLocked;
+    this.isOpen = this.initiallyOpen;
+
+    this.setRotations();
+    this.setLeafCenter();
+    this.applySwing(this.initiallyOpen ? 1 : 0);
+  }
+
+  private setRotations(): void {
+    const quarterTurn = new THREE.Quaternion().setFromAxisAngle(
+      VERTICAL,
+      OPEN_ANGLE
+    );
+    const exported = this.instance.quaternion;
+
+    if (this.initiallyOpen) {
+      this.openQuaternion.copy(exported);
+      this.closedQuaternion.copy(quarterTurn).invert().multiply(exported);
+    } else {
+      this.closedQuaternion.copy(exported);
+      this.openQuaternion.copy(quarterTurn).multiply(exported);
+    }
+  }
+
+  // The origin is on the hinge, so aiming needs the middle of the leaf
+  private setLeafCenter(): void {
+    this.instance.updateWorldMatrix(true, true);
+    new THREE.Box3().setFromObject(this.instance).getCenter(this.leafCenter);
+    this.instance.worldToLocal(this.leafCenter);
+  }
+
+  private applySwing(amount: number = this.swing.amount): void {
+    this.swing.amount = amount;
+    this.instance.quaternion.slerpQuaternions(
+      this.closedQuaternion,
+      this.openQuaternion,
+      amount
+    );
+    this.instance.updateMatrixWorld();
+    this.aimPoint.copy(this.leafCenter).applyMatrix4(this.instance.matrixWorld);
+  }
+
+  private swingTo(amount: number, duration: number): void {
+    this.tween?.kill();
+    this.tween = gsap.to(this.swing, {
+      amount,
+      duration,
+      ease: "power2.inOut",
+      onUpdate: () => this.applySwing(),
+    });
+  }
+
+  public open(duration = this.settings.swingDuration): void {
+    this.isOpen = true;
+    this.swingTo(1, duration);
+  }
+
+  public close(duration = this.settings.swingDuration): void {
+    this.isOpen = false;
+    this.swingTo(0, duration);
+  }
+
+  public use(itemId: string | null): DoorUseResult {
+    if (this.isLocked) {
+      if (itemId === null || itemId !== this.lockedBy) return "locked";
+
+      this.isLocked = false;
+      this.open();
+      return "unlocked";
+    }
+
+    if (this.isOpen) {
+      this.close();
+      return "closed";
+    }
+
+    this.open();
+    return "opened";
+  }
+
+  public reset(): void {
+    this.tween?.kill();
+    this.tween = null;
+    this.isLocked = this.lockedBy !== null;
+    this.isOpen = this.initiallyOpen;
+    this.applySwing(this.initiallyOpen ? 1 : 0);
+  }
+
+  public destroy(): void {
+    this.tween?.kill();
+  }
+}
