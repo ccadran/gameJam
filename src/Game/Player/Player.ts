@@ -27,19 +27,19 @@ export default class Player extends EventEmitter<{
     speed: 1.2,
     backwardSpeed: 0.6,
     turnSpeed: 120,
+    pitchSpeed: 90,
+    pitchLimit: 45,
     radius: 0.25,
     height: 1.2,
     eyeHeight: 1.1,
     reach: 1.2,
     aimAngle: 40,
     stepLength: 0.55,
-    lookYawLimit: 70,
-    lookPitchLimit: 45,
-    lookDamping: 8,
   };
 
   public readonly position = new THREE.Vector3();
   public yaw = 0;
+  public pitch = 0;
   public heldItem: string | null = null;
   public enabled = true;
 
@@ -51,8 +51,6 @@ export default class Player extends EventEmitter<{
   private grabbables: Grabbable[];
   private usables: Usable[] = [];
 
-  private lookYaw = 0;
-  private lookPitch = 0;
   private stepDistance = 0;
   private previousPosition = new THREE.Vector3();
   private eye = new THREE.Vector3();
@@ -104,9 +102,8 @@ export default class Player extends EventEmitter<{
     this.debugFolder.addBinding(s, "reach", { min: 0.3, max: 3 });
     this.debugFolder.addBinding(s, "aimAngle", { min: 5, max: 90, step: 1 });
     this.debugFolder.addBinding(s, "stepLength", { min: 0.1, max: 2 });
-    this.debugFolder.addBinding(s, "lookYawLimit", { min: 0, max: 120 });
-    this.debugFolder.addBinding(s, "lookPitchLimit", { min: 0, max: 89 });
-    this.debugFolder.addBinding(s, "lookDamping", { min: 1, max: 30 });
+    this.debugFolder.addBinding(s, "pitchSpeed", { min: 0, max: 360, step: 1 });
+    this.debugFolder.addBinding(s, "pitchLimit", { min: 0, max: 89 });
   }
 
   public registerUsable(usable: Usable): void {
@@ -121,8 +118,7 @@ export default class Player extends EventEmitter<{
     this.position.copy(position);
     this.previousPosition.copy(position);
     this.yaw = yaw;
-    this.lookYaw = 0;
-    this.lookPitch = 0;
+    this.pitch = 0;
     this.syncCamera();
   }
 
@@ -147,8 +143,8 @@ export default class Player extends EventEmitter<{
     if (!this.enabled) return;
 
     const delta = this.time.delta;
-    this.updateBody(delta);
     this.updateLook(delta);
+    this.updateBody(delta);
     this.syncCamera();
     this.updateInteractions();
   }
@@ -157,13 +153,17 @@ export default class Player extends EventEmitter<{
     const { move } = this.input;
     const s = this.settings;
 
-    this.yaw -=
-      Math.sign(move.x) * s.turnSpeed * THREE.MathUtils.DEG2RAD * delta;
-
     this.previousPosition.copy(this.position);
-    const speed = move.y > 0 ? s.speed : move.y < 0 ? -s.backwardSpeed : 0;
-    this.position.x -= Math.sin(this.yaw) * speed * delta;
-    this.position.z -= Math.cos(this.yaw) * speed * delta;
+    const length = Math.hypot(move.x, move.y);
+    if (length > 0) {
+      const speed = move.y < 0 ? s.backwardSpeed : s.speed;
+      const forward = (move.y / length) * speed * delta;
+      const strafe = (move.x / length) * speed * delta;
+      const sin = Math.sin(this.yaw);
+      const cos = Math.cos(this.yaw);
+      this.position.x += -sin * forward + cos * strafe;
+      this.position.z += -cos * forward - sin * strafe;
+    }
 
     this.collisions.resolve(
       this.position,
@@ -189,24 +189,16 @@ export default class Player extends EventEmitter<{
     }
   }
 
-  // The look offset follows the stick position and springs back to the body's facing on release
   private updateLook(delta: number): void {
     const { look } = this.input;
     const s = this.settings;
-    const targetYaw = -look.x * s.lookYawLimit * THREE.MathUtils.DEG2RAD;
-    const targetPitch = look.y * s.lookPitchLimit * THREE.MathUtils.DEG2RAD;
+    const pitchLimit = s.pitchLimit * THREE.MathUtils.DEG2RAD;
 
-    this.lookYaw = THREE.MathUtils.damp(
-      this.lookYaw,
-      targetYaw,
-      s.lookDamping,
-      delta
-    );
-    this.lookPitch = THREE.MathUtils.damp(
-      this.lookPitch,
-      targetPitch,
-      s.lookDamping,
-      delta
+    this.yaw -= look.x * s.turnSpeed * THREE.MathUtils.DEG2RAD * delta;
+    this.pitch = THREE.MathUtils.clamp(
+      this.pitch + look.y * s.pitchSpeed * THREE.MathUtils.DEG2RAD * delta,
+      -pitchLimit,
+      pitchLimit
     );
   }
 
@@ -214,14 +206,13 @@ export default class Player extends EventEmitter<{
     this.eye.copy(this.position);
     this.eye.y += this.settings.eyeHeight;
     this.camera.position.copy(this.eye);
-    this.camera.rotation.set(this.lookPitch, this.yaw + this.lookYaw, 0);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
 
-    const gazeYaw = this.yaw + this.lookYaw;
-    const cosPitch = Math.cos(this.lookPitch);
+    const cosPitch = Math.cos(this.pitch);
     this.gaze.set(
-      -Math.sin(gazeYaw) * cosPitch,
-      Math.sin(this.lookPitch),
-      -Math.cos(gazeYaw) * cosPitch
+      -Math.sin(this.yaw) * cosPitch,
+      Math.sin(this.pitch),
+      -Math.cos(this.yaw) * cosPitch
     );
   }
 
