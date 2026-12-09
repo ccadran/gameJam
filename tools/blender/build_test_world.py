@@ -160,10 +160,9 @@ def door(name, run_axis, fixed, center, z0, mat, col, locked_by=None):
     return obj
 
 
-def prop(props, helpers, mat_helper, name, lo, hi, collide=True):
+def prop(props, helpers, mat_helper, name, lo, hi):
     props.box(lo, hi)
-    if collide:
-        box_object(f"COL_{name}", lo, hi, mat_helper, helpers)
+    box_object(f"COL_{name}", lo, hi, mat_helper, helpers)
 
 
 def build():
@@ -248,11 +247,10 @@ def build():
         col_helpers,
     )
 
-    def add_prop(name, lo, hi, collide=True):
-        prop(props, col_helpers, mat_helper, name, lo, hi, collide)
+    def add_prop(name, lo, hi):
+        prop(props, col_helpers, mat_helper, name, lo, hi)
 
-    # No collider on the bed: the player spawns in it
-    add_prop("bed", (0.3, 8.3, 0.0), (2.3, 9.8, 0.5), collide=False)
+    add_prop("bed", (0.3, 8.3, 0.0), (2.3, 9.8, 0.5))
     add_prop("wardrobe", (4.2, 8.0, 0.0), (4.85, 9.8, 2.0))
     add_prop("bathtub", (5.3, 9.1, 0.0), (7.85, 9.85, 0.6))
     add_prop("counter", (8.2, 9.25, 0.0), (13.85, 9.85, 0.9))
@@ -288,8 +286,11 @@ def build():
     for obj in col_helpers.objects:
         obj.display_type = "WIRE"
 
-    player_spawn = (1.3, 9.0, 0.5)
-    empty_object("SPAWN_player", player_spawn, col_markers, yaw_towards(player_spawn, (2.5, CORRIDOR_Y1)))
+    bedroom_door = (2.5, CORRIDOR_Y1)
+    wakeup = (1.3, 9.0, 0.5)
+    bedside = (1.3, 7.8, RDC_Z)
+    empty_object("SPAWN_wakeup", wakeup, col_markers, yaw_towards(wakeup, bedroom_door))
+    empty_object("SPAWN_player", bedside, col_markers, yaw_towards(bedside, bedroom_door))
     empty_object("SPAWN_nanny", (6.0, 1.5, RDC_Z), col_markers)
 
     waypoints = {
