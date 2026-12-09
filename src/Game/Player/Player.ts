@@ -59,6 +59,8 @@ export default class Player extends EventEmitter<{
   private footstepPosition = new THREE.Vector3();
   private spawnForward = new THREE.Vector3();
   private debugFolder: FolderApi | null = null;
+  private debugMarker: THREE.Group | null = null;
+  private unsubscribeDebugCamera: (() => void) | null = null;
 
   constructor(collisions: Collisions, house: House) {
     super();
@@ -88,6 +90,7 @@ export default class Player extends EventEmitter<{
     const ui = new Experience().debug.ui;
     if (!ui) return;
 
+    this.setDebugMarker();
     this.debugFolder = ui.addFolder({ title: "Player", expanded: false });
     const s = this.settings;
     this.debugFolder.addBinding(s, "speed", { min: 0, max: 5, step: 0.05 });
@@ -139,14 +142,50 @@ export default class Player extends EventEmitter<{
     );
   }
 
-  public update(): void {
-    if (!this.enabled) return;
+  // Only built in #debug: shows the body from the debug camera
+  private setDebugMarker(): void {
+    const experience = new Experience();
+    const material = new THREE.MeshBasicMaterial({ color: "#00e5ff" });
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1, 1, 16).translate(0, 0.5, 0),
+      material
+    );
+    const nose = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.08, 0.3).translate(0, 0, -0.15),
+      material
+    );
 
-    const delta = this.time.delta;
-    this.updateLook(delta);
-    this.updateBody(delta);
-    this.syncCamera();
-    this.updateInteractions();
+    this.debugMarker = new THREE.Group();
+    this.debugMarker.add(body, nose);
+    experience.scene.add(this.debugMarker);
+
+    const camera = experience.camera;
+    this.debugMarker.visible = camera.useDebugCamera;
+    this.unsubscribeDebugCamera = camera.on("debugCameraChange", (active) => {
+      if (this.debugMarker) this.debugMarker.visible = active;
+    });
+  }
+
+  private updateDebugMarker(): void {
+    if (!this.debugMarker) return;
+
+    const s = this.settings;
+    const [body, nose] = this.debugMarker.children;
+    this.debugMarker.position.copy(this.position);
+    this.debugMarker.rotation.y = this.yaw;
+    body.scale.set(s.radius, s.height, s.radius);
+    nose.position.set(0, s.eyeHeight, -s.radius);
+  }
+
+  public update(): void {
+    if (this.enabled) {
+      const delta = this.time.delta;
+      this.updateLook(delta);
+      this.updateBody(delta);
+      this.syncCamera();
+      this.updateInteractions();
+    }
+    this.updateDebugMarker();
   }
 
   private updateBody(delta: number): void {
@@ -262,5 +301,14 @@ export default class Player extends EventEmitter<{
 
   public destroy(): void {
     this.debugFolder?.dispose();
+    this.unsubscribeDebugCamera?.();
+    if (this.debugMarker) {
+      this.debugMarker.removeFromParent();
+      for (const child of this.debugMarker.children) {
+        const mesh = child as THREE.Mesh;
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+      }
+    }
   }
 }
