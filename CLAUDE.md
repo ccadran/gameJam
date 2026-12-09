@@ -7,7 +7,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 3D co-op first-person horror game built with three.js. It runs on an arcade cabinet with a single screen.
 
 **Premise.** The player is a child-sized doll trapped at night in a house. A blind 1m90 nanny-monster guards it. Solve puzzles (key → door, padlock later) to unlock the exit and escape.
-**Death.** Die & retry, no checkpoints. Death fully resets the game: the doll wakes up in bed and the bedroom door closes.
+**Death.** Die & retry, no checkpoints. Death fully resets the game. Death and wake-up are short in-engine sequences that keep the FPS camera: a slight camera move on death; on wake-up the doll is in bed and the gaze is turned to the bedroom door, which closes.
 
 **Player 1: body**
 
@@ -18,10 +18,17 @@ Read this at the start of every session. Section 5 overrides default agent behav
 **Player 2: senses.** A custom Arduino controller with 3 analog sensors. No sound for P2.
 
 - **Ears (pressure).** The nanny screams at random intervals, announced by a short cue. If the ears are not covered, the player gets permanent tinnitus and can no longer hear the nanny's spatialized footsteps.
-- **Mouth (distance).** Breathing gets louder while the nanny is visible. Covering the mouth silences it, up to a max apnea time. The nanny patrols randomly and is drawn to footsteps and breathing within a radius. Any noise inside that radius means the doll is caught.
+- **Mouth (distance).** Breathing gets louder while the nanny is visible. Covering the mouth silences it, up to a max apnea time. Breathing and footsteps (moving always makes noise, for now) attract the nanny, see "Nanny".
 - **Eyes (light).** Screamers and afterimages, more and more frequent. No gauge is shown. At the limit the doll screams in madness and the nanny comes to kill. Covering the eyes brings the level back down. While covered, fingers are visible on screen.
 
-**House.** At least 6 rooms plus corridors, a bedroom, an upstairs and a cellar. Dark, with flickering lights and dynamic shadows.
+**Nanny (designed, not built yet).** Blind, moves along a waypoint graph (see "Level authoring").
+
+- States: **Patrol** (walks to a random neighbouring waypoint) → **Investigate** (noise inside the large hearing radius: goes to it via the graph; a new noise updates the target) → **Listen** (stops and leans to listen for a few seconds) → **Attack** if a noise happens inside the smaller kill radius, otherwise back to Patrol.
+- Touching the doll (≈0.5 m) kills in any state.
+- Must not look linear: gradual turning, skip waypoints when a farther one is in line of sight, small pauses and offsets.
+- Radii, durations and speeds are tuned from the debug panel.
+
+**House.** Ground floor + cellar (no upstairs), at least 6 rooms plus corridors, the bedroom is on the ground floor. Dark, with flickering lights and dynamic shadows.
 
 ## 2. Stack & architecture
 
@@ -50,6 +57,28 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - **Time.** `time.delta` and `time.elapsed` are in **seconds**. `delta` is clamped to 0.1 s so a long frame can't make objects tunnel through walls.
 - **Assets.** Declare them in [src/sources.ts](src/sources.ts) (`{ name, type: "gltfModel" | "texture" | "cubeTexture", path }`), keeping the array `as const`: names become typed. Read them with `resources.getGLTF(name)`, `getTexture(name)`, `getCubeTexture(name)`; a wrong name is a type error, a missing item throws. Classes created by `World` can assume resources are loaded.
 - **Debug.** Only active with `#debug` in the URL (`experience.debug.active`); otherwise no Tweakpane is created, so the default view is what the cabinet shows. Guard debug UI with `debug.ui?.`. `H` toggles the panel. The "debug camera" checkbox switches to a separate orbit camera (`camera.debugInstance`); the game camera (`camera.instance`) is never moved by it. The renderer always draws `camera.active`.
+
+### Level authoring (Blender → GLB)
+
+- Test world: [tools/blender/build_test_world.py](tools/blender/build_test_world.py) generates `public/models/test_world.glb` (`testWorld` in `sources.ts`). Never edit the GLB: change the script and run `/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/build_test_world.py`. Content: bedroom (spawn), bathroom, living room, kitchen, entrance (exit), corridor, stairs, cellar. Puzzle: `KEY_cellar` (kitchen) → `DOOR_cellar`, `KEY_exit` (cellar) → `DOOR_exit` → `TRIGGER_exit`.
+- Export: 1 unit = 1 m, transforms applied, Z-up in Blender (the exporter converts to Y-up), Draco on, custom properties on (they become `object.userData`).
+- Only what the code looks up is named; everything else is decor with free names, merged by material to save draw calls. Code matches **prefixes**, never full names (Blender's `.001` becomes `001` in three.js). Parameters go in custom properties, not in names.
+
+| Prefix                        | Blender object                             | Meaning                                                                                                             |
+| ----------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `COL_`                        | box, rotated only around the vertical axis | wall/obstacle; hidden                                                                                               |
+| `FLOOR_`                      | mesh                                       | walkable surface, ray cast down for height (stairs = ramp); hidden                                                  |
+| `TRIGGER_<id>`                | box                                        | zone test (`TRIGGER_exit`); hidden                                                                                  |
+| `DOOR_<id>`                   | mesh, origin on the hinge                  | rotates around the vertical axis; `lockedBy: "<keyId>"` if locked                                                   |
+| `KEY_<keyId>`                 | mesh                                       | grabbable, unlocks the door whose `lockedBy` matches                                                                |
+| `SPAWN_player`, `SPAWN_nanny` | empty                                      | start/reset pose; facing = Blender +Y (three.js −Z)                                                                 |
+| `WP_<area>_<n>`               | empty on the floor                         | nanny graph node                                                                                                    |
+| `LIGHT_<id>`                  | empty                                      | the code creates the light from `type`, `color`, `intensity`, `distance`, `flicker`, `castShadow`; tunable in debug |
+
+- Hidden helpers (`COL_`, `FLOOR_`, `TRIGGER_`) use a magenta material, so a helper the code forgot to hide is obvious.
+- Collisions are 2D: the XY footprint of `COL_` boxes, only those whose height range overlaps the character's (ground floor and cellar never collide with each other).
+- Waypoint links are computed at load: two `WP_` are linked if a segment as thick as the nanny crosses no `COL_`. Place them on the axis of doors and passages.
+- Sizes: doll eye height ≈ 1.1 m, nanny 1.9 m, doors 0.9 m, corridors ≥ 1.2 m.
 
 ### Input layer (to build)
 
