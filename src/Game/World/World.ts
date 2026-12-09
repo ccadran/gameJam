@@ -6,6 +6,7 @@ import Collisions from "./Collisions";
 import Player from "../Player/Player";
 import Senses from "../Senses/Senses";
 import Doors from "../Interactables/Doors";
+import ExitZone from "../Interactables/ExitZone";
 import type Resources from "../../Utils/Resources";
 
 export default class World {
@@ -16,9 +17,11 @@ export default class World {
   house: House;
   collisions: Collisions;
   doors: Doors;
+  exitZone: ExitZone;
   player: Player;
   senses: Senses;
   private unsubscribeUsed: () => void;
+  private unsubscribeMadness: () => void;
 
   constructor() {
     this.experience = new Experience();
@@ -28,10 +31,14 @@ export default class World {
     this.house = new House();
     this.collisions = new Collisions(this.house);
     this.doors = new Doors(this.house);
+    this.exitZone = new ExitZone(this.house);
     this.player = new Player(this.collisions, this.house);
     this.senses = new Senses();
 
     this.unsubscribeUsed = this.connectDoors();
+    this.unsubscribeMadness = this.senses.eyes.on("madness", () =>
+      this.experience.game.kill("madness")
+    );
   }
 
   private connectDoors(): () => void {
@@ -54,10 +61,15 @@ export default class World {
     this.collisions.update();
     this.player.update();
     this.senses.update();
+
+    if (this.exitZone.contains(this.player.position)) {
+      this.experience.game.win();
+    }
   }
 
   public destroy(): void {
     this.unsubscribeUsed();
+    this.unsubscribeMadness();
     this.doors.destroy();
     this.player.destroy();
     this.senses.destroy();

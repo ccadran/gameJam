@@ -17,3 +17,34 @@ body {
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
+#veil,
+.screen {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#veil {
+  background: #000;
+}
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  color: #fff;
+  font-family: sans-serif;
+  opacity: 0;
+  visibility: hidden;
+  &.is-visible {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+.screen__text {
+  font-size: 2rem;
+}
+.screen__hint {
+  font-size: 1rem;
+  opacity: 0.6;
+}
