@@ -1,5 +1,5 @@
 import type { Source } from "./Utils/Resources";
 
-const sources: Source[] = [];
+const sources = [] as const satisfies readonly Source[];
 
 export default sources;

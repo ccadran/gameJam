@@ -1,11 +1,14 @@
 import { Pane } from "tweakpane";
 
 export default class Debug {
-  ui: Pane;
+  active: boolean;
+  ui: Pane | null = null;
 
   constructor() {
-    this.ui = new Pane({ title: "Debug" });
+    this.active = window.location.hash === "#debug";
+    if (!this.active) return;
 
+    this.ui = new Pane({ title: "Debug" });
     window.addEventListener("keydown", this.onKeyDown);
   }
 
@@ -13,13 +16,13 @@ export default class Debug {
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, [contenteditable]")) return;
 
-    if (event.key.toLowerCase() === "h") {
+    if (this.ui && event.key.toLowerCase() === "h") {
       this.ui.hidden = !this.ui.hidden;
     }
   };
 
   destroy(): void {
     window.removeEventListener("keydown", this.onKeyDown);
-    this.ui.dispose();
+    this.ui?.dispose();
   }
 }
