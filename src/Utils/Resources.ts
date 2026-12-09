@@ -4,6 +4,7 @@ import {
   type GLTF,
 } from "three/examples/jsm/loaders/GLTFLoader.js";
 import EventEmitter from "./EventEmitter";
+import type sources from "../sources";
 
 type SourceType = "gltfModel" | "texture" | "cubeTexture";
 
@@ -13,24 +14,27 @@ export interface Source {
   path: string | string[];
 }
 
+type SourceName<T extends SourceType> = Extract<
+  (typeof sources)[number],
+  { type: T }
+>["name"];
+
 interface Loaders {
   gltfLoader: GLTFLoader;
   textureLoader: THREE.TextureLoader;
   cubeTextureLoader: THREE.CubeTextureLoader;
 }
 
-interface Items {
-  [key: string]: GLTF | THREE.Texture | THREE.CubeTexture;
-}
-
-export default class Resources extends EventEmitter {
-  private sources: Source[];
+export default class Resources extends EventEmitter<{ ready: void }> {
+  private sources: readonly Source[];
   private loaders!: Loaders;
-  private items: Items = {};
+  private gltfs = new Map<string, GLTF>();
+  private textures = new Map<string, THREE.Texture>();
+  private cubeTextures = new Map<string, THREE.CubeTexture>();
   private toLoad: number;
   private loaded: number = 0;
 
-  constructor(sources: Source[]) {
+  constructor(sources: readonly Source[]) {
     super();
     this.sources = sources;
     this.toLoad = this.sources.length;
@@ -58,13 +62,15 @@ export default class Resources extends EventEmitter {
       switch (source.type) {
         case "gltfModel":
           this.loaders.gltfLoader.load(source.path as string, (file) => {
-            this.sourceLoaded(source, file);
+            this.gltfs.set(source.name, file);
+            this.sourceLoaded();
           });
           break;
 
         case "texture":
           this.loaders.textureLoader.load(source.path as string, (file) => {
-            this.sourceLoaded(source, file);
+            this.textures.set(source.name, file);
+            this.sourceLoaded();
           });
           break;
 
@@ -72,7 +78,8 @@ export default class Resources extends EventEmitter {
           this.loaders.cubeTextureLoader.load(
             source.path as string[],
             (file) => {
-              this.sourceLoaded(source, file);
+              this.cubeTextures.set(source.name, file);
+              this.sourceLoaded();
             }
           );
           break;
@@ -80,11 +87,7 @@ export default class Resources extends EventEmitter {
     }
   }
 
-  private sourceLoaded(
-    source: Source,
-    file: GLTF | THREE.Texture | THREE.CubeTexture
-  ): void {
-    this.items[source.name] = file;
+  private sourceLoaded(): void {
     this.loaded++;
 
     if (this.loaded === this.toLoad) {
@@ -92,9 +95,22 @@ export default class Resources extends EventEmitter {
     }
   }
 
-  getItem(name: string): GLTF | THREE.Texture | THREE.CubeTexture | undefined {
-    if (!this.items[name]) console.log("No resources with this name");
+  getGLTF(name: SourceName<"gltfModel">): GLTF {
+    return this.getFrom(this.gltfs, name);
+  }
 
-    return this.items[name];
+  getTexture(name: SourceName<"texture">): THREE.Texture {
+    return this.getFrom(this.textures, name);
+  }
+
+  getCubeTexture(name: SourceName<"cubeTexture">): THREE.CubeTexture {
+    return this.getFrom(this.cubeTextures, name);
+  }
+
+  private getFrom<T>(items: Map<string, T>, name: string): T {
+    const item = items.get(name);
+    if (!item) throw new Error(`Resource "${name}" is not loaded`);
+
+    return item;
   }
 }
