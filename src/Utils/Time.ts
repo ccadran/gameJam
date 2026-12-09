@@ -1,5 +1,7 @@
 import EventEmitter from "./EventEmitter";
 
+const MAX_DELTA = 0.1;
+
 export default class Time extends EventEmitter {
   public start: number;
   public current: number;
@@ -10,10 +12,10 @@ export default class Time extends EventEmitter {
     super();
 
     // Initial setup
-    this.start = Date.now();
+    this.start = performance.now();
     this.current = this.start;
     this.elapsed = 0;
-    this.delta = 16;
+    this.delta = 1 / 60;
 
     window.requestAnimationFrame(() => {
       this.tick();
@@ -21,10 +23,11 @@ export default class Time extends EventEmitter {
   }
 
   private tick(): void {
-    const currentTime = Date.now();
-    this.delta = currentTime - this.current;
+    const currentTime = performance.now();
+    // Clamped so a long frame (tab switch, hitch) can't push the player through walls
+    this.delta = Math.min((currentTime - this.current) / 1000, MAX_DELTA);
     this.current = currentTime;
-    this.elapsed = this.current - this.start;
+    this.elapsed = (this.current - this.start) / 1000;
 
     this.trigger("tick");
 
