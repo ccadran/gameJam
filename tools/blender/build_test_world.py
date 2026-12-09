@@ -141,18 +141,23 @@ def wall(walls, helpers, mat_helper, run_axis, fixed, start, end, z0, height, op
             box_object(f"COL_wall_{next(collider_ids):02d}", lo, hi, mat_helper, helpers)
 
 
-def door(name, run_axis, fixed, center, z0, mat, col, locked_by=None):
+def door(name, run_axis, fixed, center, z0, mat, col, helpers, mat_helper, locked_by=None):
     hinge_along = center - DOOR_W / 2
     hinge = (hinge_along, fixed, z0) if run_axis == "x" else (fixed, hinge_along, z0)
     leaf = DOOR_W - 0.02
+    leaf_lo = (0.0, -0.025, 0.0)
+    leaf_hi = (leaf, 0.025, DOOR_H - 0.05)
     obj = box_object(
         name,
-        (hinge[0], hinge[1] - 0.025, z0),
-        (hinge[0] + leaf, hinge[1] + 0.025, z0 + DOOR_H - 0.05),
+        tuple(h + lo for h, lo in zip(hinge, leaf_lo)),
+        tuple(h + hi for h, hi in zip(hinge, leaf_hi)),
         mat,
         col,
         origin=hinge,
     )
+    # Parented in the door's local space so the collider follows the leaf when it swings
+    collider = box_object(f"COL_door_{name.removeprefix('DOOR_')}", leaf_lo, leaf_hi, mat_helper, helpers)
+    collider.parent = obj
     yaw = math.pi / 2 if run_axis == "y" else 0.0
     if locked_by:
         obj["lockedBy"] = locked_by
@@ -269,11 +274,11 @@ def build():
     floors.build("floors", mat_floor, col_visual)
     props.build("props", mat_prop, col_visual)
 
-    door("DOOR_bedroom", "x", CORRIDOR_Y1, 2.5, RDC_Z, mat_door, col_interactive)
-    door("DOOR_bathroom", "x", CORRIDOR_Y1, 6.5, RDC_Z, mat_door, col_interactive)
-    door("DOOR_kitchen", "x", CORRIDOR_Y1, 11.0, RDC_Z, mat_door, col_interactive)
-    door("DOOR_cellar", "y", 0.0, CORRIDOR_MID, RDC_Z, mat_door, col_interactive, locked_by="cellar")
-    door("DOOR_exit", "x", 0.0, 11.0, RDC_Z, mat_door, col_interactive, locked_by="exit")
+    door("DOOR_bedroom", "x", CORRIDOR_Y1, 2.5, RDC_Z, mat_door, col_interactive, col_helpers, mat_helper)
+    door("DOOR_bathroom", "x", CORRIDOR_Y1, 6.5, RDC_Z, mat_door, col_interactive, col_helpers, mat_helper)
+    door("DOOR_kitchen", "x", CORRIDOR_Y1, 11.0, RDC_Z, mat_door, col_interactive, col_helpers, mat_helper)
+    door("DOOR_cellar", "y", 0.0, CORRIDOR_MID, RDC_Z, mat_door, col_interactive, col_helpers, mat_helper, locked_by="cellar")
+    door("DOOR_exit", "x", 0.0, 11.0, RDC_Z, mat_door, col_interactive, col_helpers, mat_helper, locked_by="exit")
 
     key_half = (0.075, 0.025, 0.01)
     for name, (x, y, z) in (("KEY_cellar", (11.0, 8.2, 0.76)), ("KEY_exit", (-8.9, 2.7, CELLAR_Z + 0.81))):
