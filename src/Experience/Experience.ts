@@ -7,6 +7,7 @@ import Renderer from "./Renderer";
 import sources from "../sources";
 import Game from "../Game/Game";
 import Debug from "../Utils/Debug";
+import InputManager from "../Input/InputManager";
 
 let instance = null as any;
 
@@ -14,6 +15,7 @@ export default class Experience {
   debug!: Debug;
   sizes!: Sizes;
   time!: Time;
+  input!: InputManager;
   resources!: Resources;
   scene!: THREE.Scene;
   canvas!: HTMLCanvasElement;
@@ -31,6 +33,7 @@ export default class Experience {
     this.debug = new Debug();
     this.sizes = new Sizes();
     this.time = new Time();
+    this.input = new InputManager();
     this.resources = new Resources(sources);
     this.scene = new THREE.Scene();
     this.camera = new Camera();
@@ -55,12 +58,14 @@ export default class Experience {
   }
 
   update() {
+    this.input.update();
     this.game.update();
     this.camera.update();
     this.renderer.update();
   }
 
   destroy() {
+    this.input.destroy();
     this.game.destroy();
     this.camera.destroy();
     this.debug.destroy();
