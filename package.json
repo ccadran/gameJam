@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "format": "prettier --write src"
   },
   "devDependencies": {
     "@tweakpane/core": "^2.0.5",
     "@types/three": "^0.187.0",
+    "prettier": "^3.10.2",
     "sass-embedded": "^1.109.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.2"
