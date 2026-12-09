@@ -11,7 +11,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 
 **Player 1: body**
 
-- First-person, tank controls on joystick 1 at constant speed (slower backwards). P1 uses both hands: joystick 2 moves the gaze (yaw and pitch, limited) and it springs back to the body's facing when released.
+- First-person, classic two-stick FPS controls, P1 uses both hands. Joystick 1 walks forward/backward and strafes relative to the gaze, at constant speed (slower backwards). Joystick 2 turns the view: the body follows on yaw, pitch is limited, and the view stays where it was left.
 - Grab button and use button, no drop: a grabbed object is kept until it is used (e.g. the key on the door). The arm animation is visible, and the held object is attached to the hand bone in code.
 - Only P1 wears a headset.
 
@@ -93,7 +93,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 ### Player and collisions
 
 - `Collisions` (created by `World` from `House`) turns every `COL_` box into a 2D oriented footprint with a height range, once. `COL_door_*` footprints are recomputed every frame from their world matrix so they follow the doors. `resolve(position, radius, minY, maxY)` pushes a circle out of the overlapping footprints (a few passes, which gives wall sliding). `getFloorHeight(x, z, fromY)` casts a ray down on the `FLOOR_` meshes (0.4 m step up).
-- `Player` owns the P1 body: `position` (feet), `yaw`, `heldItem`, `enabled`. It drives `camera.instance` (eye height, look offset). Speeds, radius, reach and look limits are in `settings`, tunable in the "Player" debug folder.
+- `Player` owns the P1 body: `position` (feet), `yaw`, `pitch`, `heldItem`, `enabled`. It drives `camera.instance` (eye height, yaw, pitch). Speeds, radius, reach and pitch limit are in `settings`, tunable in the "Player" debug folder.
 - `enabled = false` stops reading input and leaves the camera alone, for scripted sequences. `setPose(position, yaw)` places it; `reset()` puts it back on `SPAWN_player`, empties the hand and shows the keys again.
 - Grab (`KEY_*`) and use pick the closest target in reach and inside a cone around the gaze. Grabbing hides the key and sets `heldItem` to its id (`KEY_cellar` → `cellar`, comparable to `lockedBy`). Use targets are registered with `registerUsable({ id, aimPoint })`; the player only emits `used`, the target decides and calls `consumeHeldItem()` if the key was spent.
 - Events: `footstep` (feet position, every `stepLength` metres actually walked; the vector is reused, copy it), `grabbed { id }`, `used { targetId, itemId }`.
@@ -101,8 +101,8 @@ Read this at the start of every session. Section 5 overrides default agent behav
 ### Input layer
 
 - Gameplay code only reads `experience.input.state`, never devices:
-  - `move: { x, y }` from -1 to 1 (tank controls: `x` turns, positive = right; `y` moves, positive = forward).
-  - `look: { x, y }` from -1 to 1 (gaze offset: positive `x` = right, positive `y` = up).
+  - `move: { x, y }` from -1 to 1 (walk: `x` strafes, positive = right; `y` moves, positive = forward).
+  - `look: { x, y }` from -1 to 1 (turn rate: positive `x` = turn right, positive `y` = look up).
   - `grab`, `use`: `{ pressed, justPressed }`. `justPressed` is true for one frame only.
   - `ears`, `mouth`, `eyes`: analog, from 0 to 1. Thresholds belong to gameplay, not to the input layer.
 - `InputManager` (owned by `Experience`, updated first every frame) updates every `InputSource`, then merges their `raw` values: buttons are OR-ed, senses take the max, `move` and `look` each come from the source with the largest vector. It computes `justPressed` itself, so sources only report what is held.
