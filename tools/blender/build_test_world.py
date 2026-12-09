@@ -153,10 +153,13 @@ def door(name, run_axis, fixed, center, z0, mat, col, locked_by=None):
         col,
         origin=hinge,
     )
-    if run_axis == "y":
-        obj.rotation_euler = (0.0, 0.0, math.pi / 2)
+    yaw = math.pi / 2 if run_axis == "y" else 0.0
     if locked_by:
         obj["lockedBy"] = locked_by
+    else:
+        # Nothing opens or closes doors yet, so unlocked ones start open (swung towards +Y, into the rooms)
+        yaw += math.pi / 2
+    obj.rotation_euler = (0.0, 0.0, yaw)
     return obj
 
 
