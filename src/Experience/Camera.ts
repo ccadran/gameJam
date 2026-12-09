@@ -2,8 +2,11 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import Experience from "./Experience";
 import type Debug from "../Utils/Debug";
+import EventEmitter from "../Utils/EventEmitter";
 
-export default class Camera {
+export default class Camera extends EventEmitter<{
+  debugCameraChange: boolean;
+}> {
   private experience: Experience;
   private sizes: { width: number; height: number };
   private scene: THREE.Scene;
@@ -16,6 +19,7 @@ export default class Camera {
   public useDebugCamera = false;
 
   constructor() {
+    super();
     this.experience = new Experience();
     this.sizes = this.experience.sizes;
     this.scene = this.experience.scene;
@@ -53,7 +57,16 @@ export default class Camera {
       ?.addBinding(this, "useDebugCamera", { label: "debug camera" })
       .on("change", ({ value }) => {
         if (this.controls) this.controls.enabled = value;
+        this.trigger("debugCameraChange", value);
       });
+  }
+
+  public setDebugView(position: THREE.Vector3, target: THREE.Vector3): void {
+    if (!this.debugInstance || !this.controls) return;
+
+    this.debugInstance.position.copy(position);
+    this.controls.target.copy(target);
+    this.controls.update();
   }
 
   public resize(): void {
