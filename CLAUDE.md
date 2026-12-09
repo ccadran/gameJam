@@ -65,7 +65,8 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - Git:
   - One branch per change: `feat/…`, `fix/…`, `chore/…`.
   - PR into `dev` (staging), then `dev` → `main` (prod).
-  - Never push directly to `dev` or `main`.
+  - Never push directly to `dev` or `main`. `dev` is protected (PR required, admins included).
+  - Merged branches are deleted automatically on GitHub; delete the local copy too.
 
 ## 4. Performance
 
