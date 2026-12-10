@@ -35,6 +35,10 @@ export default class Player extends EventEmitter<{
     reach: 1.2,
     aimAngle: 40,
     stepLength: 0.55,
+    bobHeight: 0.018,
+    bobSway: 0.01,
+    bobRoll: 0.35,
+    bobSmoothing: 8,
   };
 
   public readonly position = new THREE.Vector3();
@@ -52,6 +56,8 @@ export default class Player extends EventEmitter<{
   private usables: Usable[] = [];
 
   private stepDistance = 0;
+  private bobPhase = 0;
+  private bobWeight = 0;
   private previousPosition = new THREE.Vector3();
   private eye = new THREE.Vector3();
   private gaze = new THREE.Vector3();
@@ -107,6 +113,12 @@ export default class Player extends EventEmitter<{
     this.debugFolder.addBinding(s, "stepLength", { min: 0.1, max: 2 });
     this.debugFolder.addBinding(s, "pitchSpeed", { min: 0, max: 360, step: 1 });
     this.debugFolder.addBinding(s, "pitchLimit", { min: 0, max: 89 });
+
+    const bob = this.debugFolder.addFolder({ title: "Head bob" });
+    bob.addBinding(s, "bobHeight", { min: 0, max: 0.1, step: 0.001 });
+    bob.addBinding(s, "bobSway", { min: 0, max: 0.1, step: 0.001 });
+    bob.addBinding(s, "bobRoll", { min: 0, max: 5, step: 0.1 });
+    bob.addBinding(s, "bobSmoothing", { min: 1, max: 30, step: 0.5 });
   }
 
   public registerUsable(usable: Usable): void {
@@ -128,6 +140,8 @@ export default class Player extends EventEmitter<{
   public reset(): void {
     this.heldItem = null;
     this.stepDistance = 0;
+    this.bobPhase = 0;
+    this.bobWeight = 0;
     for (const grabbable of this.grabbables) {
       grabbable.taken = false;
       grabbable.object.visible = true;
@@ -217,15 +231,30 @@ export default class Player extends EventEmitter<{
     );
     if (floor !== null) this.position.y = floor;
 
-    this.stepDistance += Math.hypot(
+    const walked = Math.hypot(
       this.position.x - this.previousPosition.x,
       this.position.z - this.previousPosition.z
     );
+    this.stepDistance += walked;
+    this.updateBob(walked, delta);
     if (this.stepDistance >= s.stepLength) {
       this.stepDistance -= s.stepLength;
       this.footstepPosition.copy(this.position);
       this.trigger("footstep", this.footstepPosition);
     }
+  }
+
+  // The phase advances with the distance actually walked, so the lowest point
+  // of the bob lands on each footstep and the bob stops against walls.
+  private updateBob(walked: number, delta: number): void {
+    const s = this.settings;
+    this.bobPhase =
+      (this.bobPhase + (walked / s.stepLength) * Math.PI) % (Math.PI * 2);
+
+    const speedRatio = delta > 0 ? walked / delta / s.speed : 0;
+    const target = Math.min(speedRatio, 1);
+    this.bobWeight +=
+      (target - this.bobWeight) * (1 - Math.exp(-s.bobSmoothing * delta));
   }
 
   private updateLook(delta: number): void {
@@ -244,8 +273,19 @@ export default class Player extends EventEmitter<{
   private syncCamera(): void {
     this.eye.copy(this.position);
     this.eye.y += this.settings.eyeHeight;
-    this.camera.position.copy(this.eye);
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    const s = this.settings;
+    const sway = Math.cos(this.bobPhase) * this.bobWeight;
+    const lift = -Math.cos(this.bobPhase * 2) * s.bobHeight * this.bobWeight;
+    this.camera.position.set(
+      this.eye.x + Math.cos(this.yaw) * sway * s.bobSway,
+      this.eye.y + lift,
+      this.eye.z - Math.sin(this.yaw) * sway * s.bobSway
+    );
+    this.camera.rotation.set(
+      this.pitch,
+      this.yaw,
+      -sway * s.bobRoll * THREE.MathUtils.DEG2RAD
+    );
 
     const cosPitch = Math.cos(this.pitch);
     this.gaze.set(
