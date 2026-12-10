@@ -54,8 +54,8 @@ export default class Game extends EventEmitter<{
   }
 
   private setExitOverlay(): void {
-    Axis.registerKeys("Enter", "a", 1);
-    Axis.registerKeys("Backspace", "x", 1);
+    Axis.registerKeys("Enter", "a", 2);
+    Axis.registerKeys("Backspace", "x", 2);
     Axis.addEventListener("exit:attempted", this.onExitAttempted);
     Axis.addEventListener("exit:canceled", this.onExitCanceled);
   }
