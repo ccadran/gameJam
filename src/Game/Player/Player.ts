@@ -35,9 +35,9 @@ export default class Player extends EventEmitter<{
     reach: 1.2,
     aimAngle: 40,
     stepLength: 0.55,
-    bobHeight: 0.025,
-    bobSway: 0.015,
-    bobRoll: 0.5,
+    bobHeight: 0.018,
+    bobSway: 0.01,
+    bobRoll: 0.35,
     bobSmoothing: 8,
   };
 
