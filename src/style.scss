@@ -389,3 +389,16 @@ body {
     font-weight: bold;
   }
 }
+#cabinet-diagnostics {
+  position: fixed;
+  bottom: 1rem;
+  left: 1rem;
+  max-width: 60vw;
+  padding: 0.5rem 0.75rem;
+  background: rgba(0, 0, 0, 0.75);
+  color: #0f0;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  pointer-events: none;
+  z-index: 10;
+}

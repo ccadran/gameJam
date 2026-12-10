@@ -12,6 +12,7 @@ declare module "axis-api" {
   }
 
   interface Axis {
+    readonly ipcRenderer: unknown;
     readonly joystick1: AxisJoystick;
     readonly joystick2: AxisJoystick;
     registerKeys(
