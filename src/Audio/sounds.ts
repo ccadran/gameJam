@@ -52,7 +52,7 @@ const sounds = [
     name: "houseAmbience",
     files: ["/sounds/ambience/house.ogg"],
     bus: "ambience",
-    volume: 0.3,
+    volume: 0.15,
     loop: true,
   },
   {
