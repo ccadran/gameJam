@@ -17,6 +17,7 @@ body {
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
+#eyelids,
 #veil,
 .screen {
   position: fixed;
@@ -25,6 +26,28 @@ body {
 }
 #veil {
   background: #000;
+}
+#eyelids {
+  overflow: hidden;
+}
+// Each lid covers more than half the screen with a curved, blurred edge so
+// the two overlap when closed; open = translated by its own height
+.eyelid {
+  position: absolute;
+  left: -20vw;
+  width: 140vw;
+  height: 75vh;
+  background: #000;
+  box-shadow: 0 0 6vh 4vh #000;
+  will-change: transform;
+}
+.eyelid--top {
+  top: -15vh;
+  border-radius: 0 0 50% 50% / 0 0 40% 40%;
+}
+.eyelid--bottom {
+  bottom: -15vh;
+  border-radius: 50% 50% 0 0 / 40% 40% 0 0;
 }
 .screen {
   display: flex;

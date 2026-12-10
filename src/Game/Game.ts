@@ -2,6 +2,7 @@ import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
+import Eyelids from "../UI/Eyelids";
 import Screens from "../UI/Screens";
 import World from "./World/World";
 import WakeUpSequence from "./Sequences/WakeUpSequence";
@@ -39,7 +40,8 @@ export default class Game extends EventEmitter<{
       this.wakeUp = new WakeUpSequence(
         world.house,
         world.doors.get("bedroom"),
-        this.screens
+        this.screens,
+        new Eyelids()
       );
       this.death = new DeathSequence(this.screens);
       this.setDebug();
@@ -64,7 +66,8 @@ export default class Game extends EventEmitter<{
     const wakeUp = this.debugFolder.addFolder({ title: "Wake-up" });
     const w = this.wakeUp.settings;
     wakeUp.addBinding(w, "headHeight", { min: 0, max: 1 });
-    wakeUp.addBinding(w, "fadeIn", { min: 0, max: 3 });
+    wakeUp.addBinding(w, "eyesClosed", { min: 0, max: 3 });
+    wakeUp.addBinding(w, "eyesDuration", { min: 0.5, max: 6 });
     wakeUp.addBinding(w, "doorDelay", { min: 0, max: 3 });
     wakeUp.addBinding(w, "doorDuration", { min: 0.1, max: 4 });
     wakeUp.addBinding(w, "getUpDuration", { min: 0.1, max: 4 });
