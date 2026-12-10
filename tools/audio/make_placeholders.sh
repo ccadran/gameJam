@@ -19,7 +19,11 @@ noise="(random(0)*2-1)"
 
 for i in 1 2 3; do
   f=$((50 + i * 10))
-  render "nanny/step_0$i.ogg" 0.3 "0.9*sin(2*PI*$f*t)*exp(-t*20)+0.3*$noise*exp(-t*40)"
+  toe="0.0$((7 + i * 2))"
+  # Heel then toe on a wooden floor, in a small room
+  render "nanny/step_0$i.ogg" 0.5 \
+    "0.8*sin(2*PI*$f*t)*exp(-t*35)+0.6*$noise*exp(-t*70)+gte(t,$toe)*0.35*$noise*exp(-(t-$toe)*90)+gte(t,0.12)*0.05*sin(2*PI*(260-40*t)*t)*exp(-(t-0.12)*12)*eq($i,2)" \
+    "highpass=f=40,lowpass=f=1600,aecho=0.8:0.4:35|60:0.25|0.12,volume=8dB"
   f=$((180 + i * 20))
   render "doll/step_0$i.ogg" 0.12 "0.4*sin(2*PI*$f*t)*exp(-t*50)+0.1*$noise*exp(-t*60)"
 done
