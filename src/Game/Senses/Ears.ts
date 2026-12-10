@@ -18,10 +18,12 @@ export default class Ears extends EventEmitter<{
   public tinnitus = false;
 
   private phaseTime = 0;
+  private exposed = false;
 
   public triggerScream(): void {
     if (this.phase !== "idle") return;
 
+    this.exposed = false;
     this.setPhase("cue");
     this.trigger("cue");
   }
@@ -41,14 +43,17 @@ export default class Ears extends EventEmitter<{
       return;
     }
 
-    if (!this.cover.covered && !this.tinnitus) {
-      this.tinnitus = true;
-      this.trigger("tinnitus");
-    }
+    if (!this.cover.covered) this.exposed = true;
 
     if (this.phaseTime >= this.screamDuration) {
       this.setPhase("idle");
       this.trigger("screamEnd");
+
+      // Ringing only once the scream is over, so an exposed player hears it in full first
+      if (this.exposed && !this.tinnitus) {
+        this.tinnitus = true;
+        this.trigger("tinnitus");
+      }
     }
   }
 
@@ -61,5 +66,6 @@ export default class Ears extends EventEmitter<{
     this.cover.reset();
     this.setPhase("idle");
     this.tinnitus = false;
+    this.exposed = false;
   }
 }

@@ -4,6 +4,7 @@ import Experience from "../Experience/Experience";
 import type { GamePhase } from "../Game/Game";
 import type Senses from "../Game/Senses/Senses";
 import type SenseCover from "../Game/Senses/SenseCover";
+import EventEmitter from "../Utils/EventEmitter";
 import type Time from "../Utils/Time";
 
 type SenseName = "ears" | "mouth" | "eyes";
@@ -27,14 +28,23 @@ const SCREAMER_PATHS = [
 
 const VISIBLE_PHASES: readonly GamePhase[] = ["playing", "paused", "dying"];
 
-export default class SensesOverlay {
+const HOLD_BATCH = 8;
+
+export default class SensesOverlay extends EventEmitter<{
+  screamerEnd: void;
+}> {
   public readonly settings = {
     trembleBelow: 0.3,
-    flickersMax: 3,
+    flashFadeIn: 1,
     flashDuration: 0.15,
     afterimageOpacity: 0.45,
     afterimageMin: 2,
     afterimageMax: 5,
+    holdIntervalMin: 0.5,
+    holdIntervalMax: 1.4,
+    holdGapChance: 0.3,
+    holdRamp: 0,
+    holdJitter: 20,
     breathingStrength: 0.55,
     breathingCalmRate: 0.25,
     breathingPanicRate: 1.1,
@@ -55,6 +65,9 @@ export default class SensesOverlay {
   private views: Record<SenseName, SenseView>;
 
   private screamerTimeline: gsap.core.Timeline | null = null;
+  private holdTimeline: gsap.core.Timeline | null = null;
+  private holdIntensity = 0;
+  private holdElapsed = 0;
   private lastScreamer = -1;
   private breathingPhase = 0;
   private breathingAmplitude = 0;
@@ -65,6 +78,7 @@ export default class SensesOverlay {
   private debugFolder: FolderApi | null = null;
 
   constructor(senses: Senses) {
+    super();
     const experience = new Experience();
     this.senses = senses;
     this.time = experience.time;
@@ -135,6 +149,7 @@ export default class SensesOverlay {
       this.senses.eyes.on("screamer", ({ intensity }) =>
         this.playScreamer(intensity)
       ),
+      this.senses.eyes.on("calmed", () => this.releaseHold()),
       this.senses.ears.on("screamStart", () => this.setShaking(true)),
       this.senses.ears.on("screamEnd", () => this.setShaking(false)),
       experience.game.on("phase", ({ to }) => this.onPhase(to))
@@ -151,11 +166,16 @@ export default class SensesOverlay {
       expanded: false,
     });
     this.debugFolder.addBinding(s, "trembleBelow", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "flickersMax", { min: 0, max: 8, step: 1 });
+    this.debugFolder.addBinding(s, "flashFadeIn", { min: 0, max: 3 });
     this.debugFolder.addBinding(s, "flashDuration", { min: 0.02, max: 1 });
     this.debugFolder.addBinding(s, "afterimageOpacity", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "afterimageMin", { min: 0, max: 10 });
     this.debugFolder.addBinding(s, "afterimageMax", { min: 0, max: 10 });
+    this.debugFolder.addBinding(s, "holdIntervalMin", { min: 0.1, max: 3 });
+    this.debugFolder.addBinding(s, "holdIntervalMax", { min: 0.1, max: 3 });
+    this.debugFolder.addBinding(s, "holdGapChance", { min: 0, max: 1 });
+    this.debugFolder.addBinding(s, "holdRamp", { min: 0, max: 10 });
+    this.debugFolder.addBinding(s, "holdJitter", { min: 0, max: 100 });
     this.debugFolder.addBinding(s, "breathingStrength", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "breathingCalmRate", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "breathingPanicRate", { min: 0, max: 3 });
@@ -167,7 +187,10 @@ export default class SensesOverlay {
   }
 
   private onPhase(phase: GamePhase): void {
-    this.root.classList.toggle("is-visible", VISIBLE_PHASES.includes(phase));
+    const visible = VISIBLE_PHASES.includes(phase);
+    this.root.classList.toggle("is-visible", visible);
+    // A held screamer loops until calmed: don't leave it running behind the title or victory
+    if (!visible) this.clearScreamers();
     if (phase !== "playing" && phase !== "paused") this.setShaking(false);
   }
 
@@ -189,19 +212,28 @@ export default class SensesOverlay {
 
     this.clearScreamers();
 
-    const timeline = gsap.timeline();
-    const flickers = Math.round(s.flickersMax * madness);
+    const timeline = gsap.timeline({ onComplete: this.onScreamerEnd });
     let time = 0;
-    for (let i = 0; i < flickers; i++) {
-      timeline
-        .set(flash, { opacity: intensity * 0.5 }, time)
-        .set(flash, { opacity: 0 }, time + 0.04);
-      time += 0.08 + Math.random() * 0.1;
-    }
 
     timeline
-      .set(flash, { opacity: intensity, scale: 1.04 }, time)
-      .to(flash, { scale: 1.12, duration: s.flashDuration, ease: "none" }, time)
+      .set(flash, { opacity: 0, scale: 1.04 }, time)
+      .to(
+        flash,
+        { opacity: intensity, duration: s.flashFadeIn, ease: "sine.inOut" },
+        time
+      )
+      .to(
+        flash,
+        {
+          scale: 1.12,
+          duration: s.flashFadeIn + s.flashDuration,
+          ease: "none",
+        },
+        time
+      );
+    time += s.flashFadeIn;
+
+    timeline
       .set(flash, { opacity: 0 }, time + s.flashDuration)
       .set(
         afterimage,
@@ -219,8 +251,99 @@ export default class SensesOverlay {
         time + s.flashDuration
       );
 
+    // Seen with open eyes, it starts a panic: images keep cycling until the eyes are covered
+    if (!this.senses.eyes.cover.covered)
+      timeline.addPause(time + s.flashDuration, () =>
+        this.startHold(intensity)
+      );
+
     this.screamerTimeline = timeline;
   }
+
+  private startHold(intensity: number): void {
+    // Calmed during the fade-in (eyes covered, even briefly): nothing would release the hold
+    const eyes = this.senses.eyes;
+    if (!eyes.panicking && !eyes.mad) {
+      this.screamerTimeline?.resume();
+      return;
+    }
+
+    this.holdIntensity = intensity;
+    this.holdElapsed = 0;
+    this.playHoldBatch();
+  }
+
+  // Random batches chained on completion, so the cycle never settles into a rhythm
+  private playHoldBatch = (): void => {
+    const s = this.settings;
+    const random = gsap.utils.random;
+    const hold = gsap.timeline({ onComplete: this.playHoldBatch });
+    let time = 0;
+    for (let i = 0; i < HOLD_BATCH; i++) {
+      const duration = random(s.holdIntervalMin, s.holdIntervalMax);
+      if (Math.random() < s.holdGapChance) {
+        time += duration;
+        continue;
+      }
+
+      // Thoughts creep in: the images grow stronger over the first holdRamp seconds
+      const ramp =
+        s.holdRamp > 0
+          ? Math.min(1, (this.holdElapsed + time) / s.holdRamp)
+          : 1;
+      const flash = this.flashes[this.pickScreamer()];
+      const scale = random(0.98, 1.1);
+      const half = duration / 2;
+      hold
+        .set(
+          flash,
+          {
+            opacity: 0,
+            scale,
+            x: random(-s.holdJitter, s.holdJitter),
+            y: random(-s.holdJitter, s.holdJitter),
+          },
+          time
+        )
+        .to(
+          flash,
+          {
+            opacity: this.holdIntensity * random(0.6, 1) * Math.max(0.15, ramp),
+            duration: half,
+            ease: "sine.inOut",
+          },
+          time
+        )
+        .to(
+          flash,
+          { scale: scale + random(-0.04, 0.12), duration, ease: "none" },
+          time
+        )
+        .to(
+          flash,
+          { opacity: 0, duration: half, ease: "sine.inOut" },
+          time + half
+        );
+      time += duration;
+    }
+    hold.set({}, {}, time);
+    this.holdElapsed += time;
+    this.holdTimeline = hold;
+  };
+
+  private releaseHold(): void {
+    if (!this.holdTimeline) return;
+
+    this.holdTimeline.kill();
+    this.holdTimeline = null;
+    gsap.set(this.flashes, { opacity: 0, scale: 1, x: 0, y: 0 });
+    this.screamerTimeline?.resume();
+  }
+
+  private onScreamerEnd = (): void => {
+    this.screamerTimeline = null;
+    this.trigger("screamerEnd");
+  };
 
   private pickScreamer(): number {
     const count = this.flashes.length;
@@ -234,7 +357,9 @@ export default class SensesOverlay {
   private clearScreamers(): void {
     this.screamerTimeline?.kill();
     this.screamerTimeline = null;
-    gsap.set(this.flashes, { opacity: 0, scale: 1 });
+    this.holdTimeline?.kill();
+    this.holdTimeline = null;
+    gsap.set(this.flashes, { opacity: 0, scale: 1, x: 0, y: 0 });
     gsap.set(this.afterimages, { opacity: 0 });
   }
 

@@ -3,6 +3,8 @@ import SenseCover from "./SenseCover";
 
 export default class Eyes extends EventEmitter<{
   screamer: { intensity: number };
+  panic: void;
+  calmed: void;
   madness: void;
   exhausted: void;
 }> {
@@ -15,11 +17,15 @@ export default class Eyes extends EventEmitter<{
   public maxInterval = 40;
   public minInterval = 4;
   public intervalJitter = 0.3;
+  // Time left to cover the eyes after a screamer before the doll goes mad
+  public panicDelay = 5;
 
   public madness = 0;
   public mad = false;
   public runTime = 0;
   public nextScreamerIn = 0;
+  public panicking = false;
+  public panicTime = 0;
 
   constructor() {
     super();
@@ -33,11 +39,24 @@ export default class Eyes extends EventEmitter<{
     this.madness = Math.min(1, this.madness + this.screamerBump * attenuation);
     this.nextScreamerIn = this.rollInterval();
     this.trigger("screamer", { intensity });
+    this.startPanic();
+  }
+
+  // What the doll just saw sends it into a panic, unless the eyes are already covered
+  public startPanic(): void {
+    if (this.mad || this.panicking || this.cover.covered) return;
+
+    this.panicking = true;
+    this.panicTime = 0;
+    this.trigger("panic");
   }
 
   public update(value: number, delta: number): void {
     if (this.cover.update(value, delta)) this.trigger("exhausted");
 
+    if (this.mad) return;
+
+    this.updatePanic(delta);
     if (this.mad) return;
 
     this.runTime += delta;
@@ -58,6 +77,23 @@ export default class Eyes extends EventEmitter<{
     }
   }
 
+  private updatePanic(delta: number): void {
+    if (!this.panicking) return;
+
+    if (this.cover.covered) {
+      this.panicking = false;
+      this.trigger("calmed");
+      return;
+    }
+
+    this.panicTime += delta;
+    if (this.panicTime >= this.panicDelay) {
+      this.panicking = false;
+      this.mad = true;
+      this.trigger("madness");
+    }
+  }
+
   private rollInterval(): number {
     const interval =
       this.maxInterval + (this.minInterval - this.maxInterval) * this.madness;
@@ -69,6 +105,8 @@ export default class Eyes extends EventEmitter<{
     this.cover.reset();
     this.madness = 0;
     this.mad = false;
+    this.panicking = false;
+    this.panicTime = 0;
     this.runTime = 0;
     this.nextScreamerIn = this.rollInterval();
   }

@@ -47,22 +47,27 @@ export default class World {
       this.player,
       this.senses
     );
+    this.sensesOverlay = new SensesOverlay(this.senses);
     this.gameAudio = new GameAudio(
       this.player,
       this.senses,
+      this.sensesOverlay,
       this.doors,
       this.house
     );
     this.gameAudio.setNanny({
       position: this.nanny.position,
       voice: this.nanny.voice,
+      object: this.nanny.object,
+      settings: this.nanny.settings,
     });
-    this.sensesOverlay = new SensesOverlay(this.senses);
 
     this.unsubscribeUsed = this.connectDoors();
-    this.unsubscribeMadness = this.senses.eyes.on("madness", () =>
-      this.experience.game.kill("madness")
-    );
+    // Madness: the doll freezes in its fit and the nanny runs in for the kill
+    this.unsubscribeMadness = this.senses.on("madness", () => {
+      this.player.enabled = false;
+      this.nanny.hunt();
+    });
   }
 
   private connectDoors(): () => void {

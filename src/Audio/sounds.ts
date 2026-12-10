@@ -8,6 +8,8 @@ export interface SoundDefinition {
   loop?: boolean;
   refDistance?: number;
   rolloff?: number;
+  // Linear falloff from refDistance down to silence at maxDistance (rolloff then ignored)
+  maxDistance?: number;
   pitchVariation?: number;
 }
 
@@ -21,9 +23,25 @@ const sounds = [
     ],
     bus: "nanny",
     volume: 1,
-    refDistance: 2,
-    rolloff: 1.5,
+    refDistance: 4,
+    rolloff: 1,
     pitchVariation: 0.08,
+  },
+  {
+    // No distance rolloff: GameAudio sets its level from the distance to the nanny
+    name: "nannyHumming",
+    files: ["/sounds/nanny/humming.ogg"],
+    bus: "nanny",
+    volume: 1,
+    loop: true,
+    refDistance: 1,
+    rolloff: 0,
+  },
+  {
+    name: "nannyApproach",
+    files: ["/sounds/nanny/approach.ogg"],
+    bus: "nanny",
+    volume: 0.8,
   },
   {
     name: "nannyScream",
@@ -43,14 +61,14 @@ const sounds = [
     name: "houseAmbience",
     files: ["/sounds/ambience/house.ogg"],
     bus: "ambience",
-    volume: 0.5,
+    volume: 0.04,
     loop: true,
   },
   {
     name: "cellarAmbience",
     files: ["/sounds/ambience/cellar.ogg"],
     bus: "ambience",
-    volume: 0.6,
+    volume: 0.5,
     loop: true,
   },
   {
@@ -66,17 +84,34 @@ const sounds = [
     bus: "ambience",
     volume: 0.8,
     loop: true,
-    refDistance: 1.5,
-    rolloff: 1.5,
+    refDistance: 0.5,
+    maxDistance: 2.5,
   },
   {
     name: "radio",
     files: ["/sounds/ambience/radio.ogg"],
     bus: "ambience",
-    volume: 0.6,
+    volume: 1.0,
     loop: true,
-    refDistance: 1.5,
-    rolloff: 1.5,
+    refDistance: 0.5,
+    maxDistance: 3,
+  },
+  {
+    name: "clock",
+    files: ["/sounds/ambience/clock.ogg"],
+    bus: "ambience",
+    volume: 0.8,
+    loop: true,
+    refDistance: 0.5,
+    maxDistance: 3,
+  },
+  {
+    name: "phone",
+    files: ["/sounds/ambience/phone.ogg"],
+    bus: "ambience",
+    volume: 0.8,
+    refDistance: 0.5,
+    maxDistance: 3,
   },
   {
     name: "dollStep",
@@ -86,14 +121,14 @@ const sounds = [
       "/sounds/doll/step_03.ogg",
     ],
     bus: "sfx",
-    volume: 0.5,
+    volume: 0.6,
     pitchVariation: 0.1,
   },
   {
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
     bus: "sfx",
-    volume: 0.8,
+    volume: 3.0,
     loop: true,
   },
   {
@@ -106,7 +141,7 @@ const sounds = [
     name: "heartbeat",
     files: ["/sounds/doll/heartbeat.ogg"],
     bus: "sfx",
-    volume: 0.8,
+    volume: 1.5,
     loop: true,
   },
   {
@@ -117,16 +152,18 @@ const sounds = [
     pitchVariation: 0.15,
   },
   {
-    name: "madnessScream",
-    files: ["/sounds/doll/madness_scream.ogg"],
+    name: "crying",
+    files: ["/sounds/doll/crying.ogg"],
     bus: "sfx",
     volume: 1,
+    loop: true,
   },
   {
-    name: "tinnitusOnset",
-    files: ["/sounds/doll/tinnitus_onset.ogg"],
+    name: "panicBreathing",
+    files: ["/sounds/doll/panic_breathing.ogg"],
     bus: "sfx",
-    volume: 0.8,
+    volume: 1,
+    loop: true,
   },
   {
     name: "tinnitusLoop",
