@@ -349,6 +349,13 @@ def build():
         }
         empty_object(f"LIGHT_{name}", (x, y, ceiling - 0.3), col_markers, props=settings)
 
+    ambient_sounds = {
+        "fireplace": ((7.6, 2.3, RDC_Z + 0.5), {"sound": "fireplace", "volume": 1.0}),
+        "radio": ((13.5, 9.5, RDC_Z + 1.0), {"sound": "radio", "volume": 1.0}),
+    }
+    for name, (location, settings) in ambient_sounds.items():
+        empty_object(f"AUDIO_{name}", location, col_markers, props=settings)
+
 
 def export():
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)

@@ -6,6 +6,7 @@ import {
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import EventEmitter from "./EventEmitter";
 import type sources from "../sources";
+import type { SoundDefinition, SoundName } from "../Audio/sounds";
 
 type SourceType = "gltfModel" | "texture" | "cubeTexture";
 
@@ -25,21 +26,27 @@ interface Loaders {
   gltfLoader: GLTFLoader;
   textureLoader: THREE.TextureLoader;
   cubeTextureLoader: THREE.CubeTextureLoader;
+  audioLoader: THREE.AudioLoader;
 }
 
 export default class Resources extends EventEmitter<{ ready: void }> {
   private sources: readonly Source[];
+  private sounds: readonly SoundDefinition[];
   private loaders!: Loaders;
   private gltfs = new Map<string, GLTF>();
   private textures = new Map<string, THREE.Texture>();
   private cubeTextures = new Map<string, THREE.CubeTexture>();
+  private audioBuffers = new Map<string, AudioBuffer[]>();
   private toLoad: number;
   private loaded: number = 0;
 
-  constructor(sources: readonly Source[]) {
+  constructor(sources: readonly Source[], sounds: readonly SoundDefinition[]) {
     super();
     this.sources = sources;
-    this.toLoad = this.sources.length;
+    this.sounds = sounds;
+    this.toLoad =
+      this.sources.length +
+      sounds.reduce((total, sound) => total + sound.files.length, 0);
 
     this.setLoaders();
     this.startLoading();
@@ -57,6 +64,7 @@ export default class Resources extends EventEmitter<{ ready: void }> {
       gltfLoader,
       textureLoader: new THREE.TextureLoader(),
       cubeTextureLoader: new THREE.CubeTextureLoader(),
+      audioLoader: new THREE.AudioLoader(),
     };
   }
 
@@ -94,6 +102,31 @@ export default class Resources extends EventEmitter<{ ready: void }> {
           break;
       }
     }
+
+    this.loadSounds();
+  }
+
+  // A missing or broken sound only warns, so a file being swapped never blocks the game
+  private loadSounds(): void {
+    for (const sound of this.sounds) {
+      const buffers: AudioBuffer[] = [];
+      this.audioBuffers.set(sound.name, buffers);
+
+      for (const file of sound.files) {
+        this.loaders.audioLoader.load(
+          file,
+          (buffer) => {
+            buffers.push(buffer);
+            this.sourceLoaded();
+          },
+          undefined,
+          () => {
+            console.warn(`Sound "${sound.name}": could not load ${file}`);
+            this.sourceLoaded();
+          }
+        );
+      }
+    }
   }
 
   private sourceLoaded(): void {
@@ -116,6 +149,10 @@ export default class Resources extends EventEmitter<{ ready: void }> {
 
   getCubeTexture(name: SourceName<"cubeTexture">): THREE.CubeTexture {
     return this.getFrom(this.cubeTextures, name);
+  }
+
+  getAudio(name: SoundName): readonly AudioBuffer[] {
+    return this.audioBuffers.get(name) ?? [];
   }
 
   private getFrom<T>(items: Map<string, T>, name: string): T {

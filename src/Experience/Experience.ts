@@ -5,6 +5,8 @@ import * as THREE from "three";
 import Camera from "./Camera";
 import Renderer from "./Renderer";
 import sources from "../sources";
+import sounds from "../Audio/sounds";
+import AudioManager from "../Audio/AudioManager";
 import Game from "../Game/Game";
 import Debug from "../Utils/Debug";
 import InputManager from "../Input/InputManager";
@@ -20,6 +22,7 @@ export default class Experience {
   scene!: THREE.Scene;
   canvas!: HTMLCanvasElement;
   camera!: Camera;
+  audio!: AudioManager;
   renderer!: Renderer;
   game!: Game;
   constructor(canvas?: HTMLCanvasElement) {
@@ -34,9 +37,10 @@ export default class Experience {
     this.sizes = new Sizes();
     this.time = new Time();
     this.input = new InputManager();
-    this.resources = new Resources(sources);
+    this.resources = new Resources(sources, sounds);
     this.scene = new THREE.Scene();
     this.camera = new Camera();
+    this.audio = new AudioManager(sounds);
     this.renderer = new Renderer();
     this.game = new Game();
 
@@ -68,6 +72,7 @@ export default class Experience {
     this.input.destroy();
     this.game.destroy();
     this.camera.destroy();
+    this.audio.destroy();
     this.debug.destroy();
   }
 }
