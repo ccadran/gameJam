@@ -37,6 +37,7 @@ export default class GameAudio {
     tinnitusFadeIn: 3,
     tinnitusMuffle: 500,
     songStopFade: 0.15,
+    breathingVolume: 1,
     songResumeFade: 2,
   };
 
@@ -187,6 +188,7 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "heartbeatResponse", { min: 0.1, max: 5 });
     this.debugFolder.addBinding(s, "tinnitusFadeIn", { min: 0, max: 10 });
     this.debugFolder.addBinding(s, "tinnitusMuffle", { min: 100, max: 4000 });
+    this.debugFolder.addBinding(s, "breathingVolume", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "songStopFade", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "songResumeFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(this, "heartbeatLevel", {
@@ -258,7 +260,10 @@ export default class GameAudio {
     const s = this.settings;
     this.audio.update();
 
-    this.breathing.setLevel(this.senses.mouth.breathing, 0.15);
+    this.breathing.setLevel(
+      this.senses.mouth.breathing * this.settings.breathingVolume,
+      0.15
+    );
 
     const inCellar = this.player.position.y < s.cellarBelow;
     if (inCellar !== this.inCellar) {
