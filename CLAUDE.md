@@ -30,7 +30,8 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - She screams (`senses.ears.triggerScream()`) at random intervals, only while patrolling.
 - Locked doors block her. Once a door is unlocked she can patrol behind it (e.g. the cellar). Reset locks it again. She opens closed unlocked doors in front of her.
 - Must not look linear: gradual turning, skip waypoints when a farther one is in line of sight, small pauses and offsets.
-- Radii, durations and speeds are tuned from the "Nanny" debug folder.
+- Radii, durations and speeds are tuned from the "Nanny" debug folder. The "Nanny abilities" folder (first in the panel) switches off hearing steps / breathing, the listen kill, the contact kill and the scream, for solo playtests.
+- She sings while patrolling (`nannySing` loop on her body, in `GameAudio`) and falls silent as soon as she investigates or listens: that silence tells the players she heard them.
 
 **House.** Ground floor + cellar (no upstairs), at least 6 rooms plus corridors, the bedroom is on the ground floor. Dark, with flickering lights and dynamic shadows.
 
@@ -99,7 +100,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 ### Player and collisions
 
 - `Collisions` (created by `World` from `House`) turns every `COL_` box into a 2D oriented footprint with a height range, once. `COL_door_*` footprints are recomputed every frame from their world matrix so they follow the doors. `resolve(position, radius, minY, maxY)` pushes a circle out of the overlapping footprints (a few passes, which gives wall sliding). `getFloorHeight(x, z, fromY)` casts a ray down on the `FLOOR_` meshes (0.4 m step up).
-- `Player` owns the P1 body: `position` (feet), `yaw`, `pitch`, `heldItem`, `enabled`. It drives `camera.instance` (eye height, yaw, pitch). Speeds, radius, reach and pitch limit are in `settings`, tunable in the "Player" debug folder.
+- `Player` owns the P1 body: `position` (feet), `yaw`, `pitch`, `heldItem`, `enabled`. It drives `camera.instance` (eye height, yaw, pitch). Speeds, radius, reach and pitch limit are in `settings`, tunable in the "Player" debug folder. A `move` shorter than `sneakThreshold` (half-tilted stick) sneaks: `sneakSpeed`, and footsteps at `sneakLoudness` (`player.stepLoudness`, read by the nanny and the step sound).
 - `enabled = false` stops reading input and leaves the camera alone, for scripted sequences. `setPose(position, yaw)` places it; `reset()` puts it back on `SPAWN_player`, empties the hand and shows the keys again.
 - Grab (`KEY_*`) and use pick the closest target in reach and inside a cone around the gaze. Grabbing hides the key and sets `heldItem` to its id (`KEY_cellar` → `cellar`, comparable to `lockedBy`). Use targets are registered with `registerUsable({ id, aimPoint })`; the player only emits `used`, the target decides and calls `consumeHeldItem()` if the key was spent.
 - Events: `footstep` (feet position, every `stepLength` metres actually walked; the vector is reused, copy it), `grabbed { id }`, `used { targetId, itemId }`.
@@ -114,7 +115,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
   - `ears`, `mouth`, `eyes`: analog, from 0 to 1. Thresholds belong to gameplay, not to the input layer.
 - `InputManager` (owned by `Experience`, updated first every frame) updates every `InputSource`, then merges their `raw` values: buttons are OR-ed, senses take the max, `move` and `look` each come from the source with the largest vector. It computes `justPressed` itself, so sources only report what is held.
 - A source implements `InputSource` (`raw`, `update()`, `destroy()`) and writes into its preallocated `raw` object. Adding a device means adding a source to `InputManager`, without touching gameplay.
-- `KeyboardSource` (dev) uses `KeyboardEvent.code` (physical keys, so AZERTY and QWERTY behave the same). Bindings: move = ZQSD on AZERTY (WASD on QWERTY), look = arrows, grab = E, use = F, ears / mouth / eyes = top-row 1 / 2 / 3 (on or off for now). `H` is taken by the debug panel. Held keys are cleared on window `blur`.
+- `KeyboardSource` (dev) uses `KeyboardEvent.code` (physical keys, so AZERTY and QWERTY behave the same). Bindings: move = ZQSD on AZERTY (WASD on QWERTY), look = arrows, grab = E, use = F, ears / mouth / eyes = top-row 1 / 2 / 3 (on or off for now), Shift held = sneak (scales `move` to 0.5). `H` is taken by the debug panel. Held keys are cleared on window `blur`.
 - Debug: an "Input" folder in the Tweakpane panel shows the live state (`#debug` only).
 
 ### Arcade cabinet (Axis), partly integrated

@@ -53,10 +53,7 @@ export default class World {
       this.doors,
       this.house
     );
-    this.gameAudio.setNanny({
-      position: this.nanny.position,
-      voice: this.nanny.voice,
-    });
+    this.gameAudio.setNanny(this.nanny);
     this.sensesOverlay = new SensesOverlay(this.senses);
 
     this.unsubscribeUsed = this.connectDoors();

@@ -6,6 +6,7 @@ import type SoundEmitter from "../../Audio/SoundEmitter";
 import type SoundLoop from "../../Audio/SoundLoop";
 import type Time from "../../Utils/Time";
 import type { GamePhase } from "../Game";
+import type { NannyState } from "../Nanny/Nanny";
 import type Doors from "../Interactables/Doors";
 import type Player from "../Player/Player";
 import type Senses from "../Senses/Senses";
@@ -16,6 +17,8 @@ const MARKER_PREFIX = "AUDIO_";
 export interface NannyAudio {
   position: THREE.Vector3;
   voice: SoundEmitter;
+  object: THREE.Object3D;
+  readonly state: NannyState;
 }
 
 interface MarkerLoop {
@@ -33,6 +36,8 @@ export default class GameAudio {
     heartbeatResponse: 1.5,
     tinnitusFadeIn: 3,
     tinnitusMuffle: 500,
+    songStopFade: 0.15,
+    songResumeFade: 2,
   };
 
   private experience: Experience;
@@ -48,6 +53,7 @@ export default class GameAudio {
   private breathing: SoundLoop;
   private heartbeat: SoundLoop;
   private tinnitus: SoundLoop;
+  private song: SoundLoop | null = null;
   private markerLoops: MarkerLoop[] = [];
 
   public heartbeatLevel = 0;
@@ -94,7 +100,9 @@ export default class GameAudio {
 
   private listenToPlayer(): void {
     this.unsubscribers.push(
-      this.player.on("footstep", () => this.audio.play("dollStep")),
+      this.player.on("footstep", () =>
+        this.audio.play("dollStep", this.player.stepLoudness)
+      ),
       this.player.on("grabbed", () => this.audio.play("keyPickup"))
     );
   }
@@ -179,6 +187,8 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "heartbeatResponse", { min: 0.1, max: 5 });
     this.debugFolder.addBinding(s, "tinnitusFadeIn", { min: 0, max: 10 });
     this.debugFolder.addBinding(s, "tinnitusMuffle", { min: 100, max: 4000 });
+    this.debugFolder.addBinding(s, "songStopFade", { min: 0, max: 2 });
+    this.debugFolder.addBinding(s, "songResumeFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(this, "heartbeatLevel", {
       readonly: true,
       view: "graph",
@@ -188,7 +198,21 @@ export default class GameAudio {
   }
 
   public setNanny(nanny: NannyAudio | null): void {
+    if (this.song) this.audio.releaseLoop(this.song);
     this.nanny = nanny;
+    this.song = nanny ? this.audio.createLoop("nannySing", nanny.object) : null;
+  }
+
+  // She sings while she patrols and falls silent the moment she hears something
+  private updateSong(): void {
+    if (!this.song || !this.nanny) return;
+
+    const singing = this.nanny.state === "patrol";
+    const s = this.settings;
+    this.song.setLevel(
+      singing ? 1 : 0,
+      singing ? s.songResumeFade : s.songStopFade
+    );
   }
 
   private playScream(): void {
@@ -211,6 +235,7 @@ export default class GameAudio {
   private silenceBody(): void {
     this.breathing.setLevel(0, 0.3);
     this.heartbeat.setLevel(0, 0.3);
+    this.song?.setLevel(0, 0.3);
   }
 
   private setTinnitus(active: boolean): void {
@@ -246,6 +271,8 @@ export default class GameAudio {
     this.heartbeatLevel += (target - this.heartbeatLevel) * step;
     this.heartbeat.setLevel(this.heartbeatLevel, 0.1);
     this.heartbeat.setRate(1 + (s.heartbeatMaxRate - 1) * this.heartbeatLevel);
+
+    this.updateSong();
   }
 
   public reset(): void {
@@ -264,6 +291,7 @@ export default class GameAudio {
       this.heartbeat,
       this.tinnitus,
       ...this.markerLoops.map(({ loop }) => loop),
+      ...(this.song ? [this.song] : []),
     ];
     for (const loop of loops) this.audio.releaseLoop(loop);
     this.debugFolder?.dispose();

@@ -56,11 +56,21 @@ export default class Nanny extends EventEmitter<{
     screamMaxInterval: 45,
   };
 
+  // Debug switches to make solo playtests easier
+  public readonly abilities = {
+    hearsSteps: true,
+    hearsBreathing: true,
+    listenKills: true,
+    contactKills: true,
+    screams: true,
+  };
+
   public readonly position = new THREE.Vector3();
   public yaw = 0;
   public state: NannyState = "patrol";
   public nextScreamIn = 0;
   public readonly voice: SoundEmitter;
+  public readonly object: THREE.Object3D;
 
   private experience: Experience;
   private time: Time;
@@ -73,6 +83,7 @@ export default class Nanny extends EventEmitter<{
   private debugView: NannyDebugView | null = null;
   private debugHud: NannyDebugHud | null = null;
   private debugFolder: FolderApi | null = null;
+  private abilitiesFolder: FolderApi | null = null;
   private unsubscribeFootstep: () => void;
 
   private spawnPosition = new THREE.Vector3();
@@ -116,12 +127,14 @@ export default class Nanny extends EventEmitter<{
       maxStep: MAX_STEP,
     });
     this.body = new NannyBody(this.settings.height);
-    this.voice = new SoundEmitter(this.body.instance);
+    this.object = this.body.instance;
+    this.voice = new SoundEmitter(this.object);
     this.setSpawn(house);
 
-    this.unsubscribeFootstep = player.on("footstep", (position) =>
-      this.hear(position, this.settings.stepLoudness)
-    );
+    this.unsubscribeFootstep = player.on("footstep", (position) => {
+      if (!this.abilities.hearsSteps) return;
+      this.hear(position, this.settings.stepLoudness * player.stepLoudness);
+    });
 
     this.setDebug();
     this.reset();
@@ -145,6 +158,18 @@ export default class Nanny extends EventEmitter<{
 
     const ui = debug.ui;
     if (!ui) return;
+
+    const abilities = ui.addFolder({
+      title: "Nanny abilities",
+      expanded: true,
+      index: 0,
+    });
+    for (const ability of Object.keys(
+      this.abilities
+    ) as (keyof typeof this.abilities)[]) {
+      abilities.addBinding(this.abilities, ability);
+    }
+    this.abilitiesFolder = abilities;
 
     this.debugFolder = ui.addFolder({ title: "Nanny", expanded: false });
     const s = this.settings;
@@ -231,6 +256,7 @@ export default class Nanny extends EventEmitter<{
     const distance = position.distanceTo(this.position);
     if (
       this.state === "listen" &&
+      this.abilities.listenKills &&
       distance <= this.settings.killRadius &&
       this.isInSameSpace(position)
     ) {
@@ -403,7 +429,9 @@ export default class Nanny extends EventEmitter<{
       this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD
     );
 
-    this.hear(this.player.position, this.senses.mouth.breathing);
+    if (this.abilities.hearsBreathing) {
+      this.hear(this.player.position, this.senses.mouth.breathing);
+    }
     this.checkPlayer();
     this.updateScream(delta);
 
@@ -516,6 +544,7 @@ export default class Nanny extends EventEmitter<{
       player.z - this.position.z
     );
     if (
+      this.abilities.contactKills &&
       horizontal <= s.contactRadius &&
       Math.abs(player.y - this.position.y) < s.height
     ) {
@@ -524,7 +553,7 @@ export default class Nanny extends EventEmitter<{
   }
 
   private updateScream(delta: number): void {
-    if (this.state !== "patrol") return;
+    if (this.state !== "patrol" || !this.abilities.screams) return;
 
     this.nextScreamIn -= delta;
     if (this.nextScreamIn > 0) return;
@@ -536,6 +565,7 @@ export default class Nanny extends EventEmitter<{
   public destroy(): void {
     this.unsubscribeFootstep();
     this.debugFolder?.dispose();
+    this.abilitiesFolder?.dispose();
     this.debugView?.destroy();
     this.debugHud?.destroy();
     this.voice.destroy();

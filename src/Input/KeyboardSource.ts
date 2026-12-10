@@ -17,7 +17,10 @@ const BINDINGS = {
   ears: ["Digit1"],
   mouth: ["Digit2"],
   eyes: ["Digit3"],
+  sneak: ["ShiftLeft", "ShiftRight"],
 } as const;
+
+const SNEAK_MAGNITUDE = 0.5;
 
 type Action = keyof typeof BINDINGS;
 
@@ -64,9 +67,18 @@ export default class KeyboardSource implements InputSource {
     return Number(this.isHeld(positive)) - Number(this.isHeld(negative));
   }
 
+  // Half-tilting the stick sneaks; Shift stands in for it on a keyboard
+  private scaleMove(magnitude: number): void {
+    const length = Math.hypot(this.raw.move.x, this.raw.move.y);
+    if (length === 0) return;
+    this.raw.move.x *= magnitude / length;
+    this.raw.move.y *= magnitude / length;
+  }
+
   public update(): void {
     this.raw.move.x = this.axis("left", "right");
     this.raw.move.y = this.axis("backward", "forward");
+    if (this.isHeld("sneak")) this.scaleMove(SNEAK_MAGNITUDE);
     this.raw.look.x = this.axis("lookLeft", "lookRight");
     this.raw.look.y = this.axis("lookDown", "lookUp");
     this.raw.grab = this.isHeld("grab");

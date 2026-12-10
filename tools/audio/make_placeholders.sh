@@ -26,6 +26,8 @@ done
 
 render nanny/scream.ogg 2.5 "0.6*sin(2*PI*(600+300*sin(2*PI*6*t))*t)*min(1,t*4)*min(1,(2.5-t)*2)"
 render nanny/scream_cue.ogg 0.6 "0.4*sin(2*PI*880*t)*lt(mod(t,0.3),0.12)"
+note="(4*eq(floor(mod(t*2,8)),1)+7*eq(floor(mod(t*2,8)),2)+4*eq(floor(mod(t*2,8)),3)+2*eq(floor(mod(t*2,8)),4)-1*eq(floor(mod(t*2,8)),6)-5*eq(floor(mod(t*2,8)),7))"
+render nanny/sing.ogg 4 "0.35*sin(2*PI*330*pow(2,$note/12)*t)*sin(PI*mod(t*2,1))"
 
 render ambience/house.ogg 8 "0.4*$noise" "lowpass=f=400"
 render ambience/cellar.ogg 8 "0.15*sin(2*PI*55*t)+0.1*$noise" "lowpass=f=300"

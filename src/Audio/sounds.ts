@@ -34,6 +34,15 @@ const sounds = [
     rolloff: 0.5,
   },
   {
+    name: "nannySing",
+    files: ["/sounds/nanny/sing.ogg"],
+    bus: "nanny",
+    volume: 0.6,
+    loop: true,
+    refDistance: 2,
+    rolloff: 1.2,
+  },
+  {
     name: "screamCue",
     files: ["/sounds/nanny/scream_cue.ogg"],
     bus: "ui",

@@ -26,6 +26,9 @@ export default class Player extends EventEmitter<{
   public readonly settings = {
     speed: 1.2,
     backwardSpeed: 0.6,
+    sneakSpeed: 0.5,
+    sneakThreshold: 0.7,
+    sneakLoudness: 0.375,
     turnSpeed: 120,
     pitchSpeed: 90,
     pitchLimit: 45,
@@ -46,6 +49,8 @@ export default class Player extends EventEmitter<{
   public pitch = 0;
   public heldItem: string | null = null;
   public enabled = true;
+  public sneaking = false;
+  public stepLoudness = 1;
 
   private input: InputState;
   private time: Time;
@@ -105,6 +110,13 @@ export default class Player extends EventEmitter<{
       max: 5,
       step: 0.05,
     });
+    this.debugFolder.addBinding(s, "sneakSpeed", {
+      min: 0,
+      max: 5,
+      step: 0.05,
+    });
+    this.debugFolder.addBinding(s, "sneakThreshold", { min: 0.2, max: 1 });
+    this.debugFolder.addBinding(s, "sneakLoudness", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "turnSpeed", { min: 0, max: 360, step: 1 });
     this.debugFolder.addBinding(s, "radius", { min: 0.1, max: 0.6 });
     this.debugFolder.addBinding(s, "eyeHeight", { min: 0.3, max: 2 });
@@ -139,6 +151,8 @@ export default class Player extends EventEmitter<{
 
   public reset(): void {
     this.heldItem = null;
+    this.sneaking = false;
+    this.stepLoudness = 1;
     this.stepDistance = 0;
     this.bobPhase = 0;
     this.bobWeight = 0;
@@ -209,7 +223,11 @@ export default class Player extends EventEmitter<{
     this.previousPosition.copy(this.position);
     const length = Math.hypot(move.x, move.y);
     if (length > 0) {
-      const speed = move.y < 0 ? s.backwardSpeed : s.speed;
+      this.sneaking = length < s.sneakThreshold;
+      const walkSpeed = move.y < 0 ? s.backwardSpeed : s.speed;
+      const speed = this.sneaking
+        ? Math.min(s.sneakSpeed, walkSpeed)
+        : walkSpeed;
       const forward = (move.y / length) * speed * delta;
       const strafe = (move.x / length) * speed * delta;
       const sin = Math.sin(this.yaw);
@@ -240,6 +258,7 @@ export default class Player extends EventEmitter<{
     if (this.stepDistance >= s.stepLength) {
       this.stepDistance -= s.stepLength;
       this.footstepPosition.copy(this.position);
+      this.stepLoudness = this.sneaking ? s.sneakLoudness : 1;
       this.trigger("footstep", this.footstepPosition);
     }
   }
