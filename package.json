@@ -18,6 +18,7 @@
     "vite": "^8.4.2"
   },
   "dependencies": {
+    "axis-api": "github:gobelins-axis/axis-api#beb87468a6668184322b0c81bd8a19d97f09c3a9",
     "gsap": "^3.15.1",
     "three": "^0.187.0",
     "tweakpane": "^4.0.5"
