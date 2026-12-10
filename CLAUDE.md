@@ -55,7 +55,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
   - `constructor`: allocate everything (meshes, materials, lights, listeners) once.
   - `reset()`: put the run state back to its initial values **without allocating or adding/removing scene objects**. Death calls `game.reset()`, which propagates to children. Only classes with run state need one.
   - `destroy()`: full teardown (remove from scene, dispose what the class created, not shared `resources` items; unsubscribe listeners). Not used on death.
-- **Update order.** Defined in one place, `Experience.update()`: `input` → `game` → `camera` → `renderer`. Inside `Game`, a parent's `update()` calls its children's. Order inside a run: player → nanny → senses (→ audio, planned).
+- **Update order.** Defined in one place, `Experience.update()`: `input` → `game` → `camera` → `renderer`. Inside `Game`, a parent's `update()` calls its children's. Order inside a run: player → nanny → senses → game audio → senses overlay.
 - **Resize.** `Experience` handles `sizes` → `resize()` and passes it on to `camera` and `renderer`.
 - **Class style.** One default-exported class per file, file name = class name, in PascalCase. Setup goes in `setX()`/`initX()` methods called from the constructor. `public instance` holds the wrapped three.js object (`Camera.instance`, `Renderer.instance`).
 - **Folders.**
@@ -139,7 +139,7 @@ The cabinet is handled later; the game is developed with the keyboard first. Ref
 - **Unlock**: the context starts on the first keydown / pointerdown / touchstart; nothing plays before, loops start then.
 - **Output**: the cabinet's speakers, heard by both players. Panning is `equalpower` (HRTF only helps with headphones, switchable in debug); speakers can't render front/back, so `SoundEmitter` dulls sounds behind the listener (`rearMuffle`).
 - **GameAudio** (created by `World`, updated after the senses) wires events to sounds: player `footstep` / `grabbed`, ears `cue` / `screamStart` / `tinnitus`, mouth `gasp` and `breathing` level, eyes `screamer` / `madness`, door events (3D at the door), game `phase` / `death`. Title and victory share a global ambience; in game the house loop crossfades with the cellar loop under `cellarBelow`, `AUDIO_` loops play in game. Tinnitus (permanent for the run): ringing loop, `nanny` bus muted, `scream` bus muffled; `reset()` clears it. The heartbeat follows the nanny's distance (`senses.nannyNear` while there is no nanny).
-- **Nanny hookup**: the nanny creates `new SoundEmitter(object)`, plays `nannyStep` on it, and registers with `world.gameAudio.setNanny({ position, voice })`; the scream then plays from her voice.
+- **Nanny**: `Nanny.voice` is a `SoundEmitter` on her body; she plays `nannyStep` on it at each step, and `World` registers her with `gameAudio.setNanny({ position, voice })`, so the scream plays from her voice and the heartbeat follows her distance. `reset()` stops her voice.
 - Debug folder "Audio": context state, master volume, panning, rear muffle, bus mix, a button per sound, and a "Game audio" subfolder.
 
 ## 3. Conventions

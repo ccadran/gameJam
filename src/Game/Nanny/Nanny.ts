@@ -8,6 +8,7 @@ import type Collisions from "../World/Collisions";
 import type Doors from "../Interactables/Doors";
 import type Player from "../Player/Player";
 import type Senses from "../Senses/Senses";
+import SoundEmitter from "../../Audio/SoundEmitter";
 import NavGraph from "./NavGraph";
 import NannyBody from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
@@ -56,6 +57,7 @@ export default class Nanny extends EventEmitter<{
   public yaw = 0;
   public state: NannyState = "patrol";
   public nextScreamIn = 0;
+  public readonly voice: SoundEmitter;
 
   private experience: Experience;
   private time: Time;
@@ -111,6 +113,7 @@ export default class Nanny extends EventEmitter<{
       maxStep: MAX_STEP,
     });
     this.body = new NannyBody(this.settings.height);
+    this.voice = new SoundEmitter(this.body.instance);
     this.setSpawn(house);
 
     this.unsubscribeFootstep = player.on("footstep", (position) =>
@@ -179,6 +182,7 @@ export default class Nanny extends EventEmitter<{
   }
 
   public reset(): void {
+    this.voice.stop();
     this.position.copy(this.spawnPosition);
     this.previousPosition.copy(this.spawnPosition);
     this.yaw = this.spawnYaw;
@@ -445,6 +449,7 @@ export default class Nanny extends EventEmitter<{
 
     this.stepDistance = 0;
     this.footstepPosition.copy(this.position);
+    this.voice.play("nannyStep");
     this.trigger("footstep", this.footstepPosition);
     this.debugHud?.step();
   }
@@ -498,6 +503,7 @@ export default class Nanny extends EventEmitter<{
     this.debugFolder?.dispose();
     this.debugView?.destroy();
     this.debugHud?.destroy();
+    this.voice.destroy();
     this.body.destroy();
   }
 }
