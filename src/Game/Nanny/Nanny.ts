@@ -34,13 +34,15 @@ export default class Nanny extends EventEmitter<{
     height: 1.9,
     radius: 0.3,
     patrolSpeed: 0.7,
-    investigateSpeed: 1,
+    investigateSpeed: 0.9,
     turnSpeed: 160,
-    hearingRadius: 8,
-    killRadius: 3,
+    hearingRadius: 5,
+    killRadius: 2,
     contactRadius: 0.5,
-    stepLoudness: 1,
+    stepLoudness: 0.8,
     listenDuration: 3,
+    listenDistance: 1.2,
+    leaveRadius: 6,
     maxPause: 1.5,
     waypointJitter: 0.25,
     arriveDistance: 0.3,
@@ -157,6 +159,8 @@ export default class Nanny extends EventEmitter<{
     hearing.addBinding(s, "contactRadius", { min: 0.1, max: 2 });
     hearing.addBinding(s, "stepLoudness", { min: 0, max: 2 });
     hearing.addBinding(s, "listenDuration", { min: 0, max: 10 });
+    hearing.addBinding(s, "listenDistance", { min: 0.3, max: 3 });
+    hearing.addBinding(s, "leaveRadius", { min: 0, max: 15 });
 
     const movement = this.debugFolder.addFolder({ title: "Movement" });
     movement.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
@@ -266,6 +270,24 @@ export default class Nanny extends EventEmitter<{
     this.startPath();
   }
 
+  // After a silent listen the nearest waypoint is often behind the doll: leave on the far side of the noise
+  private walkAwayFrom(noise: THREE.Vector3): void {
+    const away = this.graph.farthestReachable(
+      this.position,
+      noise,
+      this.settings.leaveRadius
+    );
+    if (away === -1) {
+      this.walkToNearestWaypoint();
+      return;
+    }
+
+    this.hasDestination = false;
+    this.path.length = 0;
+    this.path.push(away);
+    this.startPath();
+  }
+
   private startPatrolLeg(): void {
     if (this.lastWaypoint === -1) {
       this.walkToNearestWaypoint();
@@ -353,7 +375,7 @@ export default class Nanny extends EventEmitter<{
         this.setState("patrol");
         this.lastWaypoint = -1;
         this.previousWaypoint = -1;
-        this.walkToNearestWaypoint();
+        this.walkAwayFrom(this.destination);
       }
     } else if (this.pauseTime > 0) {
       this.pauseTime -= delta;
@@ -388,7 +410,9 @@ export default class Nanny extends EventEmitter<{
     const s = this.settings;
     const dx = this.target.x - this.position.x;
     const dz = this.target.z - this.position.z;
-    if (Math.hypot(dx, dz) <= s.arriveDistance) {
+    const finalLeg = this.hasDestination && this.pathIndex === this.path.length;
+    const arriveDistance = finalLeg ? s.listenDistance : s.arriveDistance;
+    if (Math.hypot(dx, dz) <= arriveDistance) {
       this.advance();
       return;
     }

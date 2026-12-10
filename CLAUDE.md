@@ -23,7 +23,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 
 **Nanny.** Blind, moves along a waypoint graph (see "Level authoring").
 
-- States: **Patrol** (walks to a random neighbouring waypoint, short random pauses) → **Investigate** (a noise inside `hearingRadius × loudness`: goes to it via the graph, then straight; a new noise updates the target) → **Listen** (stops and leans for a few seconds) → back to Patrol.
+- States: **Patrol** (walks to a random neighbouring waypoint, short random pauses) → **Investigate** (a noise inside `hearingRadius × loudness`: goes to it via the graph, then straight, and stops `listenDistance` short of it so a still, silent doll survives; a new noise updates the target) → **Listen** (stops and leans for a few seconds) → back to Patrol, leaving towards the reachable waypoint farthest from the noise (within `leaveRadius`).
 - Noises: each player footstep (loudness `stepLoudness`) and breathing, every frame (loudness = `mouth.breathing`, 0 while the mouth is covered).
 - Any noise inside the smaller `killRadius` **while she listens** kills (`game.kill("caught")`). Touching the doll (`contactRadius` ≈ 0.5 m) kills in any state.
 - `senses.nannyNear` is true while the doll is inside `killRadius`.

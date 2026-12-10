@@ -140,6 +140,27 @@ export default class NavGraph {
     return best === -1 ? fallback : best;
   }
 
+  public farthestReachable(
+    position: THREE.Vector3,
+    from: THREE.Vector3,
+    maxDistance: number
+  ): number {
+    let best = -1;
+    let bestDistance = -1;
+    const maxDistanceSq = maxDistance * maxDistance;
+    for (let i = 0; i < this.waypoints.length; i++) {
+      const waypoint = this.waypoints[i].position;
+      if (position.distanceToSquared(waypoint) > maxDistanceSq) continue;
+      const distance = from.distanceToSquared(waypoint);
+      if (distance <= bestDistance) continue;
+      if (!this.isWalkable(position, waypoint)) continue;
+      bestDistance = distance;
+      best = i;
+    }
+
+    return best;
+  }
+
   public randomNeighbour(index: number, avoid: number): number {
     this.candidates.length = 0;
     for (const link of this.waypoints[index].links) {

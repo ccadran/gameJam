@@ -2,8 +2,8 @@ import EventEmitter from "../../Utils/EventEmitter";
 import SenseCover from "./SenseCover";
 
 export default class Mouth extends EventEmitter<{ gasp: void }> {
-  public readonly cover = new SenseCover(6, 5);
-  public calmLevel = 0.3;
+  public readonly cover = new SenseCover(8, 5);
+  public calmLevel = 0.25;
   public panicLevel = 1;
   public riseSpeed = 0.5;
   public fallSpeed = 0.2;
