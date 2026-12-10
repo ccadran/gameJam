@@ -9,6 +9,7 @@ const PREFIX = "DOOR_";
 export default class Doors {
   doors: Door[] = [];
   settings: DoorSettings = { swingDuration: 1.2 };
+  openAll = false;
 
   private byId = new Map<string, Door>();
   private debugFolder: FolderApi | null = null;
@@ -72,6 +73,22 @@ export default class Doors {
 
   public reset(): void {
     for (const door of this.doors) door.reset();
+    if (this.openAll) this.setOpenAll(true);
+  }
+
+  // Debug only: every door unlocked, open and kept open, to test without the keys
+  public setOpenAll(openAll: boolean): void {
+    this.openAll = openAll;
+    for (const door of this.doors) door.holdOpen = openAll;
+    if (!openAll) {
+      this.reset();
+      return;
+    }
+
+    for (const door of this.doors) {
+      door.isLocked = false;
+      door.open();
+    }
   }
 
   public destroy(): void {

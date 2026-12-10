@@ -21,6 +21,7 @@ export default class Door extends EventEmitter<{
   lockedBy: string | null;
   isLocked: boolean;
   isOpen: boolean;
+  holdOpen = false;
 
   private settings: DoorSettings;
 
@@ -123,6 +124,7 @@ export default class Door extends EventEmitter<{
   }
 
   public close(duration = this.settings.swingDuration): void {
+    if (this.holdOpen) return;
     const wasOpen = this.isOpen;
     this.isOpen = false;
     this.swingTo(0, duration);

@@ -84,6 +84,12 @@ export default class World {
     this.difficultyFolder.addBinding(this.senses.eyes, "enabled", {
       label: "nightTerror",
     });
+
+    const doors = { openAll: true };
+    this.doors.setOpenAll(doors.openAll);
+    this.difficultyFolder
+      .addBinding(doors, "openAll", { label: "openAllDoors" })
+      .on("change", ({ value }) => this.doors.setOpenAll(value));
   }
 
   private connectDoors(): () => void {
