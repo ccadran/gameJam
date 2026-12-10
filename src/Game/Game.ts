@@ -68,7 +68,8 @@ export default class Game extends EventEmitter<{
     wakeUp.addBinding(w, "headHeight", { min: 0, max: 1 });
     wakeUp.addBinding(w, "eyesClosed", { min: 0, max: 3 });
     wakeUp.addBinding(w, "eyesDuration", { min: 0.5, max: 6 });
-    wakeUp.addBinding(w, "eyeLag", { min: 0, max: 1 });
+    wakeUp.addBinding(w, "blur", { min: 0, max: 30 });
+    wakeUp.addBinding(w, "blurDuration", { min: 0.1, max: 8 });
     wakeUp.addBinding(w, "doorDelay", { min: 0, max: 5 });
     wakeUp.addBinding(w, "doorDuration", { min: 0.1, max: 4 });
     wakeUp.addBinding(w, "getUpDuration", { min: 0.1, max: 4 });

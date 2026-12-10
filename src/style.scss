@@ -4,6 +4,7 @@
   box-sizing: border-box;
 }
 body {
+  background: #000;
   height: 100vh;
   width: 100vw;
   overflow: hidden;
@@ -27,27 +28,17 @@ body {
 #veil {
   background: #000;
 }
-// Black everywhere except inside two soft ellipses, one per eye. The shape
-// lives here (gradients, could be swapped for mask images) and Eyelids only
-// sizes the ellipses
+// Black everywhere except inside one soft ellipse, the gap between the lids.
+// The shape lives here (could become a mask image) and Eyelids only sizes it
 #eyelids {
-  --left-rx: 24vw;
-  --left-ry: 0vh;
-  --right-rx: 24vw;
-  --right-ry: 0vh;
+  --eyelids-rx: 45vw;
+  --eyelids-ry: 0vh;
   background: #000;
-  mask-image:
-    radial-gradient(
-      var(--left-rx) var(--left-ry) at 30% 50%,
-      transparent 70%,
-      #000 100%
-    ),
-    radial-gradient(
-      var(--right-rx) var(--right-ry) at 70% 50%,
-      transparent 70%,
-      #000 100%
-    );
-  mask-composite: intersect;
+  mask-image: radial-gradient(
+    var(--eyelids-rx) var(--eyelids-ry) at 50% 50%,
+    transparent 65%,
+    #000 100%
+  );
 }
 .screen {
   display: flex;
