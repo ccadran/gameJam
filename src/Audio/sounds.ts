@@ -102,7 +102,7 @@ const sounds = [
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
     bus: "sfx",
-    volume: 0.8,
+    volume: 0.3,
     loop: true,
   },
   {
