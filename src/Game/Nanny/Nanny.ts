@@ -11,6 +11,7 @@ import type Senses from "../Senses/Senses";
 import NavGraph from "./NavGraph";
 import NannyBody from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
+import NannyDebugHud from "./NannyDebugHud";
 
 export type NannyState = "patrol" | "investigate" | "listen";
 
@@ -18,6 +19,11 @@ const FEET_CLEARANCE = 0.05;
 const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
+const DEBUG_COLORS: Record<NannyState, string> = {
+  patrol: "#2a8a3a",
+  investigate: "#c07010",
+  listen: "#c01010",
+};
 
 export default class Nanny extends EventEmitter<{
   state: { from: NannyState; to: NannyState };
@@ -60,6 +66,7 @@ export default class Nanny extends EventEmitter<{
   private graph: NavGraph;
   private body: NannyBody;
   private debugView: NannyDebugView | null = null;
+  private debugHud: NannyDebugHud | null = null;
   private debugFolder: FolderApi | null = null;
   private unsubscribeFootstep: () => void;
 
@@ -79,6 +86,7 @@ export default class Nanny extends EventEmitter<{
   private stuckTime = 0;
   private stepDistance = 0;
   private lean = 0;
+  private playerDistance = 0;
   private previousPosition = new THREE.Vector3();
   private footstepPosition = new THREE.Vector3();
 
@@ -127,6 +135,7 @@ export default class Nanny extends EventEmitter<{
     if (!debug.active) return;
 
     this.debugView = new NannyDebugView(this.graph);
+    this.debugHud = new NannyDebugHud();
 
     const ui = debug.ui;
     if (!ui) return;
@@ -181,6 +190,7 @@ export default class Nanny extends EventEmitter<{
     this.lastWaypoint = -1;
     this.previousWaypoint = -1;
     this.state = "patrol";
+    this.highlightState();
     this.scheduleScream();
     this.walkToNearestWaypoint();
     this.body.setPose(this.position, this.yaw, 0);
@@ -190,7 +200,12 @@ export default class Nanny extends EventEmitter<{
     if (to === this.state) return;
     const from = this.state;
     this.state = to;
+    this.highlightState();
     this.trigger("state", { from, to });
+  }
+
+  private highlightState(): void {
+    if (this.debugHud) this.body.setHighlight(DEBUG_COLORS[this.state]);
   }
 
   private scheduleScream(): void {
@@ -356,6 +371,13 @@ export default class Nanny extends EventEmitter<{
     this.updateScream(delta);
 
     this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
+    this.debugHud?.update(
+      this.state,
+      this.playerDistance,
+      s.hearingRadius,
+      s.killRadius,
+      this.nextScreamIn
+    );
   }
 
   private move(delta: number): void {
@@ -424,6 +446,7 @@ export default class Nanny extends EventEmitter<{
     this.stepDistance = 0;
     this.footstepPosition.copy(this.position);
     this.trigger("footstep", this.footstepPosition);
+    this.debugHud?.step();
   }
 
   private openDoorsAhead(): void {
@@ -445,7 +468,8 @@ export default class Nanny extends EventEmitter<{
   private checkPlayer(): void {
     const s = this.settings;
     const player = this.player.position;
-    this.senses.nannyNear = player.distanceTo(this.position) <= s.killRadius;
+    this.playerDistance = player.distanceTo(this.position);
+    this.senses.nannyNear = this.playerDistance <= s.killRadius;
 
     const horizontal = Math.hypot(
       player.x - this.position.x,
@@ -473,6 +497,7 @@ export default class Nanny extends EventEmitter<{
     this.unsubscribeFootstep();
     this.debugFolder?.dispose();
     this.debugView?.destroy();
+    this.debugHud?.destroy();
     this.body.destroy();
   }
 }

@@ -13,9 +13,9 @@ Read this at the start of every session. Section 5 overrides default agent behav
 
 - First-person, classic two-stick FPS controls, P1 uses both hands. Joystick 1 walks forward/backward and strafes relative to the gaze, at constant speed (slower backwards). Joystick 2 turns the view: the body follows on yaw, pitch is limited, and the view stays where it was left.
 - Grab button and use button, no drop: a grabbed object is kept until it is used (e.g. the key on the door). The arm animation is visible, and the held object is attached to the hand bone in code.
-- Only P1 wears a headset.
+- No headset: both players hear the same sound from the cabinet.
 
-**Player 2: senses.** A custom Arduino controller with 3 analog sensors. No sound for P2.
+**Player 2: senses.** A custom Arduino controller with 3 analog sensors. On-screen feedback: a hand over the view while a sense is covered, and one icon per sense showing its reserve.
 
 - **Ears (pressure).** The nanny screams at random intervals, announced by a short cue. If the ears are not covered, the player gets permanent tinnitus and can no longer hear the nanny's spatialized footsteps.
 - **Mouth (distance).** Breathing gets louder while the nanny is visible. Covering the mouth silences it, up to a max apnea time. Breathing and footsteps (moving always makes noise, for now) attract the nanny, see "Nanny".
@@ -50,6 +50,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
   - Death: `DeathSequence` (camera drop + tilt, fade to black), then `game.reset()` under the black veil, then `WakeUpSequence`: camera at `SPAWN_wakeup` (in bed), fade in, `DOOR_bedroom` closes, the camera gets up to the player's pose and `player.enabled` is set back to true. Sequences drive `camera.instance` while `player.enabled` is false. Timings are in the "Game" debug folder, with kill/win buttons.
   - Events: `phase { from, to }`, `death { cause }`, `victory`.
   - Screens are DOM, in `index.html` (`#veil`, `#screen-title`, `#screen-victory`, styled in `style.scss`), driven by `src/UI/Screens.ts` (`show(name)`, `fade(opacity, duration)`, `setVeil(opacity)`).
+- **Senses overlay.** P2's visual feedback is a DOM overlay (`#senses-overlay` in `index.html`, `src/UI/SensesOverlay.ts`, created by `World`), not three.js post-processing: it costs nothing when idle and only animates `opacity`/`transform`, so the canvas is never re-rasterized. It reads `Senses` every frame and writes a style only when the value changed. Screamers: brief flickers (more with madness), the flash, then a blurred negative afterimage; images in `public/images/senses/` (placeholders). Hands slide in while a sense is covered, tremble when its reserve is low, are torn away when it runs out. Breathing pulses a dark vignette, madness tightens another one (flickers near the limit). The scream shakes the canvas with a CSS animation. Visible only in `playing`, `paused` and `dying`. Settings in the "Senses overlay" debug folder.
 - **Lifecycle: `constructor` / `reset()` / `destroy()`.**
   - `constructor`: allocate everything (meshes, materials, lights, listeners) once.
   - `reset()`: put the run state back to its initial values **without allocating or adding/removing scene objects**. Death calls `game.reset()`, which propagates to children. Only classes with run state need one.
@@ -61,10 +62,10 @@ Read this at the start of every session. Section 5 overrides default agent behav
   - `src/Experience/`: engine (Experience, Camera, Renderer).
   - `src/Game/`: gameplay (Game, Sequences/: WakeUpSequence, DeathSequence; World/: World, Environment, Lights, House, Collisions; Player/: Player, Usable). `House` adds the level GLB to the scene, hides the helpers and exposes `getMarker(name)` and `findByPrefix(prefix)`.
   - `src/Utils/`: engine utilities (Sizes, Time, Resources, Debug, EventEmitter).
-  - `src/UI/`: DOM screens (Screens).
+  - `src/UI/`: DOM screens (Screens) and the senses overlay (SensesOverlay).
   - `src/Input/`: input layer (InputManager, InputState, InputSource, KeyboardSource).
   - `src/Game/Interactables/`: `Doors` builds one `Door` per `DOOR_` mesh (`get(id)`, `use(targetId, itemId)`, `reset()`). A `Door` swings open/closed with a gsap tween (`open()`, `close()`), keeps `aimPoint` (middle of the leaf, world space) up to date for aiming, and `use(itemId)` returns `"opened" | "closed" | "unlocked" | "locked"`: a locked door opens only with the item whose id equals its `lockedBy`; an unlocked door toggles. `reset()` puts every door back to its exported state. `World` registers every door as a player `Usable` and, on `used`, calls `doors.use(...)` then `player.consumeHeldItem()` when the result is `"unlocked"`. `ExitZone` tests whether a position is inside `TRIGGER_exit`. Debug folder "Doors".
-  - `src/Game/Nanny/`: `Nanny` (state machine, movement, hearing, scream, `position`, `yaw`, `state`; events `state { from, to }` and `footstep` (reused vector, copy it) for spatial audio), `NavGraph` (`WP_` graph, A*, door-gated links), `NannyBody` (placeholder mesh until the model exists), `NannyDebugView` (graph links, blue = open, orange = behind a locked door, and the hearing/kill rings; shown with the debug camera).
+  - `src/Game/Nanny/`: `Nanny` (state machine, movement, hearing, scream, `position`, `yaw`, `state`; events `state { from, to }` and `footstep` (reused vector, copy it) for spatial audio), `NavGraph` (`WP_` graph, A*, door-gated links), `NannyBody` (placeholder mesh until the model exists), `NannyDebugView` (graph links, blue = open, orange = behind a locked door, and the hearing/kill rings; shown with the debug camera), `NannyDebugHud` (`#debug` only, DOM: state, distance to the doll and zone, scream countdown, a flash on each of her steps, and a "stay silent" alert while she listens within `killRadius`). In `#debug` her body glows by state: green patrol, orange investigate, red listen.
   - Planned, create when needed: `src/Audio/`.
 - **Events.** `EventEmitter<Events>` is typed: `class Foo extends EventEmitter<{ caught: { by: string }; ready: void }>`. `on()` returns an unsubscribe function, store it and call it in `destroy()`. Events in use: `Sizes` → `resize`, `Time` → `tick`, `Resources` → `ready`.
 - **Time.** `time.delta` and `time.elapsed` are in **seconds**. `delta` is clamped to 0.1 s so a long frame can't make objects tunnel through walls.

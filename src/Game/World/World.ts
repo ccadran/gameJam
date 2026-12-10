@@ -8,6 +8,7 @@ import Senses from "../Senses/Senses";
 import Nanny from "../Nanny/Nanny";
 import Doors from "../Interactables/Doors";
 import ExitZone from "../Interactables/ExitZone";
+import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
 
 export default class World {
@@ -22,6 +23,7 @@ export default class World {
   player: Player;
   senses: Senses;
   nanny: Nanny;
+  sensesOverlay: SensesOverlay;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
 
@@ -43,6 +45,7 @@ export default class World {
       this.player,
       this.senses
     );
+    this.sensesOverlay = new SensesOverlay(this.senses);
 
     this.unsubscribeUsed = this.connectDoors();
     this.unsubscribeMadness = this.senses.eyes.on("madness", () =>
@@ -65,6 +68,7 @@ export default class World {
     this.player.reset();
     this.nanny.reset();
     this.senses.reset();
+    this.sensesOverlay.reset();
   }
 
   public update(): void {
@@ -72,6 +76,7 @@ export default class World {
     this.player.update();
     this.nanny.update();
     this.senses.update();
+    this.sensesOverlay.update();
 
     if (this.exitZone.contains(this.player.position)) {
       this.experience.game.win();
@@ -84,6 +89,7 @@ export default class World {
     this.doors.destroy();
     this.player.destroy();
     this.nanny.destroy();
+    this.sensesOverlay.destroy();
     this.senses.destroy();
     this.house.destroy();
     this.environment.destroy();

@@ -52,6 +52,11 @@ export default class NannyBody {
     this.upper.rotation.x = -lean;
   }
 
+  public setHighlight(color: THREE.ColorRepresentation | null): void {
+    this.material.emissive.set(color ?? 0x000000);
+    this.material.emissiveIntensity = color === null ? 0 : 0.8;
+  }
+
   public destroy(): void {
     this.scene.remove(this.instance);
     for (const geometry of this.geometries) geometry.dispose();
