@@ -17,6 +17,7 @@ import NannyDebugHud from "./NannyDebugHud";
 export type NannyState = "patrol" | "investigate" | "listen";
 
 const FEET_CLEARANCE = 0.05;
+const SOUND_RAY_HEIGHT = 1.5;
 const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
@@ -228,7 +229,11 @@ export default class Nanny extends EventEmitter<{
     if (loudness <= 0) return;
 
     const distance = position.distanceTo(this.position);
-    if (this.state === "listen" && distance <= this.settings.killRadius) {
+    if (
+      this.state === "listen" &&
+      distance <= this.settings.killRadius &&
+      this.isInSameSpace(position)
+    ) {
       this.experience.game.kill("caught");
       return;
     }
@@ -236,6 +241,12 @@ export default class Nanny extends EventEmitter<{
     if (distance <= this.settings.hearingRadius * loudness) {
       this.investigate(position);
     }
+  }
+
+  // Tested at head height so furniture doesn't count, only walls and closed doors
+  private isInSameSpace(noise: THREE.Vector3): boolean {
+    const y = Math.max(noise.y, this.position.y) + SOUND_RAY_HEIGHT;
+    return this.collisions.isSegmentClear(this.position, noise, 0, y, y + 0.1);
   }
 
   private investigate(noise: THREE.Vector3): void {

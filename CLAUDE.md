@@ -25,7 +25,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 
 - States: **Patrol** (walks to a random neighbouring waypoint, short random pauses) → **Investigate** (a noise inside `hearingRadius × loudness`: goes to it via the graph, then straight, and stops `listenDistance` short of it so a still, silent doll survives; a new noise updates the target) → **Listen** (stops and leans for a few seconds) → back to Patrol, leaving towards the reachable waypoint farthest from the noise (within `leaveRadius`).
 - Noises: each player footstep (loudness `stepLoudness`) and breathing, every frame (loudness = `mouth.breathing`, 0 while the mouth is covered).
-- Any noise inside the smaller `killRadius` **while she listens** kills (`game.kill("caught")`). Touching the doll (`contactRadius` ≈ 0.5 m) kills in any state.
+- Any noise inside the smaller `killRadius` **while she listens** kills (`game.kill("caught")`), unless a wall or a closed door stands between them (thin segment test at head height, furniture ignored). Hearing itself still goes through walls. Touching the doll (`contactRadius` ≈ 0.5 m) kills in any state.
 - `senses.nannyNear` is true while the doll is inside `killRadius`.
 - She screams (`senses.ears.triggerScream()`) at random intervals, only while patrolling.
 - Locked doors block her. Once a door is unlocked she can patrol behind it (e.g. the cellar). Reset locks it again. She opens closed unlocked doors in front of her.
