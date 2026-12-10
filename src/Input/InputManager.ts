@@ -1,5 +1,6 @@
 import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
+import AxisSource from "./AxisSource";
 import type InputSource from "./InputSource";
 import type { ButtonState, InputState } from "./InputState";
 import KeyboardSource from "./KeyboardSource";
@@ -19,7 +20,7 @@ export default class InputManager {
   private debugFolder: FolderApi | null = null;
 
   constructor() {
-    this.sources = [new KeyboardSource()];
+    this.sources = [new KeyboardSource(), new AxisSource()];
 
     this.setDebug();
   }
