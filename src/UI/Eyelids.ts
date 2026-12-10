@@ -1,31 +1,37 @@
 export default class Eyelids {
   private root: HTMLElement;
-  private top: HTMLElement;
-  private bottom: HTMLElement;
-  private openness = -1;
+  private left = -1;
+  private right = -1;
 
   constructor() {
-    this.root = this.getElement("eyelids");
-    this.top = this.getElement("eyelid-top");
-    this.bottom = this.getElement("eyelid-bottom");
-    this.set(1);
+    const root = document.getElementById("eyelids");
+    if (!root) throw new Error(`Element "#eyelids" not found`);
+
+    this.root = root;
+    this.set(1, 1);
   }
 
-  private getElement(id: string): HTMLElement {
-    const element = document.getElementById(id);
-    if (!element) throw new Error(`Element "#${id}" not found`);
+  // 0 = closed, 1 = fully open; hidden once both are open so the browser
+  // stops compositing it
+  public set(left: number, right: number): void {
+    if (left === this.left && right === this.right) return;
 
-    return element;
+    this.left = left;
+    this.right = right;
+    const open = left >= 1 && right >= 1;
+    this.root.style.visibility = open ? "hidden" : "visible";
+    if (open) return;
+
+    this.setEye("left", left);
+    this.setEye("right", right);
   }
 
-  // 0 = closed, 1 = fully open (hidden, so the browser stops compositing it)
-  public set(openness: number): void {
-    if (openness === this.openness) return;
-
-    this.openness = openness;
-    this.root.style.visibility = openness >= 1 ? "hidden" : "visible";
-    const offset = openness * 100;
-    this.top.style.transform = `translate3d(0, ${-offset}%, 0)`;
-    this.bottom.style.transform = `translate3d(0, ${offset}%, 0)`;
+  // A slow start reads as a slit between heavy lids, the steep end clears the
+  // whole screen
+  private setEye(side: "left" | "right", openness: number): void {
+    const burst = openness ** 4;
+    const style = this.root.style;
+    style.setProperty(`--${side}-rx`, `${24 + 150 * burst}vw`);
+    style.setProperty(`--${side}-ry`, `${40 * openness + 160 * burst}vh`);
   }
 }

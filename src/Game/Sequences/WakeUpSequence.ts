@@ -11,7 +11,8 @@ export default class WakeUpSequence {
     headHeight: 0.25,
     eyesClosed: 0.8,
     eyesDuration: 3,
-    doorDelay: 0.2,
+    eyeLag: 0.15,
+    doorDelay: 1.2,
     doorDuration: 1.2,
     getUpDuration: 1.2,
   };
@@ -25,7 +26,7 @@ export default class WakeUpSequence {
   private standPosition = new THREE.Vector3();
   private standQuaternion = new THREE.Quaternion();
   private getUp = { progress: 0 };
-  private lids = { openness: 0 };
+  private lids = { left: 0, right: 0 };
   private timeline: gsap.core.Timeline | null = null;
 
   constructor(house: House, door: Door, screens: Screens, eyelids: Eyelids) {
@@ -48,22 +49,20 @@ export default class WakeUpSequence {
     this.camera.position.y += s.headHeight;
     this.camera.quaternion.copy(this.bedQuaternion);
     this.getUp.progress = 0;
-    this.lids.openness = 0;
-    this.eyelids.set(0);
+    this.lids.left = 0;
+    this.lids.right = 0;
+    this.eyelids.set(0, 0);
     this.screens.setVeil(0);
 
     this.timeline?.kill();
     this.timeline = gsap.timeline({ onComplete });
     this.addBlinks(this.timeline, s.eyesClosed);
 
-    const eyesOpenAt = s.eyesClosed + s.eyesDuration;
-    const getUpAt = eyesOpenAt + s.doorDelay + s.doorDuration;
+    const eyesOpenAt = s.eyesClosed + s.eyesDuration + s.eyeLag;
+    const doorAt = s.eyesClosed + s.doorDelay;
+    const getUpAt = Math.max(eyesOpenAt, doorAt + s.doorDuration);
     this.timeline
-      .call(
-        () => this.door.close(s.doorDuration),
-        undefined,
-        eyesOpenAt + s.doorDelay
-      )
+      .call(() => this.door.close(s.doorDuration), undefined, doorAt)
       .to(
         this.getUp,
         {
@@ -76,30 +75,34 @@ export default class WakeUpSequence {
       );
   }
 
-  // Heavy eyelids: two failed attempts to open them, then a full opening
+  // Heavy eyelids: two failed attempts to open them, then a full opening.
+  // The right eye lags and opens less, so the two eyes never look mirrored.
   private addBlinks(timeline: gsap.core.Timeline, start: number): void {
     const keyframes = [
-      { openness: 0.25, weight: 0.18, ease: "sine.out" },
-      { openness: 0.05, weight: 0.1, ease: "sine.in" },
-      { openness: 0.5, weight: 0.22, ease: "sine.out" },
-      { openness: 0, weight: 0.08, ease: "power2.in" },
-      { openness: 0, weight: 0.07, ease: "none" },
-      { openness: 1, weight: 0.35, ease: "power2.inOut" },
+      { left: 0.25, right: 0.12, weight: 0.18, ease: "sine.out" },
+      { left: 0.05, right: 0, weight: 0.1, ease: "sine.in" },
+      { left: 0.5, right: 0.35, weight: 0.22, ease: "sine.out" },
+      { left: 0, right: 0, weight: 0.08, ease: "power2.in" },
+      { left: 0, right: 0, weight: 0.07, ease: "none" },
+      { left: 1, right: 1, weight: 0.35, ease: "power2.inOut" },
     ];
+    const { eyesDuration, eyeLag } = this.settings;
     let time = start;
-    for (const { openness, weight, ease } of keyframes) {
-      const duration = weight * this.settings.eyesDuration;
-      timeline.to(
-        this.lids,
-        { openness, duration, ease, onUpdate: this.applyLids },
-        time
-      );
+    for (const { left, right, weight, ease } of keyframes) {
+      const duration = weight * eyesDuration;
+      timeline
+        .to(this.lids, { left, duration, ease, onUpdate: this.applyLids }, time)
+        .to(
+          this.lids,
+          { right, duration, ease, onUpdate: this.applyLids },
+          time + eyeLag
+        );
       time += duration;
     }
   }
 
   private applyLids = (): void => {
-    this.eyelids.set(this.lids.openness);
+    this.eyelids.set(this.lids.left, this.lids.right);
   };
 
   private applyGetUp = (): void => {
@@ -116,6 +119,6 @@ export default class WakeUpSequence {
   public stop(): void {
     this.timeline?.kill();
     this.timeline = null;
-    this.eyelids.set(1);
+    this.eyelids.set(1, 1);
   }
 }
