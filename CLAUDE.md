@@ -21,13 +21,16 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - **Mouth (distance).** Breathing gets louder while the nanny is visible. Covering the mouth silences it, up to a max apnea time. Breathing and footsteps (moving always makes noise, for now) attract the nanny, see "Nanny".
 - **Eyes (light).** Screamers and afterimages, more and more frequent. No gauge is shown. At the limit the doll screams in madness and the nanny comes to kill. Covering the eyes brings the level back down. While covered, fingers are visible on screen.
 
-**Nanny (designed, not built yet).** Blind, moves along a waypoint graph (see "Level authoring").
+**Nanny.** Blind, moves along a waypoint graph (see "Level authoring").
 
-- States: **Patrol** (walks to a random neighbouring waypoint) → **Investigate** (noise inside the large hearing radius: goes to it via the graph; a new noise updates the target) → **Listen** (stops and leans to listen for a few seconds) → **Attack** if a noise happens inside the smaller kill radius, otherwise back to Patrol.
-- Touching the doll (≈0.5 m) kills in any state.
-- Locked doors block her. Once a door is unlocked she can patrol behind it (e.g. the cellar). Reset locks it again.
+- States: **Patrol** (walks to a random neighbouring waypoint, short random pauses) → **Investigate** (a noise inside `hearingRadius × loudness`: goes to it via the graph, then straight; a new noise updates the target) → **Listen** (stops and leans for a few seconds) → back to Patrol.
+- Noises: each player footstep (loudness `stepLoudness`) and breathing, every frame (loudness = `mouth.breathing`, 0 while the mouth is covered).
+- Any noise inside the smaller `killRadius` **while she listens** kills (`game.kill("caught")`). Touching the doll (`contactRadius` ≈ 0.5 m) kills in any state.
+- `senses.nannyNear` is true while the doll is inside `killRadius`.
+- She screams (`senses.ears.triggerScream()`) at random intervals, only while patrolling.
+- Locked doors block her. Once a door is unlocked she can patrol behind it (e.g. the cellar). Reset locks it again. She opens closed unlocked doors in front of her.
 - Must not look linear: gradual turning, skip waypoints when a farther one is in line of sight, small pauses and offsets.
-- Radii, durations and speeds are tuned from the debug panel.
+- Radii, durations and speeds are tuned from the "Nanny" debug folder.
 
 **House.** Ground floor + cellar (no upstairs), at least 6 rooms plus corridors, the bedroom is on the ground floor. Dark, with flickering lights and dynamic shadows.
 
@@ -43,7 +46,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - **Singleton `Experience`** ([src/Experience/Experience.ts](src/Experience/Experience.ts)). `main.ts` creates it with the canvas. Any other class calls `new Experience()` in its constructor to get the same instance, then caches what it needs (`scene`, `sizes`, `time`, `resources`, `camera`...) as fields.
 - **Engine vs. game.** `Experience` (renderer, camera, loaded resources, input, debug) is the engine. Gameplay lives under `Game` ([src/Game/Game.ts](src/Game/Game.ts)), which waits once for `resources` → `ready`, then creates `World` once.
 - **Game loop.** `Game` owns the phase: `loading` → `title` → `wakeUp` → `playing` (⇄ `paused`, not wired to the cabinet's Home button yet) → `dying` → `wakeUp`… and `playing` → `victory` → `title`. Any button (`grab`/`use`) starts a run from the title and leaves the victory screen. Every run, the first one included, starts with the wake-up sequence. `world.update()` only runs in `playing`, so gameplay classes never check the phase.
-  - Ending a run: gameplay calls `experience.game.kill(cause)` (`"caught"` | `"madness"`) or `experience.game.win()`; calls outside `playing` are ignored. `World` already calls `kill("madness")` on the eyes' `madness` event and `win()` when the player's feet enter `TRIGGER_exit` (`ExitZone`). The nanny will call `kill("caught")`.
+  - Ending a run: gameplay calls `experience.game.kill(cause)` (`"caught"` | `"madness"`) or `experience.game.win()`; calls outside `playing` are ignored. `World` already calls `kill("madness")` on the eyes' `madness` event and `win()` when the player's feet enter `TRIGGER_exit` (`ExitZone`). The nanny calls `kill("caught")`.
   - Death: `DeathSequence` (camera drop + tilt, fade to black), then `game.reset()` under the black veil, then `WakeUpSequence`: camera at `SPAWN_wakeup` (in bed), fade in, `DOOR_bedroom` closes, the camera gets up to the player's pose and `player.enabled` is set back to true. Sequences drive `camera.instance` while `player.enabled` is false. Timings are in the "Game" debug folder, with kill/win buttons.
   - Events: `phase { from, to }`, `death { cause }`, `victory`.
   - Screens are DOM, in `index.html` (`#veil`, `#screen-title`, `#screen-victory`, styled in `style.scss`), driven by `src/UI/Screens.ts` (`show(name)`, `fade(opacity, duration)`, `setVeil(opacity)`).
@@ -52,7 +55,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
   - `constructor`: allocate everything (meshes, materials, lights, listeners) once.
   - `reset()`: put the run state back to its initial values **without allocating or adding/removing scene objects**. Death calls `game.reset()`, which propagates to children. Only classes with run state need one.
   - `destroy()`: full teardown (remove from scene, dispose what the class created, not shared `resources` items; unsubscribe listeners). Not used on death.
-- **Update order.** Defined in one place, `Experience.update()`: `input` → `game` → `camera` → `renderer`. Inside `Game`, a parent's `update()` calls its children's. Intended order inside a run: player → nanny → senses → audio.
+- **Update order.** Defined in one place, `Experience.update()`: `input` → `game` → `camera` → `renderer`. Inside `Game`, a parent's `update()` calls its children's. Order inside a run: player → nanny → senses (→ audio, planned).
 - **Resize.** `Experience` handles `sizes` → `resize()` and passes it on to `camera` and `renderer`.
 - **Class style.** One default-exported class per file, file name = class name, in PascalCase. Setup goes in `setX()`/`initX()` methods called from the constructor. `public instance` holds the wrapped three.js object (`Camera.instance`, `Renderer.instance`).
 - **Folders.**
@@ -62,8 +65,8 @@ Read this at the start of every session. Section 5 overrides default agent behav
   - `src/UI/`: DOM screens (Screens) and the senses overlay (SensesOverlay).
   - `src/Input/`: input layer (InputManager, InputState, InputSource, KeyboardSource).
   - `src/Game/Interactables/`: `Doors` builds one `Door` per `DOOR_` mesh (`get(id)`, `use(targetId, itemId)`, `reset()`). A `Door` swings open/closed with a gsap tween (`open()`, `close()`), keeps `aimPoint` (middle of the leaf, world space) up to date for aiming, emits `opened` / `closed` (only when the state changes, whoever calls `open()`/`close()`), `unlocked` and `locked` (use without the right key), and `use(itemId)` returns `"opened" | "closed" | "unlocked" | "locked"`: a locked door opens only with the item whose id equals its `lockedBy`; an unlocked door toggles. `reset()` puts every door back to its exported state. `World` registers every door as a player `Usable` and, on `used`, calls `doors.use(...)` then `player.consumeHeldItem()` when the result is `"unlocked"`. `ExitZone` tests whether a position is inside `TRIGGER_exit`. Debug folder "Doors".
+  - `src/Game/Nanny/`: `Nanny` (state machine, movement, hearing, scream, `position`, `yaw`, `state`; events `state { from, to }` and `footstep` (reused vector, copy it) for spatial audio), `NavGraph` (`WP_` graph, A*, door-gated links), `NannyBody` (placeholder mesh until the model exists), `NannyDebugView` (graph links, blue = open, orange = behind a locked door, and the hearing/kill rings; shown with the debug camera), `NannyDebugHud` (`#debug` only, DOM: state, distance to the doll and zone, scream countdown, a flash on each of her steps, and a "stay silent" alert while she listens within `killRadius`). In `#debug` her body glows by state: green patrol, orange investigate, red listen.
   - `src/Audio/`: audio engine (AudioManager, SoundEmitter, SoundLoop, `sounds.ts`). `src/Game/Audio/`: GameAudio, the gameplay wiring. See "Audio".
-  - Planned, create when needed: `src/Game/Nanny/`.
 - **Events.** `EventEmitter<Events>` is typed: `class Foo extends EventEmitter<{ caught: { by: string }; ready: void }>`. `on()` returns an unsubscribe function, store it and call it in `destroy()`. Events in use: `Sizes` → `resize`, `Time` → `tick`, `Resources` → `ready`.
 - **Time.** `time.delta` and `time.elapsed` are in **seconds**. `delta` is clamped to 0.1 s so a long frame can't make objects tunnel through walls.
 - **Assets.** Declare them in [src/sources.ts](src/sources.ts) (`{ name, type: "gltfModel" | "texture" | "cubeTexture", path }`), keeping the array `as const`: names become typed. Read them with `resources.getGLTF(name)`, `getTexture(name)`, `getCubeTexture(name)`; a wrong name is a type error, a missing item throws. Classes created by `World` can assume resources are loaded.
@@ -100,6 +103,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - `enabled = false` stops reading input and leaves the camera alone, for scripted sequences. `setPose(position, yaw)` places it; `reset()` puts it back on `SPAWN_player`, empties the hand and shows the keys again.
 - Grab (`KEY_*`) and use pick the closest target in reach and inside a cone around the gaze. Grabbing hides the key and sets `heldItem` to its id (`KEY_cellar` → `cellar`, comparable to `lockedBy`). Use targets are registered with `registerUsable({ id, aimPoint })`; the player only emits `used`, the target decides and calls `consumeHeldItem()` if the key was spent.
 - Events: `footstep` (feet position, every `stepLength` metres actually walked; the vector is reused, copy it), `grabbed { id }`, `used { targetId, itemId }`.
+- `Collisions` also tests thick segments (`isSegmentClear`, `segmentCrosses`), used by the nanny for graph links and line of sight.
 
 ### Input layer
 
