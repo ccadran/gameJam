@@ -83,7 +83,6 @@ export default class Nanny extends EventEmitter<{
   private debugView: NannyDebugView | null = null;
   private debugHud: NannyDebugHud | null = null;
   private debugFolder: FolderApi | null = null;
-  private abilitiesFolder: FolderApi | null = null;
   private unsubscribeFootstep: () => void;
 
   private spawnPosition = new THREE.Vector3();
@@ -158,18 +157,6 @@ export default class Nanny extends EventEmitter<{
 
     const ui = debug.ui;
     if (!ui) return;
-
-    const abilities = ui.addFolder({
-      title: "Nanny abilities",
-      expanded: true,
-      index: 0,
-    });
-    for (const ability of Object.keys(
-      this.abilities
-    ) as (keyof typeof this.abilities)[]) {
-      abilities.addBinding(this.abilities, ability);
-    }
-    this.abilitiesFolder = abilities;
 
     this.debugFolder = ui.addFolder({ title: "Nanny", expanded: false });
     const s = this.settings;
@@ -565,7 +552,6 @@ export default class Nanny extends EventEmitter<{
   public destroy(): void {
     this.unsubscribeFootstep();
     this.debugFolder?.dispose();
-    this.abilitiesFolder?.dispose();
     this.debugView?.destroy();
     this.debugHud?.destroy();
     this.voice.destroy();

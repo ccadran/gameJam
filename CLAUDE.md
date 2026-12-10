@@ -30,7 +30,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - She screams (`senses.ears.triggerScream()`) at random intervals, only while patrolling.
 - Locked doors block her. Once a door is unlocked she can patrol behind it (e.g. the cellar). Reset locks it again. She opens closed unlocked doors in front of her.
 - Must not look linear: gradual turning, skip waypoints when a farther one is in line of sight, small pauses and offsets.
-- Radii, durations and speeds are tuned from the "Nanny" debug folder. The "Nanny abilities" folder (first in the panel) switches off hearing steps / breathing, the listen kill, the contact kill and the scream, for solo playtests.
+- Radii, durations and speeds are tuned from the "Nanny" debug folder. The "Difficulty" folder (first in the panel, built by `World`) switches off her hearing of steps / breathing, the listen kill, the contact kill, the scream (`nanny.abilities`) and the night terror (`eyes.enabled`: no madness, no screamers), for solo playtests.
 - She sings while patrolling (`nannySing` loop on her body, in `GameAudio`) and falls silent as soon as she investigates or listens: that silence tells the players she heard them.
 
 **House.** Ground floor + cellar (no upstairs), at least 6 rooms plus corridors, the bedroom is on the ground floor. Dark, with flickering lights and dynamic shadows.
