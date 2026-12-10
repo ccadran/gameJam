@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      axis-api:
+        specifier: github:gobelins-axis/axis-api#beb87468a6668184322b0c81bd8a19d97f09c3a9
+        version: git+https://github.com/gobelins-axis/axis-api.git#beb87468a6668184322b0c81bd8a19d97f09c3a9
       gsap:
         specifier: ^3.15.1
         version: 3.15.1
@@ -255,6 +258,10 @@ packages:
   '@types/webxr@0.5.24':
     resolution: {integrity: sha512-h8fgEd/DpoS9CBrjEQXR+dIDraopAEfu4wYVNY2tEPwk60stPWhvZMf4Foo5FakuQ7HFZoa8WceaWFervK2Ovg==}
 
+  axis-api@git+https://github.com/gobelins-axis/axis-api.git#beb87468a6668184322b0c81bd8a19d97f09c3a9:
+    resolution: {commit: beb87468a6668184322b0c81bd8a19d97f09c3a9, repo: https://github.com/gobelins-axis/axis-api.git, type: git}
+    version: 1.0.0
+
   braces@3.0.3:
     resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
     engines: {node: '>=8'}
@@ -262,6 +269,20 @@ packages:
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
     engines: {node: '>= 20.19.0'}
+
+  color-convert@2.0.1:
+    resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
+    engines: {node: '>=7.0.0'}
+
+  color-name@1.1.4:
+    resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
+
+  color-string@1.9.1:
+    resolution: {integrity: sha512-shrVawQFojnZv6xM40anx4CkoDP+fZsw/ZerEMsW/pyzsRbElpsL/DBVW7q3ExxwusdNXI3lXpuhEZkzs8p5Eg==}
+
+  color@4.2.3:
+    resolution: {integrity: sha512-1rXeuUUiGGrykh+CeBdu5Ie7OJwinCgQY0bc7GCRxy5xVHy+moaqkpL/jqQq0MtQOeYcrqEz4abc5f0KtU7W4A==}
+    engines: {node: '>=12.5.0'}
 
   colorjs.io@0.7.1:
     resolution: {integrity: sha512-LY7OHnJZxHwT5UlzNa9bbhHHDbzB6yE5+3MIPwJEQKRvSCt/T4G7epsj+9j2BExUIIfXFIJGsIXUKdfrK9Q5tA==}
@@ -305,6 +326,9 @@ packages:
 
   immutable@5.2.1:
     resolution: {integrity: sha512-CgXNM1BhKqpMjFHTyqQSk09OWqzHNJ/U4BdeBgXoBdR2DdgBdOSv131cO1/YMgzopqnka3B/i949UaMLEKUxOA==}
+
+  is-arrayish@0.3.4:
+    resolution: {integrity: sha512-m6UrgzFVUYawGBh1dUsWR5M2Clqic9RVXC/9f8ceNlv2IcO9j9J/z8UoCLPqtsPBFNzEpfR3xftohbfqDx8EQA==}
 
   is-extglob@2.1.1:
     resolution: {integrity: sha512-SbKbANkN603Vi4jEZv49LeVJMn4yGwsbzZworEoyEiutsN3nJYdbO36zfhGJ6QEDpOZIFkDtnq5JRxmvl3jsoQ==}
@@ -567,6 +591,15 @@ packages:
     engines: {node: '>=20.19.0'}
     hasBin: true
 
+  simple-keyboard-key-navigation@2.4.246:
+    resolution: {integrity: sha512-C5uup0v9VKv8Q4e3FHBjDpBf8cgdAKAnM9p23dFEJ2V7a38Enf09I762K5dTdZttanngBR8jnay8u0xWqXZGTw==}
+
+  simple-keyboard@3.8.211:
+    resolution: {integrity: sha512-vr0+5VHeDaQjdzQ6Nx8Sf2270uJqvAR0idpulcUywQ0b0N2tdU1IBSklhoqXgwoCxddbDu6ldBdJlupLfULihA==}
+
+  simple-swizzle@0.2.4:
+    resolution: {integrity: sha512-nAu1WFPQSMNr2Zn9PGSZK9AGn4t/y97lEm+MXTtUDwfP0ksAIX4nO+6ruD9Jwut4C49SB1Ws+fbXsm/yScWOHw==}
+
   source-map-js@1.2.1:
     resolution: {integrity: sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==}
     engines: {node: '>=0.10.0'}
@@ -793,6 +826,12 @@ snapshots:
 
   '@types/webxr@0.5.24': {}
 
+  axis-api@git+https://github.com/gobelins-axis/axis-api.git#beb87468a6668184322b0c81bd8a19d97f09c3a9:
+    dependencies:
+      color: 4.2.3
+      simple-keyboard: 3.8.211
+      simple-keyboard-key-navigation: 2.4.246
+
   braces@3.0.3:
     dependencies:
       fill-range: 7.1.1
@@ -802,6 +841,22 @@ snapshots:
     dependencies:
       readdirp: 5.1.1
     optional: true
+
+  color-convert@2.0.1:
+    dependencies:
+      color-name: 1.1.4
+
+  color-name@1.1.4: {}
+
+  color-string@1.9.1:
+    dependencies:
+      color-name: 1.1.4
+      simple-swizzle: 0.2.4
+
+  color@4.2.3:
+    dependencies:
+      color-convert: 2.0.1
+      color-string: 1.9.1
 
   colorjs.io@0.7.1: {}
 
@@ -829,6 +884,8 @@ snapshots:
   has-flag@4.0.0: {}
 
   immutable@5.2.1: {}
+
+  is-arrayish@0.3.4: {}
 
   is-extglob@2.1.1:
     optional: true
@@ -1045,6 +1102,14 @@ snapshots:
     optionalDependencies:
       '@parcel/watcher': 2.5.1
     optional: true
+
+  simple-keyboard-key-navigation@2.4.246: {}
+
+  simple-keyboard@3.8.211: {}
+
+  simple-swizzle@0.2.4:
+    dependencies:
+      is-arrayish: 0.3.4
 
   source-map-js@1.2.1:
     optional: true

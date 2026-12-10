@@ -1,3 +1,5 @@
+import { Axis } from "axis-api";
+import gsap from "gsap";
 import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type { InputState } from "../Input/InputState";
@@ -26,12 +28,14 @@ export default class Game extends EventEmitter<{
   private death: DeathSequence | null = null;
   private unsubscribeReady: () => void;
   private debugFolder: FolderApi | null = null;
+  private exitOverlayOpen = false;
 
   constructor() {
     super();
     const experience = new Experience();
     this.input = experience.input.state;
     this.screens.setVeil(1);
+    this.setExitOverlay();
 
     this.unsubscribeReady = experience.resources.on("ready", () => {
       const world = new World();
@@ -46,6 +50,27 @@ export default class Game extends EventEmitter<{
       this.showTitle();
     });
   }
+
+  private setExitOverlay(): void {
+    Axis.registerKeys("Enter", "a", 1);
+    Axis.registerKeys("Backspace", "x", 1);
+    Axis.addEventListener("exit:attempted", this.onExitAttempted);
+    Axis.addEventListener("exit:canceled", this.onExitCanceled);
+  }
+
+  // The cabinet's exit overlay can open during any phase: freezing gsap holds
+  // the wake-up and death sequences too, not only gameplay.
+  private onExitAttempted = (): void => {
+    this.exitOverlayOpen = true;
+    gsap.globalTimeline.pause();
+    this.pause();
+  };
+
+  private onExitCanceled = (): void => {
+    this.exitOverlayOpen = false;
+    gsap.globalTimeline.resume();
+    this.resume();
+  };
 
   private setDebug(): void {
     const ui = new Experience().debug.ui;
@@ -149,6 +174,8 @@ export default class Game extends EventEmitter<{
   }
 
   public update(): void {
+    if (this.exitOverlayOpen) return;
+
     switch (this.phase) {
       case "title":
         if (this.anyButtonPressed()) this.startRun();
@@ -164,6 +191,8 @@ export default class Game extends EventEmitter<{
 
   public destroy(): void {
     this.unsubscribeReady();
+    Axis.removeEventListener("exit:attempted", this.onExitAttempted);
+    Axis.removeEventListener("exit:canceled", this.onExitCanceled);
     this.wakeUp?.stop();
     this.death?.stop();
     this.screens.destroy();
