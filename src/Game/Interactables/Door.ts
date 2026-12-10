@@ -25,8 +25,10 @@ export default class Door extends EventEmitter<{
   private settings: DoorSettings;
 
   private closedQuaternion = new THREE.Quaternion();
-  private openQuaternion = new THREE.Quaternion();
+  private swingQuaternion = new THREE.Quaternion();
   private leafCenter = new THREE.Vector3();
+  private closedCenter = new THREE.Vector3();
+  private positiveSwingSide = new THREE.Vector3();
   private swing = { amount: 0 };
   private tween: gsap.core.Tween | null = null;
   private initiallyOpen: boolean;
@@ -45,24 +47,19 @@ export default class Door extends EventEmitter<{
     this.initiallyOpen = !this.isLocked;
     this.isOpen = this.initiallyOpen;
 
-    this.setRotations();
+    this.setClosedRotation();
     this.setLeafCenter();
+    this.setSwingSide();
     this.applySwing(this.initiallyOpen ? 1 : 0);
   }
 
-  private setRotations(): void {
-    const quarterTurn = new THREE.Quaternion().setFromAxisAngle(
-      VERTICAL,
-      OPEN_ANGLE
-    );
-    const exported = this.instance.quaternion;
-
+  // Unlocked doors are exported open on the positive side
+  private setClosedRotation(): void {
+    this.closedQuaternion.copy(this.instance.quaternion);
     if (this.initiallyOpen) {
-      this.openQuaternion.copy(exported);
-      this.closedQuaternion.copy(quarterTurn).invert().multiply(exported);
-    } else {
-      this.closedQuaternion.copy(exported);
-      this.openQuaternion.copy(quarterTurn).multiply(exported);
+      this.closedQuaternion.premultiply(
+        new THREE.Quaternion().setFromAxisAngle(VERTICAL, -OPEN_ANGLE)
+      );
     }
   }
 
@@ -73,13 +70,22 @@ export default class Door extends EventEmitter<{
     this.instance.worldToLocal(this.leafCenter);
   }
 
+  // Which way the leaf moves when it opens with a positive swing, to open away from whoever opens it
+  private setSwingSide(): void {
+    this.applySwing(0);
+    this.closedCenter.copy(this.aimPoint);
+    this.applySwing(1);
+    this.positiveSwingSide.subVectors(this.aimPoint, this.closedCenter);
+    this.positiveSwingSide.y = 0;
+  }
+
+  // amount: 0 closed, 1 or -1 open on either side
   private applySwing(amount: number = this.swing.amount): void {
     this.swing.amount = amount;
-    this.instance.quaternion.slerpQuaternions(
-      this.closedQuaternion,
-      this.openQuaternion,
-      amount
-    );
+    this.swingQuaternion.setFromAxisAngle(VERTICAL, amount * OPEN_ANGLE);
+    this.instance.quaternion
+      .copy(this.closedQuaternion)
+      .premultiply(this.swingQuaternion);
     this.instance.updateMatrixWorld();
     this.aimPoint.copy(this.leafCenter).applyMatrix4(this.instance.matrixWorld);
   }
@@ -94,11 +100,26 @@ export default class Door extends EventEmitter<{
     });
   }
 
-  public open(duration = this.settings.swingDuration): void {
+  public open(
+    from: THREE.Vector3 | null = null,
+    duration = this.settings.swingDuration
+  ): void {
     const wasOpen = this.isOpen;
     this.isOpen = true;
-    this.swingTo(1, duration);
+    this.swingTo(this.swingAwayFrom(from), duration);
     if (!wasOpen) this.trigger("opened");
+  }
+
+  private swingAwayFrom(from: THREE.Vector3 | null): number {
+    if (this.isOpen && this.swing.amount !== 0) {
+      return Math.sign(this.swing.amount);
+    }
+    if (!from) return 1;
+
+    const side =
+      (from.x - this.closedCenter.x) * this.positiveSwingSide.x +
+      (from.z - this.closedCenter.z) * this.positiveSwingSide.z;
+    return side > 0 ? -1 : 1;
   }
 
   public close(duration = this.settings.swingDuration): void {
@@ -108,7 +129,10 @@ export default class Door extends EventEmitter<{
     if (wasOpen) this.trigger("closed");
   }
 
-  public use(itemId: string | null): DoorUseResult {
+  public use(
+    itemId: string | null,
+    from: THREE.Vector3 | null = null
+  ): DoorUseResult {
     if (this.isLocked) {
       if (itemId === null || itemId !== this.lockedBy) {
         this.trigger("locked");
@@ -117,7 +141,7 @@ export default class Door extends EventEmitter<{
 
       this.isLocked = false;
       this.trigger("unlocked");
-      this.open();
+      this.open(from);
       return "unlocked";
     }
 
@@ -126,7 +150,7 @@ export default class Door extends EventEmitter<{
       return "closed";
     }
 
-    this.open();
+    this.open(from);
     return "opened";
   }
 

@@ -69,7 +69,9 @@ export default class World {
     for (const door of this.doors.doors) this.player.registerUsable(door);
 
     return this.player.on("used", ({ targetId, itemId }) => {
-      if (this.doors.use(targetId, itemId) === "unlocked") {
+      if (
+        this.doors.use(targetId, itemId, this.player.position) === "unlocked"
+      ) {
         this.player.consumeHeldItem();
       }
     });

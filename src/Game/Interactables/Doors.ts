@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
 import type House from "../World/House";
@@ -61,8 +62,12 @@ export default class Doors {
     return door;
   }
 
-  public use(targetId: string, itemId: string | null): DoorUseResult | null {
-    return this.byId.get(targetId)?.use(itemId) ?? null;
+  public use(
+    targetId: string,
+    itemId: string | null,
+    from: THREE.Vector3 | null = null
+  ): DoorUseResult | null {
+    return this.byId.get(targetId)?.use(itemId, from) ?? null;
   }
 
   public reset(): void {

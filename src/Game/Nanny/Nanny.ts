@@ -501,7 +501,7 @@ export default class Nanny extends EventEmitter<{
       if (Math.abs(door.aimPoint.y - this.position.y) > this.settings.height) {
         continue;
       }
-      if (dx * dx + dz * dz <= reach * reach) door.open();
+      if (dx * dx + dz * dz <= reach * reach) door.open(this.position);
     }
   }
 
