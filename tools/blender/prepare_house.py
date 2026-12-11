@@ -33,7 +33,9 @@ WALLPAPER_TILE = 2.0
 PARQUET_TILE = 2.0
 PLINTH_TOP = 0.22
 DECAL_OFFSET = 0.006
-LIGHT_HEIGHT = 2.2
+ART_CEILING_HEIGHT = 2.5
+CEILING_HEIGHT = 2.8
+LIGHT_HEIGHT = CEILING_HEIGHT - 0.3
 LIGHT_COLOR = "#ffd9a0"
 
 UNUSED = ["Plane", "Plane.001", "Plane.002", "Cube.004", "Cube.005", "Cube.048"]
@@ -104,22 +106,23 @@ LIGHTS = {
 # Wall faces are at the wall centre ± WALL_HALF; normal = the side the decal faces (into the room).
 # (image, centre x, centre y, centre z, normal x, normal y, width, height)
 WALL_HALF = 0.056
-# name: (image, wall x, wall y, centre z, normal x, normal y, width, height, opacity)
+# name: (image, wall x, wall y, centre z or TOP (against the ceiling), normal x, normal y, width, height, opacity)
+TOP = "top"
 DECALS = {
     "bedroom_scratches": ("scratches", -3.62, 3.6, 0.9, -1, 0, 0.25, 0.35, 0.85),
-    "bedroom_mold": ("mold", -5.45, 5.5, 2.19, 1, 0, 0.6, 0.62, 0.7),
+    "bedroom_mold": ("mold", -5.45, 5.5, TOP, 1, 0, 0.6, 0.62, 0.7),
     "hall_handprints": ("handprints", -5.45, 2.2, 0.95, 1, 0, 0.3, 0.33, 0.65),
     "hall_torn": ("torn", -5.45, 0.8, 1.3, 1, 0, 0.45, 0.76, 0.9),
-    "bathroom_drips": ("drips", 2.41, 4.8, 1.96, -1, 0, 0.7, 1.07, 0.6),
-    "bathroom_mold": ("mold", -0.4, 6.0, 2.19, 0, -1, 0.6, 0.62, 0.7),
+    "bathroom_drips": ("drips", 2.41, 4.8, TOP, -1, 0, 0.7, 1.07, 0.6),
+    "bathroom_mold": ("mold", -0.4, 6.0, TOP, 0, -1, 0.6, 0.62, 0.7),
     "kitchen_grime": ("grime", 0.8, -2.94, 0.42, 0, 1, 1.0, 0.43, 0.65),
     "kitchen_ring": ("ring", -0.74, -1.0, 2.0, 1, 0, 0.45, 0.44, 0.5),
-    "living_drips": ("drips", -3.5, -5.96, 1.96, 0, 1, 0.7, 1.07, 0.6),
+    "living_drips": ("drips", -3.5, -5.96, TOP, 0, 1, 0.7, 1.07, 0.6),
     "living_ring": ("ring", -5.45, -4.0, 2.0, 1, 0, 0.45, 0.44, 0.5),
     "living_grime": ("grime", -2.0, -5.96, 0.42, 0, 1, 1.0, 0.43, 0.65),
     "entrance_handprints": ("handprints", 5.5, -3.4, 1.0, -1, 0, 0.3, 0.33, 0.65),
     "entrance_scratches": ("scratches", 5.5, -5.4, 1.0, -1, 0, 0.25, 0.35, 0.85),
-    "pantry_mold": ("mold", 5.5, -2.5, 2.19, -1, 0, 0.6, 0.62, 0.7),
+    "pantry_mold": ("mold", 5.5, -2.5, TOP, -1, 0, 0.6, 0.62, 0.7),
 }
 
 
@@ -387,6 +390,20 @@ def solid_intervals(wall, along, fixed, inverse=False):
     return intervals
 
 
+def raise_walls(walls):
+    """Moves the top of the art team's walls up to CEILING_HEIGHT; door openings and plinth stay put."""
+    lift = CEILING_HEIGHT - ART_CEILING_HEIGHT
+    for wall in walls:
+        to_world = wall.matrix_world
+        to_local = to_world.inverted()
+        for vertex in wall.data.vertices:
+            co = to_world @ vertex.co
+            if co.z > ART_CEILING_HEIGHT - 0.05:
+                co.z += lift
+                vertex.co = to_local @ co
+        wall.data.update()
+
+
 def wall_colliders(walls, mat, col):
     index = 1
     for wall in walls:
@@ -465,6 +482,8 @@ def apply_parquet(floor, mat):
 def add_decals(col):
     materials = {}
     for name, (image, x, y, z, nx, ny, width, height, opacity) in DECALS.items():
+        if z == TOP:
+            z = CEILING_HEIGHT - height / 2
         key = (image, opacity)
         if key not in materials:
             materials[key] = textured_material(
@@ -553,6 +572,8 @@ def build():
         delete(bpy.data.objects[name])
 
     walls = objects_in(WALL_COLLECTION)
+    raise_walls(walls)
+    bpy.context.view_layer.update()
     wall_colliders(walls, mat_helper, col_helpers)
     apply_wallpaper(walls, textured_material("wallpaper", load_image("wallpaper")))
 
