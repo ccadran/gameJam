@@ -25,8 +25,12 @@ export default class Door extends EventEmitter<{
 
   private settings: DoorSettings;
 
+  private hingeOffset: number;
   private closedQuaternion = new THREE.Quaternion();
+  private closedPosition = new THREE.Vector3();
   private swingQuaternion = new THREE.Quaternion();
+  private openDirection = new THREE.Vector3();
+  private pivot = new THREE.Vector3();
   private leafCenter = new THREE.Vector3();
   private closedCenter = new THREE.Vector3();
   private positiveSwingSide = new THREE.Vector3();
@@ -44,18 +48,24 @@ export default class Door extends EventEmitter<{
         ? instance.userData.lockedBy
         : null;
     this.isLocked = this.lockedBy !== null;
+    this.hingeOffset =
+      typeof instance.userData.hingeOffset === "number"
+        ? instance.userData.hingeOffset
+        : 0;
     // Unlocked doors are exported open (see build_test_world.py)
     this.initiallyOpen = !this.isLocked;
     this.isOpen = this.initiallyOpen;
 
     this.setClosedRotation();
     this.setLeafCenter();
+    this.setOpenDirection();
     this.setSwingSide();
     this.applySwing(this.initiallyOpen ? 1 : 0);
   }
 
   // Unlocked doors are exported open on the positive side
   private setClosedRotation(): void {
+    this.closedPosition.copy(this.instance.position);
     this.closedQuaternion.copy(this.instance.quaternion);
     if (this.initiallyOpen) {
       this.closedQuaternion.premultiply(
@@ -69,6 +79,16 @@ export default class Door extends EventEmitter<{
     this.instance.updateWorldMatrix(true, true);
     new THREE.Box3().setFromObject(this.instance).getCenter(this.leafCenter);
     this.instance.worldToLocal(this.leafCenter);
+  }
+
+  // Where the leaf points once opened with a positive swing, in the parent's space
+  private setOpenDirection(): void {
+    this.openDirection
+      .copy(this.leafCenter)
+      .applyQuaternion(this.closedQuaternion)
+      .applyAxisAngle(VERTICAL, OPEN_ANGLE)
+      .setY(0)
+      .normalize();
   }
 
   // Which way the leaf moves when it opens with a positive swing, to open away from whoever opens it
@@ -87,6 +107,17 @@ export default class Door extends EventEmitter<{
     this.instance.quaternion
       .copy(this.closedQuaternion)
       .premultiply(this.swingQuaternion);
+    // The leaf pivots on the frame face of the side it opens to (hingeOffset away from the
+    // hinge), so it never cuts through the frame, whichever way it swings.
+    this.pivot
+      .copy(this.openDirection)
+      .multiplyScalar(this.hingeOffset * Math.sign(amount))
+      .add(this.closedPosition);
+    this.instance.position
+      .copy(this.closedPosition)
+      .sub(this.pivot)
+      .applyQuaternion(this.swingQuaternion)
+      .add(this.pivot);
     this.instance.updateMatrixWorld();
     this.aimPoint.copy(this.leafCenter).applyMatrix4(this.instance.matrixWorld);
   }

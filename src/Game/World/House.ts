@@ -29,7 +29,27 @@ export default class House {
 
   private setModel(): void {
     this.instance = this.experience.resources.getGLTF("house").scene;
+    this.setAnisotropy();
     this.scene.add(this.instance);
+  }
+
+  // Without it, walls and floors seen at a grazing angle (most of a first-person view) blur
+  private setAnisotropy(): void {
+    const anisotropy =
+      this.experience.renderer.instance.capabilities.getMaxAnisotropy();
+    this.instance.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+
+      const materials = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      for (const material of materials) {
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) value.anisotropy = anisotropy;
+        }
+      }
+    });
   }
 
   private hideHelpers(): void {

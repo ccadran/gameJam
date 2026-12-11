@@ -23,6 +23,7 @@ DOOR_TEMPLATE_HINGE = "tripo_part_11"
 DOOR_TEMPLATE_WALL = "Cube.008"
 DOOR_HOLE_HEIGHT = 1.85
 DOOR_HOLE_WIDTH = 0.84
+HINGE_CLEARANCE = 0.005
 COLLIDER_SAMPLE_HEIGHTS = (0.3, 1.0, 1.6)
 COLLIDER_SAMPLE_STEP = 0.01
 LIGHT_HEIGHT = 2.2
@@ -348,6 +349,11 @@ def wall_colliders(walls, mat, col):
             index += 1
 
 
+def hinge_offset(frame_mesh):
+    """Distance from the hinge axis to the frame faces: the leaf pivots there so it clears the frame."""
+    return max(abs(v.co.y) for v in frame_mesh.vertices) + HINGE_CLEARANCE
+
+
 def place_door(door_id, slot, frame_mesh, leaf_mesh, hinge_from_center, mat_helper, col_doors, col_helpers):
     center, along = slot
     yaw = 0.0 if along == 0 else math.pi / 2
@@ -360,6 +366,7 @@ def place_door(door_id, slot, frame_mesh, leaf_mesh, hinge_from_center, mat_help
 
     leaf = bpy.data.objects.new(f"DOOR_{door_id}", leaf_mesh)
     leaf.location = (hinge.x, hinge.y, 0.0)
+    leaf["hingeOffset"] = round(hinge_offset(frame_mesh), 3)
     locked_by = DOORS[door_id]["lockedBy"]
     if locked_by:
         leaf["lockedBy"] = locked_by
