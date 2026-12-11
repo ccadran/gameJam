@@ -55,7 +55,7 @@ export default class NannyViewer {
     from: "",
     to: "",
     treadmill: false,
-    walkSpeed: 0.82,
+    walkSpeed: 0.65,
     gameSpeed: 0.7,
     lean: 0,
     yaw: 0,

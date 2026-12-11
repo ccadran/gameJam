@@ -13,8 +13,8 @@ export default class NannyBody {
 
   public readonly settings = {
     fade: 0.35,
-    // Speed at which the walk clip's feet don't slide, measured on Injured Walk
-    walkSpeed: 0.82,
+    // Speed at which the walk clip's feet don't slide (Injured Walk, stride 0.75)
+    walkSpeed: 0.65,
     timeScale: 1,
   };
 

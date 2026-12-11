@@ -25,6 +25,32 @@ const FPS = 30;
 const HIPS = "mixamorig:Hips";
 const RENAMED = { hand_L: "mixamorig:LeftHand", hand_R: "mixamorig:RightHand" };
 
+// Per-clip touch-ups, applied to each bone's world rotation (she faces -Z, her
+// left is -X). Children keep their own world rotation, so a change moves the
+// rest of the limb without bending it.
+// - speed: playback rate baked into the clip
+// - stride: 0..1, scales how far the feet go in front of / behind the hips;
+//   the legs are bent onto the new foot positions (two-bone IK), feet kept on
+//   the ground. NannyBody's walkSpeed scales with it.
+// - hipsRaise: metres added to the hips height, with the same IK: straighter
+//   legs, so the knees come less forward
+// - rotate: extra rotation in degrees around the world X, Y, Z axes
+const ADJUSTMENTS = {
+  listen: {
+    speed: 0.75,
+    // Her hands are bigger than the Mixamo character's and went through each other
+    rotate: {
+      "mixamorig:LeftArm": [0, 0, -16],
+      "mixamorig:RightArm": [0, 0, 16],
+    },
+  },
+  walk: {
+    // Shorter steps: her leading knee pushed the dress far forward
+    stride: 0.75,
+    hipsRaise: 0.1,
+  },
+};
+
 const sourceBoneName = (targetName) =>
   (RENAMED[targetName] ?? targetName).replace(":", "");
 
@@ -110,8 +136,17 @@ function loadSource(path) {
   return { facing, model, clip: model.animations[0] };
 }
 
-function retarget(source, target) {
+function retarget(source, target, adjustment = {}) {
   const { joints } = target;
+  const speed = adjustment.speed ?? 1;
+  const stride = adjustment.stride ?? 1;
+  const hipsRaise = adjustment.hipsRaise ?? 0;
+  const offsets = joints.map(({ object }) => {
+    const degrees = adjustment.rotate?.[object.name];
+    if (!degrees) return null;
+    const [x, y, z] = degrees.map(THREE.MathUtils.degToRad);
+    return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+  });
   const sourceBones = joints.map(({ object }) => {
     const bone = source.model.getObjectByName(sourceBoneName(object.name));
     if (!bone) throw new Error(`No source bone for ${object.name}`);
@@ -131,6 +166,11 @@ function retarget(source, target) {
   const restHipsTarget = targetHips.position.clone();
   const hipsScale = restHipsTarget.y / restHipsSource.y;
 
+  const findJoint = (name) => {
+    const i = joints.findIndex(({ object }) => object.name === name);
+    return { i, object: joints[i].object };
+  };
+
   const mixer = new THREE.AnimationMixer(source.model);
   mixer.clipAction(source.clip).play();
 
@@ -145,13 +185,15 @@ function retarget(source, target) {
 
   for (let frame = 0; frame < frameCount; frame++) {
     const time = Math.min(frame / FPS, source.clip.duration);
-    times[frame] = time;
+    times[frame] = time / speed;
     mixer.setTime(time);
     source.facing.updateMatrixWorld(true);
 
     joints.forEach(({ object }, i) => {
       sourceBones[i].getWorldQuaternion(world);
-      world.multiply(restSource[i]).multiply(restTarget[i]);
+      world.multiply(restSource[i]);
+      world.multiply(restTarget[i]);
+      if (offsets[i]) world.premultiply(offsets[i]);
       object.parent.getWorldQuaternion(parentWorld);
       object.quaternion.copy(parentWorld.invert().multiply(world));
       object.updateMatrixWorld(true);
@@ -163,6 +205,32 @@ function retarget(source, target) {
       .sub(restHipsSource)
       .multiplyScalar(hipsScale)
       .add(restHipsTarget);
+
+    if (stride !== 1 || hipsRaise !== 0) {
+      targetHips.position.copy(hipsPosition);
+      target.root.updateMatrixWorld(true);
+      const legs = LEGS.map((leg) => leg.map(findJoint));
+      const goals = legs.map(([, , foot]) => ({
+        position: foot.object.getWorldPosition(new THREE.Vector3()),
+        rotation: foot.object.getWorldQuaternion(new THREE.Quaternion()),
+      }));
+      for (const { position } of goals) {
+        position.x = hipsPosition.x + (position.x - hipsPosition.x) * stride;
+        position.z = hipsPosition.z + (position.z - hipsPosition.z) * stride;
+      }
+      hipsPosition.y += hipsRaise;
+      targetHips.position.copy(hipsPosition);
+      target.root.updateMatrixWorld(true);
+      legs.forEach((leg, l) => {
+        solveLeg(
+          leg.map((joint) => joint.object),
+          goals[l]
+        );
+        for (const joint of leg) {
+          joint.object.quaternion.toArray(rotations[joint.i], frame * 4);
+        }
+      });
+    }
     hipsPosition.toArray(hipsPositions, frame * 3);
   }
 
@@ -175,6 +243,7 @@ function retarget(source, target) {
   }
 
   joints.forEach(({ object }, i) => object.quaternion.copy(restLocal[i]));
+  targetHips.position.copy(restHipsTarget);
   target.root.updateMatrixWorld(true);
 
   return {
@@ -183,6 +252,59 @@ function retarget(source, target) {
     hipsPositions,
     hipsNode: joints.find(({ object }) => object === targetHips).index,
   };
+}
+
+const LEGS = ["Left", "Right"].map((side) =>
+  ["UpLeg", "Leg", "Foot"].map((bone) => `mixamorig:${side}${bone}`)
+);
+
+// Bends the knee then swings the thigh so the foot lands back on its goal,
+// keeping the knee in the plane it was in and the foot's world rotation
+function solveLeg([thigh, shin, foot], goal) {
+  const hip = thigh.getWorldPosition(new THREE.Vector3());
+  const knee = shin.getWorldPosition(new THREE.Vector3());
+  const ankle = foot.getWorldPosition(new THREE.Vector3());
+  const upper = hip.distanceTo(knee);
+  const lower = knee.distanceTo(ankle);
+  const reach = Math.min(
+    goal.position.distanceTo(hip),
+    (upper + lower) * 0.999
+  );
+
+  const toHip = hip.clone().sub(knee).normalize();
+  const toAnkle = ankle.clone().sub(knee).normalize();
+  const axis = new THREE.Vector3().crossVectors(toHip, toAnkle);
+  if (axis.lengthSq() > 1e-10) {
+    axis.normalize();
+    const current = Math.acos(THREE.MathUtils.clamp(toHip.dot(toAnkle), -1, 1));
+    const wanted = Math.acos(
+      THREE.MathUtils.clamp(
+        (upper * upper + lower * lower - reach * reach) / (2 * upper * lower),
+        -1,
+        1
+      )
+    );
+    rotateInWorld(
+      shin,
+      new THREE.Quaternion().setFromAxisAngle(axis, wanted - current)
+    );
+  }
+
+  foot.getWorldPosition(ankle);
+  const from = ankle.sub(hip).normalize();
+  const to = goal.position.clone().sub(hip).normalize();
+  rotateInWorld(thigh, new THREE.Quaternion().setFromUnitVectors(from, to));
+
+  const parent = foot.parent.getWorldQuaternion(new THREE.Quaternion());
+  foot.quaternion.copy(parent.invert().multiply(goal.rotation));
+  foot.updateMatrixWorld(true);
+}
+
+function rotateInWorld(object, rotation) {
+  const world = object.getWorldQuaternion(new THREE.Quaternion());
+  const parent = object.parent.getWorldQuaternion(new THREE.Quaternion());
+  object.quaternion.copy(parent.invert().multiply(rotation.multiply(world)));
+  object.updateMatrixWorld(true);
 }
 
 function appendAnimation(json, binParts, binLength, name, joints, result) {
@@ -246,7 +368,11 @@ for (const file of files) {
   const padding = (4 - (binLength.value % 4)) % 4;
   binParts.push(Buffer.alloc(padding));
   binLength.value += padding;
-  const result = retarget(loadSource(join(SOURCE_DIR, file)), target);
+  const result = retarget(
+    loadSource(join(SOURCE_DIR, file)),
+    target,
+    ADJUSTMENTS[name]
+  );
   appendAnimation(json, binParts, binLength, name, target.joints, result);
   console.log(`${name}: ${result.times.length} frames`);
 }
