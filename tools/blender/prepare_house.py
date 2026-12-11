@@ -31,6 +31,7 @@ COLLIDER_SAMPLE_HEIGHTS = (0.3, 1.0, 1.6)
 COLLIDER_SAMPLE_STEP = 0.01
 WALLPAPER_TILE = 2.0
 PARQUET_TILE = 2.0
+PLASTER_TILE = 3.0
 PLINTH_TOP = 0.22
 DECAL_OFFSET = 0.006
 ART_CEILING_HEIGHT = 2.5
@@ -65,6 +66,7 @@ DOORS = {
     "dining": {"marker": "Porte ouverte.002", "wall": "Cube.012", "lockedBy": None},
 }
 KEYS = {"exit": (4.6, -0.6, 0.4)}
+STAIRS_OPENING = ((3.85, 1.9), (5.55, 6.1))
 FURNITURE_COLLIDERS = {"sofa": "sofa", "stairs": "stairs", "trapdoor": "trapdoor"}
 EXIT_TRIGGER = ((5.65, -5.0, 0.0), (6.8, -3.95, 2.0))
 PORCH_FLOOR = ((5.4, -5.5), (7.5, -3.4))
@@ -479,6 +481,32 @@ def apply_parquet(floor, mat):
             uv[loop].uv = (co.x / PARQUET_TILE, co.y / PARQUET_TILE)
 
 
+def add_ceiling(lo, hi, opening, mat, col):
+    """The art file has no ceiling: a plaster plane at CEILING_HEIGHT, open above the stairs."""
+    (ox0, oy0), (ox1, oy1) = opening
+    rects = [
+        (lo.x, lo.y, ox0, hi.y),
+        (ox1, lo.y, hi.x, hi.y),
+        (ox0, lo.y, ox1, oy0),
+        (ox0, oy1, ox1, hi.y),
+    ]
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new()
+    for x0, y0, x1, y1 in rects:
+        if x1 - x0 < 1e-3 or y1 - y0 < 1e-3:
+            continue
+        verts = [bm.verts.new((x, y, CEILING_HEIGHT)) for x, y in ((x0, y0), (x0, y1), (x1, y1), (x1, y0))]
+        face = bm.faces.new(verts)
+        for loop in face.loops:
+            loop[uv_layer].uv = (loop.vert.co.x / PLASTER_TILE, loop.vert.co.y / PLASTER_TILE)
+    mesh = bpy.data.meshes.new("CEILING_house")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new("CEILING_house", mesh)
+    col.objects.link(obj)
+
+
 def add_decals(col):
     materials = {}
     for name, (image, x, y, z, nx, ny, width, height, opacity) in DECALS.items():
@@ -550,6 +578,7 @@ def build():
     col_helpers = make_collection("helpers")
     col_markers = make_collection("markers")
     col_decals = make_collection("decals")
+    col_ceiling = make_collection("ceiling")
 
     for name in UNUSED:
         if name in bpy.data.objects:
@@ -598,6 +627,7 @@ def build():
 
     apply_parquet(bpy.data.objects["floor"], textured_material("parquet", load_image("parquet")))
     floor_lo, floor_hi = world_bounds(bpy.data.objects["floor"])
+    add_ceiling(floor_lo, floor_hi, STAIRS_OPENING, textured_material("plaster", load_image("plaster")), col_ceiling)
     quad = bmesh.new()
     for (x0, y0), (x1, y1), name in (
         ((floor_lo.x, floor_lo.y), (floor_hi.x, floor_hi.y), "FLOOR_house"),
