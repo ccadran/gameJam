@@ -32,6 +32,7 @@ COLLIDER_SAMPLE_STEP = 0.01
 WALLPAPER_TILE = 2.0
 PARQUET_TILE = 2.0
 PLASTER_TILE = 3.0
+CORNICE_SIZE = 0.1
 PLINTH_TOP = 0.22
 DECAL_OFFSET = 0.006
 ART_CEILING_HEIGHT = 2.5
@@ -481,6 +482,44 @@ def apply_parquet(floor, mat):
             uv[loop].uv = (co.x / PARQUET_TILE, co.y / PARQUET_TILE)
 
 
+def add_cornice(walls, mat, col):
+    """A 45° cove along the top of every wallpaper face, so the wall meets the ceiling with a moulding."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new()
+    up = Vector((0.0, 0.0, 1.0))
+    for wall in walls:
+        to_world = wall.matrix_world
+        normal_matrix = to_world.to_3x3()
+        mesh = wall.data
+        for poly in mesh.polygons:
+            normal = (normal_matrix @ poly.normal).normalized()
+            if abs(normal.z) > 0.1:
+                continue
+            corners = [to_world @ mesh.vertices[i].co for i in poly.vertices]
+            if min(c.z for c in corners) < PLINTH_TOP:
+                continue
+            top = [c for c in corners if c.z > CEILING_HEIGHT - 0.01]
+            if len(top) != 2:
+                continue
+            a, b = top
+            along = (b - a).normalized()
+            a, b = a - along * CORNICE_SIZE, b + along * CORNICE_SIZE
+            quad = [a - up * CORNICE_SIZE, b - up * CORNICE_SIZE, b + normal * CORNICE_SIZE, a + normal * CORNICE_SIZE]
+            face = bm.faces.new([bm.verts.new(v) for v in quad])
+            face.normal_update()
+            if face.normal.dot(normal - up) < 0:
+                face.normal_flip()
+            axis = 1 if abs(normal.x) > abs(normal.y) else 0
+            for loop in face.loops:
+                co = loop.vert.co
+                loop[uv_layer].uv = (co[axis] / PLASTER_TILE, co.z / PLASTER_TILE)
+    mesh = bpy.data.meshes.new("cornice")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(mat)
+    col.objects.link(bpy.data.objects.new("cornice", mesh))
+
+
 def add_ceiling(lo, hi, opening, mat, col):
     """The art file has no ceiling: a plaster plane at CEILING_HEIGHT, open above the stairs."""
     (ox0, oy0), (ox1, oy1) = opening
@@ -605,6 +644,8 @@ def build():
     bpy.context.view_layer.update()
     wall_colliders(walls, mat_helper, col_helpers)
     apply_wallpaper(walls, textured_material("wallpaper", load_image("wallpaper")))
+    plaster = textured_material("plaster", load_image("plaster"))
+    add_cornice(walls, plaster, col_ceiling)
 
     for door_id in DOORS:
         place_door(door_id, slots[door_id], frame_mesh, leaf_mesh, hinge_from_center, mat_helper, col_doors, col_helpers)
@@ -627,7 +668,7 @@ def build():
 
     apply_parquet(bpy.data.objects["floor"], textured_material("parquet", load_image("parquet")))
     floor_lo, floor_hi = world_bounds(bpy.data.objects["floor"])
-    add_ceiling(floor_lo, floor_hi, STAIRS_OPENING, textured_material("plaster", load_image("plaster")), col_ceiling)
+    add_ceiling(floor_lo, floor_hi, STAIRS_OPENING, plaster, col_ceiling)
     quad = bmesh.new()
     for (x0, y0), (x1, y1), name in (
         ((floor_lo.x, floor_lo.y), (floor_hi.x, floor_hi.y), "FLOOR_house"),
