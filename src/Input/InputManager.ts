@@ -4,6 +4,7 @@ import AxisSource from "./AxisSource";
 import type InputSource from "./InputSource";
 import type { ButtonState, InputState } from "./InputState";
 import KeyboardSource from "./KeyboardSource";
+import SerialSource from "./SerialSource";
 
 export default class InputManager {
   public readonly state: InputState = {
@@ -21,6 +22,7 @@ export default class InputManager {
 
   constructor() {
     this.sources = [new KeyboardSource(), new AxisSource()];
+    if (SerialSource.isSupported()) this.sources.push(new SerialSource());
 
     this.setDebug();
   }
