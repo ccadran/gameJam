@@ -11,6 +11,7 @@ declare module "axis-api" {
 
   export interface AxisAlternativeController {
     readonly isConnected: boolean;
+    readonly data: Record<string, string>;
     addEventListener(
       name: AlternativeControllerEvent,
       listener: (event: { data: Record<string, string> }) => void

@@ -1,4 +1,5 @@
 import { Axis, type AxisButtonEvent } from "axis-api";
+import { FACE_CONTROLLER_NAME } from "../Input/FaceController";
 
 // Test build only: shows whether the cabinet launcher reaches the page.
 export default class CabinetDiagnostics {
@@ -44,6 +45,7 @@ export default class CabinetDiagnostics {
       __axis__?: unknown;
       require?: unknown;
     };
+    const face = Axis.getAlternativeController(FACE_CONTROLLER_NAME);
     const j1 = Axis.joystick1.position;
     const j2 = Axis.joystick2.position;
     this.element.textContent = [
@@ -54,6 +56,8 @@ export default class CabinetDiagnostics {
       `axis buttons received: ${this.axisButtonCount}, last: ${this.lastAxisButton}`,
       `stick 1: ${j1.x.toFixed(2)}, ${j1.y.toFixed(2)}`,
       `stick 2: ${j2.x.toFixed(2)}, ${j2.y.toFixed(2)}`,
+      `arduino ${FACE_CONTROLLER_NAME}: ${face.isConnected ? "connected" : "not connected"}`,
+      `arduino data: ${JSON.stringify(face.data)}`,
       `last DOM key: ${this.lastDomKey}`,
       `last error: ${this.lastError}`,
       `user agent: ${navigator.userAgent}`,
