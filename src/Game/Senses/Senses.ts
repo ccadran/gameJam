@@ -30,7 +30,6 @@ export default class Senses extends EventEmitter<{ madness: void }> {
     this.setDebug();
   }
 
-  // A full madness gauge or a panic left unchecked (eyes not covered after a screamer)
   private setListeners(): void {
     this.unsubscribers.push(this.eyes.on("madness", this.goMad));
   }
@@ -92,8 +91,6 @@ export default class Senses extends EventEmitter<{ madness: void }> {
     eyes.addBinding(this.eyes, "maxInterval", { min: 1, max: 120 });
     eyes.addBinding(this.eyes, "minInterval", { min: 1, max: 60 });
     eyes.addBinding(this.eyes, "panicking", { readonly: true });
-    eyes.addBinding(this.eyes, "panicTime", { readonly: true });
-    eyes.addBinding(this.eyes, "panicDelay", { min: 1, max: 15 });
     eyes
       .addButton({ title: "Trigger screamer" })
       .on("click", () => this.eyes.triggerScreamer());

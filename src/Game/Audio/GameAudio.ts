@@ -50,8 +50,6 @@ export default class GameAudio {
     heartbeatMaxRate: 1.8,
     heartbeatResponse: 1.5,
     tinnitusFadeIn: 1,
-    tinnitusRing: 2,
-    tinnitusFadeOut: 1.5,
     tinnitusMuffle: 250,
     tinnitusVolume: 0.45,
     thoughtsCoverFade: 0.5,
@@ -95,8 +93,6 @@ export default class GameAudio {
   private eyesCovered = false;
   private earsCovered = false;
   private tinnitusActive = false;
-  // Seconds since the ringing started, -1 once it has faded: the muffled world stays for the run
-  private ringTime = -1;
   private running = false;
   private screamDucking = false;
   private nannyNear = false;
@@ -304,8 +300,6 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "heartbeatMaxRate", { min: 1, max: 3 });
     this.debugFolder.addBinding(s, "heartbeatResponse", { min: 0.1, max: 5 });
     this.debugFolder.addBinding(s, "tinnitusFadeIn", { min: 0, max: 10 });
-    this.debugFolder.addBinding(s, "tinnitusRing", { min: 0, max: 15 });
-    this.debugFolder.addBinding(s, "tinnitusFadeOut", { min: 0, max: 5 });
     this.debugFolder
       .addBinding(s, "tinnitusMuffle", { min: 100, max: 4000 })
       .on("change", () => this.applyMuffle());
@@ -391,8 +385,7 @@ export default class GameAudio {
     this.crying.setLevel(0, 0.3);
     this.audio.stopVoice(this.thoughts);
     this.audio.stopVoice(this.approach, 0.3);
-    // Its timer only runs in game: a win while it rings would leave it ringing over the title
-    this.ringTime = -1;
+    // A win while it rings would leave it ringing over the title
     this.tinnitus.setLevel(0, 0.3);
   }
 
@@ -418,7 +411,6 @@ export default class GameAudio {
   private setTinnitus(active: boolean): void {
     const s = this.settings;
     this.tinnitusActive = active;
-    this.ringTime = active ? 0 : -1;
     this.tinnitus.setLevel(active ? 1 : 0, active ? s.tinnitusFadeIn : 0);
     this.applyBusLevels(active ? 0.5 : 0);
     this.applyMuffle();
@@ -519,17 +511,6 @@ export default class GameAudio {
     this.heartbeat.setRate(1 + (s.heartbeatMaxRate - 1) * this.heartbeatLevel);
 
     this.updateSong();
-    this.updateRinging();
-  }
-
-  private updateRinging(): void {
-    if (this.ringTime < 0) return;
-
-    this.ringTime += this.time.delta;
-    if (this.ringTime < this.settings.tinnitusRing) return;
-
-    this.ringTime = -1;
-    this.tinnitus.setLevel(0, this.settings.tinnitusFadeOut);
   }
 
   public reset(): void {
