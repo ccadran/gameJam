@@ -2,6 +2,7 @@ import Experience from "../../Experience/Experience";
 import * as THREE from "three";
 import Environment from "./Environment";
 import House from "./House";
+import HouseLights from "./HouseLights";
 import Collisions from "./Collisions";
 import Player from "../Player/Player";
 import Senses from "../Senses/Senses";
@@ -19,6 +20,7 @@ export default class World {
   resources: Resources;
   environment: Environment;
   house: House;
+  houseLights: HouseLights;
   collisions: Collisions;
   doors: Doors;
   exitZone: ExitZone;
@@ -37,6 +39,10 @@ export default class World {
     this.resources = this.experience.resources;
     this.environment = new Environment();
     this.house = new House();
+    this.houseLights = new HouseLights(
+      this.house,
+      this.environment.lights.ambientLight
+    );
     this.collisions = new Collisions(this.house);
     this.doors = new Doors(this.house);
     this.exitZone = new ExitZone(this.house);
@@ -115,6 +121,7 @@ export default class World {
 
   public update(): void {
     this.collisions.update();
+    this.houseLights.update();
     this.player.update();
     this.nanny.update();
     this.senses.update();
@@ -136,6 +143,7 @@ export default class World {
     this.gameAudio.destroy();
     this.sensesOverlay.destroy();
     this.senses.destroy();
+    this.houseLights.destroy();
     this.house.destroy();
     this.environment.destroy();
   }

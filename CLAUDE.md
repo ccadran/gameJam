@@ -61,7 +61,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - **Class style.** One default-exported class per file, file name = class name, in PascalCase. Setup goes in `setX()`/`initX()` methods called from the constructor. `public instance` holds the wrapped three.js object (`Camera.instance`, `Renderer.instance`).
 - **Folders.**
   - `src/Experience/`: engine (Experience, Camera, Renderer).
-  - `src/Game/`: gameplay (Game, Sequences/: WakeUpSequence, DeathSequence; World/: World, Environment, Lights, House, Collisions; Player/: Player, Usable). `House` adds the level GLB to the scene, hides the helpers and exposes `getMarker(name)` and `findByPrefix(prefix)`.
+  - `src/Game/`: gameplay (Game, Sequences/: WakeUpSequence, DeathSequence; World/: World, Environment, Lights, House, HouseLights, Collisions; Player/: Player, Usable). `House` adds the level GLB to the scene, hides the helpers and exposes `getMarker(name)` and `findByPrefix(prefix)`. `HouseLights` (created by `World`) adds a point light under each `LIGHT_` empty, turns on cast/receive shadows on the house meshes, flickers lights with `flicker` through `intensity` only, and has a "Lights" debug folder (ambient included).
   - `src/Utils/`: engine utilities (Sizes, Time, Resources, Debug, EventEmitter).
   - `src/UI/`: DOM screens (Screens) and the senses overlay (SensesOverlay).
   - `src/Input/`: input layer (InputManager, InputState, InputSource, KeyboardSource).
