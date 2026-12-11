@@ -40,6 +40,7 @@ export default class SensesOverlay extends EventEmitter<{
     afterimageOpacity: 0.45,
     afterimageMin: 2,
     afterimageMax: 5,
+    calmFade: 0.5,
     holdIntervalMin: 0.5,
     holdIntervalMax: 1.4,
     holdGapChance: 0.3,
@@ -171,6 +172,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.debugFolder.addBinding(s, "afterimageOpacity", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "afterimageMin", { min: 0, max: 10 });
     this.debugFolder.addBinding(s, "afterimageMax", { min: 0, max: 10 });
+    this.debugFolder.addBinding(s, "calmFade", { min: 0.05, max: 3 });
     this.debugFolder.addBinding(s, "holdIntervalMin", { min: 0.1, max: 3 });
     this.debugFolder.addBinding(s, "holdIntervalMax", { min: 0.1, max: 3 });
     this.debugFolder.addBinding(s, "holdGapChance", { min: 0, max: 1 });
@@ -264,7 +266,7 @@ export default class SensesOverlay extends EventEmitter<{
     // Calmed during the fade-in (eyes covered, even briefly): nothing would release the hold
     const eyes = this.senses.eyes;
     if (!eyes.panicking && !eyes.mad) {
-      this.screamerTimeline?.resume();
+      this.fadeOutScreamer();
       return;
     }
 
@@ -336,8 +338,20 @@ export default class SensesOverlay extends EventEmitter<{
 
     this.holdTimeline.kill();
     this.holdTimeline = null;
-    gsap.set(this.flashes, { opacity: 0, scale: 1, x: 0, y: 0 });
-    this.screamerTimeline?.resume();
+    this.fadeOutScreamer();
+  }
+
+  // Covering the eyes chases the thoughts away quickly instead of letting the afterimage linger
+  private fadeOutScreamer(): void {
+    this.screamerTimeline?.kill();
+    this.screamerTimeline = gsap
+      .timeline({ onComplete: this.onScreamerEnd })
+      .to([...this.flashes, ...this.afterimages], {
+        opacity: 0,
+        duration: this.settings.calmFade,
+        ease: "power1.out",
+      })
+      .set(this.flashes, { scale: 1, x: 0, y: 0 });
   }
 
   private onScreamerEnd = (): void => {

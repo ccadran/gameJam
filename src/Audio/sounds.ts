@@ -53,7 +53,7 @@ const sounds = [
   {
     name: "screamCue",
     files: ["/sounds/nanny/scream_cue.ogg"],
-    bus: "ui",
+    bus: "scream",
     volume: 0.6,
   },
   {
@@ -167,7 +167,7 @@ const sounds = [
   {
     name: "tinnitusLoop",
     files: ["/sounds/doll/tinnitus_loop.ogg"],
-    bus: "sfx",
+    bus: "ui",
     volume: 0.15,
     loop: true,
   },
