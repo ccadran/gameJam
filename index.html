@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -8,6 +8,68 @@
   </head>
   <body>
     <canvas id="canvas-3d"></canvas>
+    <div id="senses-overlay">
+      <div
+        id="senses-madness"
+        class="senses-vignette senses-vignette--madness"
+      ></div>
+      <div
+        id="senses-breathing"
+        class="senses-vignette senses-vignette--breathing"
+      ></div>
+      <div id="senses-screamers" class="senses-screamers"></div>
+      <div id="senses-hands-eyes" class="hands hands--eyes">
+        <div class="hand hand--left">
+          <div class="hand__tremble">
+            <img src="/images/senses/hand.svg" alt="" />
+          </div>
+        </div>
+        <div class="hand hand--right">
+          <div class="hand__tremble">
+            <img src="/images/senses/hand.svg" alt="" />
+          </div>
+        </div>
+      </div>
+      <div id="senses-hands-mouth" class="hands hands--mouth">
+        <div class="hand">
+          <div class="hand__tremble">
+            <img src="/images/senses/hand.svg" alt="" />
+          </div>
+        </div>
+      </div>
+      <div id="senses-hands-ears" class="hands hands--ears">
+        <div class="hand hand--left">
+          <div class="hand__tremble">
+            <img src="/images/senses/hand.svg" alt="" />
+          </div>
+        </div>
+        <div class="hand hand--right">
+          <div class="hand__tremble">
+            <img src="/images/senses/hand.svg" alt="" />
+          </div>
+        </div>
+      </div>
+      <div class="sense-icons">
+        <div id="senses-icon-ears" class="sense-icon sense-icon--ears">
+          <div class="sense-icon__fill"></div>
+        </div>
+        <div id="senses-icon-mouth" class="sense-icon sense-icon--mouth">
+          <div class="sense-icon__fill"></div>
+        </div>
+        <div id="senses-icon-eyes" class="sense-icon sense-icon--eyes">
+          <div class="sense-icon__fill"></div>
+        </div>
+      </div>
+    </div>
+    <div id="eyelids"></div>
+    <div id="veil"></div>
+    <div id="screen-title" class="screen">
+      <p class="screen__text">Press any button</p>
+    </div>
+    <div id="screen-victory" class="screen">
+      <p class="screen__text">You escaped</p>
+      <p class="screen__hint">Press any button</p>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

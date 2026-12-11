@@ -4,6 +4,7 @@
   box-sizing: border-box;
 }
 body {
+  background: #000;
   height: 100vh;
   width: 100vw;
   overflow: hidden;
@@ -11,4 +12,352 @@ body {
 #canvas-3d {
   width: 100%;
   height: 100%;
+}
+// Tweakpane's default wrapper: keeps tall debug panels scrollable
+.tp-dfwv {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+#eyelids,
+#veil,
+.screen {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#veil {
+  background: #000;
+}
+// Black everywhere except inside one soft ellipse, the gap between the lids.
+// The shape lives here (could become a mask image) and Eyelids only sizes it
+#eyelids {
+  --eyelids-rx: 45vw;
+  --eyelids-ry: 0vh;
+  background: #000;
+  mask-image: radial-gradient(
+    var(--eyelids-rx) var(--eyelids-ry) at 50% 50%,
+    transparent 65%,
+    #000 100%
+  );
+}
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  color: #fff;
+  font-family: sans-serif;
+  opacity: 0;
+  visibility: hidden;
+  &.is-visible {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+.screen__text {
+  font-size: 2rem;
+}
+.screen__hint {
+  font-size: 1rem;
+  opacity: 0.6;
+}
+#canvas-3d.is-shaking {
+  animation: view-shake 0.09s linear infinite;
+}
+@keyframes view-shake {
+  0% {
+    transform: scale(1.03) translate(0, 0);
+  }
+  25% {
+    transform: scale(1.03) translate(var(--shake), calc(var(--shake) * -0.6));
+  }
+  50% {
+    transform: scale(1.03) translate(calc(var(--shake) * -0.8), var(--shake));
+  }
+  75% {
+    transform: scale(1.03)
+      translate(calc(var(--shake) * 0.5), calc(var(--shake) * 0.4));
+  }
+  100% {
+    transform: scale(1.03) translate(0, 0);
+  }
+}
+#senses-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  &.is-visible {
+    opacity: 1;
+  }
+}
+.senses-vignette {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+.senses-vignette--madness {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 25%,
+    rgba(0, 0, 0, 0.85) 65%,
+    #000 100%
+  );
+}
+.senses-vignette--breathing {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    rgba(8, 2, 2, 0.9) 100%
+  );
+}
+.senses-screamers {
+  position: absolute;
+  inset: 0;
+}
+.screamer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  will-change: opacity, transform;
+}
+// A retinal afterimage is the negative of what was seen
+.screamer--afterimage {
+  filter: invert(1) blur(6px);
+  mix-blend-mode: screen;
+}
+.hands {
+  position: absolute;
+  inset: 0;
+}
+.hand {
+  position: absolute;
+  transition: transform 0.25s ease-out;
+  will-change: transform;
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+.hands.is-torn .hand {
+  transition: transform 0.15s ease-in;
+}
+.hands.is-trembling .hand__tremble {
+  animation: hand-tremble 0.08s linear infinite;
+}
+.hand__tremble {
+  width: 100%;
+  height: 100%;
+}
+@keyframes hand-tremble {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(3px, -2px);
+  }
+  66% {
+    transform: translate(-2px, 3px);
+  }
+}
+.hands--eyes {
+  .hand {
+    bottom: -12vh;
+    width: 54vw;
+    height: 120vh;
+    transform: translateY(110%);
+  }
+  .hand--left {
+    left: -2vw;
+    transform: translateY(110%) rotate(8deg);
+  }
+  .hand--right {
+    right: -2vw;
+    transform: translateY(110%) rotate(-8deg);
+    img {
+      transform: scaleX(-1);
+    }
+  }
+  &.is-covered {
+    .hand--left {
+      transform: translateY(0) rotate(4deg);
+    }
+    .hand--right {
+      transform: translateY(0) rotate(-4deg);
+    }
+  }
+  &.is-torn .hand--left {
+    transform: translateY(110%) rotate(30deg);
+  }
+  &.is-torn .hand--right {
+    transform: translateY(110%) rotate(-30deg);
+  }
+}
+.hands--mouth .hand {
+  left: 50%;
+  bottom: 0;
+  width: 30vh;
+  height: 48vh;
+  margin-left: -15vh;
+  transform: translateY(130%) rotate(-90deg);
+}
+.hands--mouth.is-covered .hand {
+  transform: translateY(45%) rotate(-90deg);
+}
+.hands--mouth.is-torn .hand {
+  transform: translateY(130%) rotate(-60deg);
+}
+.hands--ears {
+  .hand {
+    top: 15vh;
+    width: 28vh;
+    height: 45vh;
+  }
+  .hand--left {
+    left: 0;
+    transform: translateX(-110%) rotate(10deg);
+  }
+  .hand--right {
+    right: 0;
+    transform: translateX(110%) rotate(-10deg);
+    img {
+      transform: scaleX(-1);
+    }
+  }
+  &.is-covered {
+    .hand--left {
+      transform: translateX(-55%) rotate(10deg);
+    }
+    .hand--right {
+      transform: translateX(55%) rotate(-10deg);
+    }
+  }
+  &.is-torn .hand--left {
+    transform: translateX(-110%) translateY(30vh) rotate(40deg);
+  }
+  &.is-torn .hand--right {
+    transform: translateX(110%) translateY(30vh) rotate(-40deg);
+  }
+}
+.sense-icons {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  gap: 24px;
+  transform: translateX(-50%);
+}
+.sense-icon {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.18);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  &.is-exhausted {
+    animation: icon-blink 0.5s steps(2, jump-none) infinite;
+  }
+}
+.sense-icon--ears {
+  mask-image: url("/images/senses/icon-ears.svg");
+}
+.sense-icon--mouth {
+  mask-image: url("/images/senses/icon-mouth.svg");
+}
+.sense-icon--eyes {
+  mask-image: url("/images/senses/icon-eyes.svg");
+}
+.sense-icon__fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(230, 220, 205, 0.75);
+  transform-origin: bottom;
+  will-change: transform;
+  .sense-icon.is-covered & {
+    background: #f4ead8;
+  }
+  .sense-icon.is-exhausted & {
+    background: #7a2a22;
+  }
+}
+@keyframes icon-blink {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+.nanny-hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: 13px/1.3 monospace;
+  pointer-events: none;
+}
+.nanny-hud__state {
+  font-size: 18px;
+  font-weight: bold;
+  &[data-state="patrol"] {
+    color: #4cd964;
+  }
+  &[data-state="investigate"] {
+    color: #ff9f1a;
+  }
+  &[data-state="listen"] {
+    color: #ff3b30;
+  }
+}
+[data-zone="hearing"] {
+  color: #ffd400;
+}
+[data-zone="kill"] {
+  color: #ff3b30;
+  font-weight: bold;
+}
+.nanny-hud__step {
+  opacity: 0;
+  &.is-on {
+    animation: nanny-hud-step 0.35s ease-out;
+  }
+}
+@keyframes nanny-hud-step {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.nanny-hud__alert {
+  position: fixed;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  background: rgba(180, 0, 0, 0.8);
+  color: #fff;
+  font: bold 28px sans-serif;
+  pointer-events: none;
+  visibility: hidden;
+  &.is-visible {
+    visibility: visible;
+  }
 }

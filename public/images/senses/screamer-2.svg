@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <rect width="1600" height="900" fill="#000"/>
+  <g transform="rotate(-14 800 450)">
+    <ellipse cx="800" cy="450" rx="520" ry="700" fill="#b8ad9c"/>
+    <path d="M520 360 Q620 250 720 360 Q620 420 520 360Z" fill="#000"/>
+    <path d="M880 360 Q980 250 1080 360 Q980 420 880 360Z" fill="#000"/>
+    <path d="M560 640 Q800 560 1040 640 Q800 900 560 640Z" fill="#0a0000"/>
+    <path d="M600 650 L640 700 L680 650 L720 710 L760 650 L800 715 L840 650 L880 710 L920 650 L960 700 L1000 650Z" fill="#d8cfbf"/>
+  </g>
+</svg>

@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import Experience from "./Experience";
+import type Camera from "./Camera";
 
 export default class Renderer {
   private experience: Experience;
   private canvas: HTMLCanvasElement;
   private sizes: { width: number; height: number; pixelRatio: number };
   private scene: THREE.Scene;
-  private camera: { instance: THREE.PerspectiveCamera };
+  private camera: Camera;
 
   public instance!: THREE.WebGLRenderer;
 
@@ -41,6 +42,6 @@ export default class Renderer {
   }
 
   public update(): void {
-    this.instance.render(this.scene, this.camera.instance);
+    this.instance.render(this.scene, this.camera.active);
   }
 }
