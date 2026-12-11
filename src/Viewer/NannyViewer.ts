@@ -203,7 +203,10 @@ export default class NannyViewer {
     const clip = this.pane.addFolder({ title: "Clip" });
     clip
       .addBinding(p, "clip", { options })
-      .on("change", ({ value }) => this.play(value));
+      // pane.refresh() also emits "change" after play() sets p.clip; replaying would reset the fade-in.
+      .on("change", ({ value }) => {
+        if (this.actions.get(value) !== this.current) this.play(value);
+      });
     clip.addBinding(p, "playing");
     clip.addBinding(p, "loop").on("change", () => {
       if (!this.current) return;
