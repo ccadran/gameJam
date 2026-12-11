@@ -20,6 +20,8 @@ WALL_COLLECTION = "WALL"
 DOOR_TEMPLATE = "Porte ouverte"
 DOOR_TEMPLATE_LEAF = "tripo_part_9"
 DOOR_TEMPLATE_HINGE = "tripo_part_11"
+DOOR_TEMPLATE_LINING = "tripo_part_8"
+LEAF_GAP = 0.006
 DOOR_TEMPLATE_WALL = "Cube.008"
 DOOR_HOLE_HEIGHT = 1.85
 DOOR_HOLE_WIDTH = 0.84
@@ -250,6 +252,9 @@ def build_door_template():
     leaf.transform(to_canonical @ leaf_obj.matrix_world)
     leaf_angle = principal_angle(leaf)
     leaf.transform(Matrix.Rotation(-leaf_angle, 4, "Z"))
+    lining_obj = next(p for p in parts if p.name == DOOR_TEMPLATE_LINING)
+    lining = [to_canonical @ (lining_obj.matrix_world @ v.co) for v in lining_obj.data.vertices]
+    fit_leaf(leaf, lining)
 
     frame_parts = [p for p in parts if p is not leaf_obj]
     frame = bmesh.new()
@@ -270,6 +275,24 @@ def build_door_template():
 
     hinge_from_center = -(to_canonical @ Vector((center.x, center.y, 0.0))).xy
     return frame_mesh, leaf, hinge_from_center
+
+
+def fit_leaf(leaf, lining):
+    """The art team's leaf is smaller than its frame (gaps of several cm once closed):
+    stretch it to fill the jamb lining, keeping its bottom where it is."""
+    x0 = min(v.x for v in lining) + LEAF_GAP
+    x1 = max(v.x for v in lining) - LEAF_GAP
+    top = max(v.z for v in lining) - LEAF_GAP
+    lx0 = min(v.co.x for v in leaf.vertices)
+    lx1 = max(v.co.x for v in leaf.vertices)
+    lz0 = min(v.co.z for v in leaf.vertices)
+    lz1 = max(v.co.z for v in leaf.vertices)
+    sx = (x1 - x0) / (lx1 - lx0)
+    sz = (top - lz0) / (lz1 - lz0)
+    for v in leaf.vertices:
+        v.co.x = x0 + (v.co.x - lx0) * sx
+        v.co.z = lz0 + (v.co.z - lz0) * sz
+    print(f"Door leaf stretched x{sx:.3f} wide, x{sz:.3f} tall")
 
 
 def principal_angle(mesh):
