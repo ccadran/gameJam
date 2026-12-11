@@ -73,7 +73,8 @@ export default class HouseLights {
   private setShadowReceivers(): void {
     this.house.instance.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
-      child.castShadow = true;
+      // A decal is a transparent quad: as a caster it would shadow its whole rectangle
+      child.castShadow = !child.name.startsWith("DECAL_");
       child.receiveShadow = true;
     });
   }

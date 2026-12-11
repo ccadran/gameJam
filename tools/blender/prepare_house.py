@@ -15,6 +15,7 @@ from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_GLB = ROOT / "public" / "models" / "house.glb"
+TEXTURES = Path(__file__).resolve().parent / "textures"
 
 WALL_COLLECTION = "WALL"
 DOOR_TEMPLATE = "Porte ouverte"
@@ -28,6 +29,9 @@ DOOR_HOLE_WIDTH = 0.84
 HINGE_CLEARANCE = 0.005
 COLLIDER_SAMPLE_HEIGHTS = (0.3, 1.0, 1.6)
 COLLIDER_SAMPLE_STEP = 0.01
+WALLPAPER_TILE = 2.0
+PLINTH_TOP = 0.22
+DECAL_OFFSET = 0.006
 LIGHT_HEIGHT = 2.2
 LIGHT_COLOR = "#ffd9a0"
 
@@ -94,6 +98,26 @@ LIGHTS = {
     "dining": ((0.85, 1.6), {}),
     "entrance": ((2.4, -4.5), {}),
     "stairs": ((3.1, 2.5), {"flicker": True, "intensity": 1.0}),
+}
+
+# Wall faces are at the wall centre ± WALL_HALF; normal = the side the decal faces (into the room).
+# (image, centre x, centre y, centre z, normal x, normal y, width, height)
+WALL_HALF = 0.056
+DECALS = {
+    "bedroom_scratches": ("scratches", -5.45, 4.6, 1.0, 1, 0, 0.35, 0.49),
+    "hall_handprints": ("handprints", -5.45, 1.0, 0.8, 1, 0, 0.45, 0.5),
+    "hall_torn": ("torn", -3.47, 3.1, 1.3, 0, -1, 0.55, 0.93),
+    "bathroom_mold": ("mold", -0.28, 6.0, 2.05, 0, -1, 0.9, 0.93),
+    "bathroom_drips": ("drips", 2.41, 4.8, 1.8, -1, 0, 0.92, 1.4),
+    "kitchen_grime": ("grime", 0.8, -2.94, 0.47, 0, 1, 1.2, 0.51),
+    "kitchen_ring": ("ring", -0.74, -1.5, 1.7, 1, 0, 0.6, 0.59),
+    "living_drips": ("drips", -2.5, -5.96, 1.7, 0, 1, 1.05, 1.6),
+    "living_torn": ("torn", -0.74, -1.5, 1.2, -1, 0, 0.6, 1.01),
+    "living_ring": ("ring", -5.45, -4.5, 1.8, 1, 0, 0.7, 0.69),
+    "entrance_grime": ("grime", 2.0, -5.96, 0.53, 0, 1, 1.4, 0.6),
+    "entrance_scratches": ("scratches", 5.5, -3.6, 1.2, -1, 0, 0.35, 0.49),
+    "dining_ring": ("ring", 1.9, 3.1, 1.6, 0, -1, 0.5, 0.49),
+    "pantry_mold": ("mold", 2.85, 0.08, 2.05, 0, -1, 0.9, 0.93),
 }
 
 
@@ -372,6 +396,75 @@ def wall_colliders(walls, mat, col):
             index += 1
 
 
+def load_image(name):
+    image = bpy.data.images.load(str(TEXTURES / f"{name}.webp"), check_existing=True)
+    image.pack()
+    return image
+
+
+def textured_material(name, image, alpha=False):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.9
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if alpha:
+        links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+        mat.surface_render_method = "BLENDED"
+    return mat
+
+
+def apply_wallpaper(walls, mat):
+    """The art team's wall texture is a blurry generated atlas: the wallpaper faces (vertical, above
+    the plinth) get a tiling wallpaper instead, projected in world space so it lines up across walls."""
+    for wall in walls:
+        mesh = wall.data
+        if mat.name not in mesh.materials:
+            mesh.materials.append(mat)
+        index = list(mesh.materials).index(mat)
+        uv = mesh.uv_layers.active.data
+        to_world = wall.matrix_world
+        normal_matrix = to_world.to_3x3()
+        for poly in mesh.polygons:
+            normal = (normal_matrix @ poly.normal).normalized()
+            if abs(normal.z) > 0.1:
+                continue
+            corners = [to_world @ mesh.vertices[i].co for i in poly.vertices]
+            if min(c.z for c in corners) < PLINTH_TOP:
+                continue
+            poly.material_index = index
+            along = 1 if abs(normal.x) > abs(normal.y) else 0
+            for loop in poly.loop_indices:
+                co = to_world @ mesh.vertices[mesh.loops[loop].vertex_index].co
+                uv[loop].uv = (co[along] / WALLPAPER_TILE, co.z / WALLPAPER_TILE)
+
+
+def add_decals(col):
+    materials = {}
+    for name, (image, x, y, z, nx, ny, width, height) in DECALS.items():
+        if image not in materials:
+            materials[image] = textured_material(f"decal_{image}", load_image(f"decal_{image}"), alpha=True)
+        normal = Vector((nx, ny, 0.0))
+        right = (-normal).cross(Vector((0.0, 0.0, 1.0)))
+        center = Vector((x, y, z)) + normal * (WALL_HALF + DECAL_OFFSET)
+        bm = bmesh.new()
+        corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        verts = [bm.verts.new(center + right * (u * width / 2) + Vector((0, 0, v * height / 2))) for u, v in corners]
+        face = bm.faces.new(verts)
+        uv_layer = bm.loops.layers.uv.new()
+        for loop, (u, v) in zip(face.loops, corners):
+            loop[uv_layer].uv = ((u + 1) / 2, (v + 1) / 2)
+        mesh = bpy.data.meshes.new(f"DECAL_{name}")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.materials.append(materials[image])
+        obj = bpy.data.objects.new(f"DECAL_{name}", mesh)
+        col.objects.link(obj)
+
+
 def hinge_offset(frame_mesh):
     """Distance from the hinge axis to the frame faces: the leaf pivots there so it clears the frame."""
     return max(abs(v.co.y) for v in frame_mesh.vertices) + HINGE_CLEARANCE
@@ -414,6 +507,7 @@ def build():
     col_doors = make_collection("doors")
     col_helpers = make_collection("helpers")
     col_markers = make_collection("markers")
+    col_decals = make_collection("decals")
 
     for name in UNUSED:
         if name in bpy.data.objects:
@@ -437,6 +531,7 @@ def build():
 
     walls = objects_in(WALL_COLLECTION)
     wall_colliders(walls, mat_helper, col_helpers)
+    apply_wallpaper(walls, textured_material("wallpaper", load_image("wallpaper")))
 
     for door_id in DOORS:
         place_door(door_id, slots[door_id], frame_mesh, leaf_mesh, hinge_from_center, mat_helper, col_doors, col_helpers)
@@ -473,6 +568,7 @@ def build():
         col_helpers.objects.link(obj)
 
     box_object("TRIGGER_exit", *EXIT_TRIGGER, mat_helper, col_helpers)
+    add_decals(col_decals)
 
     key_half = Vector((0.075, 0.025, 0.01))
     for key_id, location in KEYS.items():
