@@ -103,21 +103,22 @@ LIGHTS = {
 # Wall faces are at the wall centre ± WALL_HALF; normal = the side the decal faces (into the room).
 # (image, centre x, centre y, centre z, normal x, normal y, width, height)
 WALL_HALF = 0.056
+# name: (image, wall x, wall y, centre z, normal x, normal y, width, height, opacity)
 DECALS = {
-    "bedroom_scratches": ("scratches", -5.45, 4.6, 1.0, 1, 0, 0.35, 0.49),
-    "hall_handprints": ("handprints", -5.45, 1.0, 0.8, 1, 0, 0.45, 0.5),
-    "hall_torn": ("torn", -3.47, 3.1, 1.3, 0, -1, 0.55, 0.93),
-    "bathroom_mold": ("mold", -0.28, 6.0, 2.05, 0, -1, 0.9, 0.93),
-    "bathroom_drips": ("drips", 2.41, 4.8, 1.8, -1, 0, 0.92, 1.4),
-    "kitchen_grime": ("grime", 0.8, -2.94, 0.47, 0, 1, 1.2, 0.51),
-    "kitchen_ring": ("ring", -0.74, -1.5, 1.7, 1, 0, 0.6, 0.59),
-    "living_drips": ("drips", -2.5, -5.96, 1.7, 0, 1, 1.05, 1.6),
-    "living_torn": ("torn", -0.74, -1.5, 1.2, -1, 0, 0.6, 1.01),
-    "living_ring": ("ring", -5.45, -4.5, 1.8, 1, 0, 0.7, 0.69),
-    "entrance_grime": ("grime", 2.0, -5.96, 0.53, 0, 1, 1.4, 0.6),
-    "entrance_scratches": ("scratches", 5.5, -3.6, 1.2, -1, 0, 0.35, 0.49),
-    "dining_ring": ("ring", 1.9, 3.1, 1.6, 0, -1, 0.5, 0.49),
-    "pantry_mold": ("mold", 2.85, 0.08, 2.05, 0, -1, 0.9, 0.93),
+    "bedroom_scratches": ("scratches", -3.62, 3.6, 0.9, -1, 0, 0.25, 0.35, 0.85),
+    "bedroom_mold": ("mold", -5.45, 5.5, 2.19, 1, 0, 0.6, 0.62, 0.7),
+    "hall_handprints": ("handprints", -5.45, 2.2, 0.95, 1, 0, 0.3, 0.33, 0.65),
+    "hall_torn": ("torn", -5.45, 0.8, 1.3, 1, 0, 0.45, 0.76, 0.9),
+    "bathroom_drips": ("drips", 2.41, 4.8, 1.96, -1, 0, 0.7, 1.07, 0.6),
+    "bathroom_mold": ("mold", -0.4, 6.0, 2.19, 0, -1, 0.6, 0.62, 0.7),
+    "kitchen_grime": ("grime", 0.8, -2.94, 0.42, 0, 1, 1.0, 0.43, 0.65),
+    "kitchen_ring": ("ring", -0.74, -1.0, 2.0, 1, 0, 0.45, 0.44, 0.5),
+    "living_drips": ("drips", -3.5, -5.96, 1.96, 0, 1, 0.7, 1.07, 0.6),
+    "living_ring": ("ring", -5.45, -4.0, 2.0, 1, 0, 0.45, 0.44, 0.5),
+    "living_grime": ("grime", -2.0, -5.96, 0.42, 0, 1, 1.0, 0.43, 0.65),
+    "entrance_handprints": ("handprints", 5.5, -3.4, 1.0, -1, 0, 0.3, 0.33, 0.65),
+    "entrance_scratches": ("scratches", 5.5, -5.4, 1.0, -1, 0, 0.25, 0.35, 0.85),
+    "pantry_mold": ("mold", 5.5, -2.5, 2.19, -1, 0, 0.6, 0.62, 0.7),
 }
 
 
@@ -402,7 +403,7 @@ def load_image(name):
     return image
 
 
-def textured_material(name, image, alpha=False):
+def textured_material(name, image, alpha=False, opacity=1.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -412,7 +413,11 @@ def textured_material(name, image, alpha=False):
     tex.image = image
     links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     if alpha:
-        links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+        fade = nodes.new("ShaderNodeMath")
+        fade.operation = "MULTIPLY"
+        fade.inputs[1].default_value = opacity
+        links.new(tex.outputs["Alpha"], fade.inputs[0])
+        links.new(fade.outputs["Value"], bsdf.inputs["Alpha"])
         mat.surface_render_method = "BLENDED"
     return mat
 
@@ -444,9 +449,12 @@ def apply_wallpaper(walls, mat):
 
 def add_decals(col):
     materials = {}
-    for name, (image, x, y, z, nx, ny, width, height) in DECALS.items():
-        if image not in materials:
-            materials[image] = textured_material(f"decal_{image}", load_image(f"decal_{image}"), alpha=True)
+    for name, (image, x, y, z, nx, ny, width, height, opacity) in DECALS.items():
+        key = (image, opacity)
+        if key not in materials:
+            materials[key] = textured_material(
+                f"decal_{image}_{round(opacity * 100)}", load_image(f"decal_{image}"), alpha=True, opacity=opacity
+            )
         normal = Vector((nx, ny, 0.0))
         right = (-normal).cross(Vector((0.0, 0.0, 1.0)))
         center = Vector((x, y, z)) + normal * (WALL_HALF + DECAL_OFFSET)
@@ -460,7 +468,7 @@ def add_decals(col):
         mesh = bpy.data.meshes.new(f"DECAL_{name}")
         bm.to_mesh(mesh)
         bm.free()
-        mesh.materials.append(materials[image])
+        mesh.materials.append(materials[key])
         obj = bpy.data.objects.new(f"DECAL_{name}", mesh)
         col.objects.link(obj)
 
