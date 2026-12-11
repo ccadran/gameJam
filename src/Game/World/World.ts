@@ -91,7 +91,7 @@ export default class World {
       label: "nightTerror",
     });
 
-    const doors = { openAll: true };
+    const doors = { openAll: this.experience.debug.active };
     this.doors.setOpenAll(doors.openAll);
     this.difficultyFolder
       .addBinding(doors, "openAll", { label: "openAllDoors" })

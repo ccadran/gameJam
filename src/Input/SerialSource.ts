@@ -2,11 +2,7 @@ import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type InputSource from "./InputSource";
 import type { RawInput } from "./InputState";
-
-interface Calibration {
-  rest: number;
-  covered: number;
-}
+import FaceController from "./FaceController";
 
 const BAUD_RATE = 115200;
 // The Arduino speaks the Axis launcher protocol, so the same sketch works on the Mac and on the cabinet
@@ -24,21 +20,7 @@ export default class SerialSource implements InputSource {
     eyes: 0,
   };
 
-  // Last values received, as the Arduino sends them
-  public readonly data = {
-    oreilleDroite: 0,
-    oreilleGauche: 0,
-    bouche: 0,
-    yeux: 0,
-  };
-
-  public bothEars = true;
-
-  // bouche is a distance in mm, yeux a light level from 0 to 1023
-  public readonly calibration: Record<"mouth" | "eyes", Calibration> = {
-    mouth: { rest: 150, covered: 30 },
-    eyes: { rest: 600, covered: 100 },
-  };
+  public readonly face = new FaceController();
 
   public status = "disconnected";
   public controller = "";
@@ -59,34 +41,14 @@ export default class SerialSource implements InputSource {
     const ui = new Experience().debug.ui;
     if (!ui) return;
 
-    this.debugFolder = ui.addFolder({ title: "Arduino", expanded: true });
+    this.debugFolder = ui.addFolder({ title: "Arduino (USB)", expanded: true });
     this.debugFolder
       .addButton({ title: "connect Arduino" })
       .on("click", () => this.connect());
     this.debugFolder.addBinding(this, "status", { readonly: true });
     this.debugFolder.addBinding(this, "controller", { readonly: true });
 
-    for (const key of Object.keys(this.data) as (keyof typeof this.data)[]) {
-      this.debugFolder.addBinding(this.data, key, {
-        readonly: true,
-        format: (value: number) => value.toFixed(0),
-      });
-    }
-
-    this.debugFolder.addBinding(this, "bothEars", { label: "both ears" });
-    for (const sense of ["mouth", "eyes"] as const) {
-      const folder = this.debugFolder.addFolder({ title: sense });
-      folder.addBinding(this.calibration[sense], "rest", {
-        min: 0,
-        max: 1023,
-        step: 1,
-      });
-      folder.addBinding(this.calibration[sense], "covered", {
-        min: 0,
-        max: 1023,
-        step: 1,
-      });
-    }
+    this.face.addDebug(this.debugFolder);
   }
 
   private async connect(): Promise<void> {
@@ -148,38 +110,25 @@ export default class SerialSource implements InputSource {
     }
     if (!line.startsWith(MESSAGE_PREFIX)) return;
 
+    const fields: Record<string, string> = {};
     for (const pair of line.split("__")) {
-      const [key, value] = pair.split(":");
-      if (!(key in this.data)) continue;
-      const number = Number(value);
-      if (Number.isFinite(number)) {
-        this.data[key as keyof typeof this.data] = number;
-      }
+      const separator = pair.indexOf(":");
+      if (separator > 0)
+        fields[pair.slice(0, separator)] = pair.slice(separator + 1);
     }
+    this.face.ingest(fields);
     this.status = "receiving";
-  }
-
-  private normalize(value: number, { rest, covered }: Calibration): number {
-    if (rest === covered) return 0;
-    return Math.min(Math.max((value - rest) / (covered - rest), 0), 1);
   }
 
   public update(): void {
     if (!this.port) return;
-
-    const right = this.data.oreilleDroite === 1;
-    const left = this.data.oreilleGauche === 1;
-    this.raw.ears = Number(this.bothEars ? right && left : right || left);
-    this.raw.mouth = this.normalize(this.data.bouche, this.calibration.mouth);
-    this.raw.eyes = this.normalize(this.data.yeux, this.calibration.eyes);
+    this.face.write(this.raw);
   }
 
   private async disconnect(): Promise<void> {
     if (!this.status.startsWith("error")) this.status = "disconnected";
     this.controller = "";
-    this.raw.ears = 0;
-    this.raw.mouth = 0;
-    this.raw.eyes = 0;
+    this.face.clear(this.raw);
 
     const port = this.port;
     const reader = this.reader;
