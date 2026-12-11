@@ -137,10 +137,7 @@ export default class Door extends EventEmitter<{
     }
     if (!from) return 1;
 
-    const side =
-      (from.x - this.closedCenter.x) * this.positiveSwingSide.x +
-      (from.z - this.closedCenter.z) * this.positiveSwingSide.z;
-    return side > 0 ? -1 : 1;
+    return this.sideOf(from) > 0 ? -1 : 1;
   }
 
   // Whether a straight walk from a to b goes through the doorway, whatever the leaf is doing
