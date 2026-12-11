@@ -17,6 +17,7 @@ export default class Door extends EventEmitter<{
 }> {
   id: string;
   instance: THREE.Object3D;
+  collider: THREE.Object3D | null = null;
   aimPoint = new THREE.Vector3();
   lockedBy: string | null;
   isLocked: boolean;
@@ -30,6 +31,7 @@ export default class Door extends EventEmitter<{
   private leafCenter = new THREE.Vector3();
   private closedCenter = new THREE.Vector3();
   private positiveSwingSide = new THREE.Vector3();
+  private doorwayNormal = new THREE.Vector3();
   private swing = { amount: 0 };
   private tween: gsap.core.Tween | null = null;
   private initiallyOpen: boolean;
@@ -48,10 +50,17 @@ export default class Door extends EventEmitter<{
     this.initiallyOpen = !this.isLocked;
     this.isOpen = this.initiallyOpen;
 
+    this.setCollider();
     this.setClosedRotation();
     this.setLeafCenter();
     this.setSwingSide();
     this.applySwing(this.initiallyOpen ? 1 : 0);
+  }
+
+  private setCollider(): void {
+    this.instance.traverse((child) => {
+      if (child.name.startsWith("COL_door_")) this.collider = child;
+    });
   }
 
   // Unlocked doors are exported open on the positive side
@@ -78,6 +87,17 @@ export default class Door extends EventEmitter<{
     this.applySwing(1);
     this.positiveSwingSide.subVectors(this.aimPoint, this.closedCenter);
     this.positiveSwingSide.y = 0;
+
+    // positiveSwingSide also leans towards the hinge: keep only its part across the doorway
+    const along = this.closedCenter
+      .clone()
+      .sub(this.instance.getWorldPosition(new THREE.Vector3()))
+      .setY(0)
+      .normalize();
+    this.doorwayNormal
+      .copy(this.positiveSwingSide)
+      .addScaledVector(along, -this.positiveSwingSide.dot(along))
+      .normalize();
   }
 
   // amount: 0 closed, 1 or -1 open on either side
@@ -117,10 +137,19 @@ export default class Door extends EventEmitter<{
     }
     if (!from) return 1;
 
-    const side =
-      (from.x - this.closedCenter.x) * this.positiveSwingSide.x +
-      (from.z - this.closedCenter.z) * this.positiveSwingSide.z;
-    return side > 0 ? -1 : 1;
+    return this.sideOf(from) > 0 ? -1 : 1;
+  }
+
+  // Whether a straight walk from a to b goes through the doorway, whatever the leaf is doing
+  public isCrossedBy(a: THREE.Vector3, b: THREE.Vector3): boolean {
+    return this.sideOf(a) * this.sideOf(b) < 0;
+  }
+
+  private sideOf(point: THREE.Vector3): number {
+    return (
+      (point.x - this.closedCenter.x) * this.doorwayNormal.x +
+      (point.z - this.closedCenter.z) * this.doorwayNormal.z
+    );
   }
 
   public close(duration = this.settings.swingDuration): void {

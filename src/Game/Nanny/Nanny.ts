@@ -6,6 +6,7 @@ import type Time from "../../Utils/Time";
 import type House from "../World/House";
 import type Collisions from "../World/Collisions";
 import type Doors from "../Interactables/Doors";
+import type Door from "../Interactables/Door";
 import type Player from "../Player/Player";
 import type Senses from "../Senses/Senses";
 import SoundEmitter from "../../Audio/SoundEmitter";
@@ -487,10 +488,61 @@ export default class Nanny extends EventEmitter<{
   private updateStuck(moved: number, expected: number, delta: number): void {
     if (expected > 0 && moved < expected * STUCK_RATIO) {
       this.stuckTime += delta;
-      if (this.stuckTime >= this.settings.stuckDuration) this.advance();
+      if (this.stuckTime >= this.settings.stuckDuration) this.unstick();
     } else {
       this.stuckTime = 0;
     }
+  }
+
+  private unstick(): void {
+    this.stuckTime = 0;
+    if (this.closeBlockingDoor()) return;
+
+    if (this.state === "investigate") {
+      // Cut off from the noise itself (e.g. furniture): listen from here rather than repath forever
+      if (this.pathIndex >= this.path.length) this.arrive();
+      else this.repathTo(this.destination);
+      return;
+    }
+
+    // advance() would count the unreached waypoint as visited and send her straight at its neighbours, through walls
+    this.lastWaypoint = -1;
+    this.previousWaypoint = -1;
+    this.walkToNearestWaypoint();
+  }
+
+  // An open leaf lying across her way: she pushes it shut, as she isn't walking through that doorway
+  private closeBlockingDoor(): boolean {
+    for (const door of this.doors.doors) {
+      if (!door.isOpen || door.holdOpen) continue;
+      if (door.isCrossedBy(this.position, this.target)) continue;
+      if (this.crossesLeaf(door)) {
+        door.close();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private crossesLeaf(door: Door): boolean {
+    return (
+      door.collider !== null &&
+      Math.abs(door.aimPoint.y - this.position.y) <= this.settings.height &&
+      this.collisions.segmentCrosses(
+        door.collider,
+        this.position,
+        this.target,
+        this.settings.radius
+      )
+    );
+  }
+
+  private repathTo(destination: THREE.Vector3): void {
+    this.path.length = 0;
+    const from = this.graph.nearest(this.position);
+    const to = this.graph.nearest(destination);
+    if (from !== -1 && to !== -1) this.graph.findPath(from, to, this.path);
+    this.startPath();
   }
 
   private updateFootsteps(moved: number): void {
@@ -504,19 +556,19 @@ export default class Nanny extends EventEmitter<{
     this.debugHud?.step();
   }
 
+  // Only the doorways her way goes through: a door she pushed shut beside her stays shut
   private openDoorsAhead(): void {
     const reach = this.settings.doorReach;
-    const forwardX = -Math.sin(this.yaw);
-    const forwardZ = -Math.cos(this.yaw);
     for (const door of this.doors.doors) {
       if (door.isLocked || door.isOpen) continue;
       const dx = door.aimPoint.x - this.position.x;
       const dz = door.aimPoint.z - this.position.z;
-      if (dx * forwardX + dz * forwardZ <= 0) continue;
+      if (dx * dx + dz * dz > reach * reach) continue;
       if (Math.abs(door.aimPoint.y - this.position.y) > this.settings.height) {
         continue;
       }
-      if (dx * dx + dz * dz <= reach * reach) door.open(this.position);
+      if (door.isCrossedBy(this.position, this.target))
+        door.open(this.position);
     }
   }
 
