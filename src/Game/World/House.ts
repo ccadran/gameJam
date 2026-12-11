@@ -28,7 +28,7 @@ export default class House {
   }
 
   private setModel(): void {
-    this.instance = this.experience.resources.getGLTF("testWorld").scene;
+    this.instance = this.experience.resources.getGLTF("house").scene;
     this.scene.add(this.instance);
   }
 
