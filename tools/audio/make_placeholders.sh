@@ -19,13 +19,19 @@ noise="(random(0)*2-1)"
 
 for i in 1 2 3; do
   f=$((50 + i * 10))
-  render "nanny/step_0$i.ogg" 0.3 "0.9*sin(2*PI*$f*t)*exp(-t*20)+0.3*$noise*exp(-t*40)"
+  toe="0.0$((7 + i * 2))"
+  # Heel then toe on a wooden floor, in a small room
+  render "nanny/step_0$i.ogg" 0.5 \
+    "0.8*sin(2*PI*$f*t)*exp(-t*35)+0.6*$noise*exp(-t*70)+gte(t,$toe)*0.35*$noise*exp(-(t-$toe)*90)+gte(t,0.12)*0.05*sin(2*PI*(260-40*t)*t)*exp(-(t-0.12)*12)*eq($i,2)" \
+    "highpass=f=40,lowpass=f=1600,aecho=0.8:0.4:35|60:0.25|0.12,volume=8dB"
   f=$((180 + i * 20))
   render "doll/step_0$i.ogg" 0.12 "0.4*sin(2*PI*$f*t)*exp(-t*50)+0.1*$noise*exp(-t*60)"
 done
 
 render nanny/scream.ogg 2.5 "0.6*sin(2*PI*(600+300*sin(2*PI*6*t))*t)*min(1,t*4)*min(1,(2.5-t)*2)"
 render nanny/scream_cue.ogg 0.6 "0.4*sin(2*PI*880*t)*lt(mod(t,0.3),0.12)"
+note="(4*eq(floor(mod(t*2,8)),1)+7*eq(floor(mod(t*2,8)),2)+4*eq(floor(mod(t*2,8)),3)+2*eq(floor(mod(t*2,8)),4)-1*eq(floor(mod(t*2,8)),6)-5*eq(floor(mod(t*2,8)),7))"
+render nanny/sing.ogg 4 "0.35*sin(2*PI*330*pow(2,$note/12)*t)*sin(PI*mod(t*2,1))"
 
 render ambience/house.ogg 8 "0.4*$noise" "lowpass=f=400"
 render ambience/cellar.ogg 8 "0.15*sin(2*PI*55*t)+0.1*$noise" "lowpass=f=300"

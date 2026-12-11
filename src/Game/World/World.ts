@@ -11,6 +11,7 @@ import ExitZone from "../Interactables/ExitZone";
 import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
+import type { FolderApi } from "tweakpane";
 
 export default class World {
   experience: Experience;
@@ -26,6 +27,7 @@ export default class World {
   nanny: Nanny;
   gameAudio: GameAudio;
   sensesOverlay: SensesOverlay;
+  private difficultyFolder: FolderApi | null = null;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
 
@@ -55,12 +57,7 @@ export default class World {
       this.doors,
       this.house
     );
-    this.gameAudio.setNanny({
-      position: this.nanny.position,
-      voice: this.nanny.voice,
-      object: this.nanny.object,
-      settings: this.nanny.settings,
-    });
+    this.gameAudio.setNanny(this.nanny);
 
     this.unsubscribeUsed = this.connectDoors();
     // Madness: the doll freezes in its fit and the nanny runs in for the kill
@@ -68,13 +65,43 @@ export default class World {
       this.player.enabled = false;
       this.nanny.hunt();
     });
+    this.setDebug();
+  }
+
+  // First folder of the panel: switches to make solo playtests easier
+  private setDebug(): void {
+    const ui = this.experience.debug.ui;
+    if (!ui) return;
+
+    this.difficultyFolder = ui.addFolder({
+      title: "Difficulty",
+      expanded: true,
+      index: 0,
+    });
+    const abilities = this.nanny.abilities;
+    for (const ability of Object.keys(
+      abilities
+    ) as (keyof typeof abilities)[]) {
+      this.difficultyFolder.addBinding(abilities, ability);
+    }
+    this.difficultyFolder.addBinding(this.senses.eyes, "enabled", {
+      label: "nightTerror",
+    });
+
+    const doors = { openAll: true };
+    this.doors.setOpenAll(doors.openAll);
+    this.difficultyFolder
+      .addBinding(doors, "openAll", { label: "openAllDoors" })
+      .on("change", ({ value }) => this.doors.setOpenAll(value));
   }
 
   private connectDoors(): () => void {
     for (const door of this.doors.doors) this.player.registerUsable(door);
 
     return this.player.on("used", ({ targetId, itemId }) => {
-      if (this.doors.use(targetId, itemId) === "unlocked") {
+      if (
+        this.doors.use(targetId, itemId, this.player.position) === "unlocked"
+      ) {
         this.player.consumeHeldItem();
       }
     });
@@ -103,6 +130,7 @@ export default class World {
   }
 
   public destroy(): void {
+    this.difficultyFolder?.dispose();
     this.unsubscribeUsed();
     this.unsubscribeMadness();
     this.doors.destroy();

@@ -17,6 +17,7 @@ import NannyDebugHud from "./NannyDebugHud";
 export type NannyState = "patrol" | "investigate" | "listen" | "hunt";
 
 const FEET_CLEARANCE = 0.05;
+const SOUND_RAY_HEIGHT = 1.5;
 const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
@@ -35,14 +36,16 @@ export default class Nanny extends EventEmitter<{
     height: 1.9,
     radius: 0.3,
     patrolSpeed: 0.7,
-    investigateSpeed: 1,
+    investigateSpeed: 0.9,
     huntSpeed: 3,
     turnSpeed: 160,
-    hearingRadius: 8,
-    killRadius: 3,
+    hearingRadius: 3.5,
+    killRadius: 1.4,
     contactRadius: 0.5,
-    stepLoudness: 1,
+    stepLoudness: 0.8,
     listenDuration: 3,
+    listenDistance: 1.2,
+    leaveRadius: 6,
     maxPause: 1.5,
     waypointJitter: 0.25,
     arriveDistance: 0.3,
@@ -55,11 +58,21 @@ export default class Nanny extends EventEmitter<{
     screamMaxInterval: 45,
   };
 
+  // Debug switches to make solo playtests easier
+  public readonly abilities = {
+    hearsSteps: true,
+    hearsBreathing: true,
+    listenKills: true,
+    contactKills: true,
+    screams: true,
+  };
+
   public readonly position = new THREE.Vector3();
   public yaw = 0;
   public state: NannyState = "patrol";
   public nextScreamIn = 0;
   public readonly voice: SoundEmitter;
+  public readonly object: THREE.Object3D;
 
   private experience: Experience;
   private time: Time;
@@ -94,10 +107,6 @@ export default class Nanny extends EventEmitter<{
   private previousPosition = new THREE.Vector3();
   private footstepPosition = new THREE.Vector3();
 
-  public get object(): THREE.Object3D {
-    return this.body.instance;
-  }
-
   constructor(
     house: House,
     collisions: Collisions,
@@ -119,12 +128,14 @@ export default class Nanny extends EventEmitter<{
       maxStep: MAX_STEP,
     });
     this.body = new NannyBody(this.settings.height);
-    this.voice = new SoundEmitter(this.body.instance);
+    this.object = this.body.instance;
+    this.voice = new SoundEmitter(this.object);
     this.setSpawn(house);
 
-    this.unsubscribeFootstep = player.on("footstep", (position) =>
-      this.hear(position, this.settings.stepLoudness)
-    );
+    this.unsubscribeFootstep = player.on("footstep", (position) => {
+      if (!this.abilities.hearsSteps) return;
+      this.hear(position, this.settings.stepLoudness * player.stepLoudness);
+    });
 
     this.setDebug();
     this.reset();
@@ -163,6 +174,8 @@ export default class Nanny extends EventEmitter<{
     hearing.addBinding(s, "contactRadius", { min: 0.1, max: 2 });
     hearing.addBinding(s, "stepLoudness", { min: 0, max: 2 });
     hearing.addBinding(s, "listenDuration", { min: 0, max: 10 });
+    hearing.addBinding(s, "listenDistance", { min: 0.3, max: 3 });
+    hearing.addBinding(s, "leaveRadius", { min: 0, max: 15 });
 
     const movement = this.debugFolder.addFolder({ title: "Movement" });
     movement.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
@@ -231,7 +244,12 @@ export default class Nanny extends EventEmitter<{
     if (loudness <= 0 || this.state === "hunt") return;
 
     const distance = position.distanceTo(this.position);
-    if (this.state === "listen" && distance <= this.settings.killRadius) {
+    if (
+      this.state === "listen" &&
+      this.abilities.listenKills &&
+      distance <= this.settings.killRadius &&
+      this.isInSameSpace(position)
+    ) {
       this.experience.game.kill("caught");
       return;
     }
@@ -239,6 +257,12 @@ export default class Nanny extends EventEmitter<{
     if (distance <= this.settings.hearingRadius * loudness) {
       this.investigate(position);
     }
+  }
+
+  // Tested at head height so furniture doesn't count, only walls and closed doors
+  private isInSameSpace(noise: THREE.Vector3): boolean {
+    const y = Math.max(noise.y, this.position.y) + SOUND_RAY_HEIGHT;
+    return this.collisions.isSegmentClear(this.position, noise, 0, y, y + 0.1);
   }
 
   private investigate(noise: THREE.Vector3): void {
@@ -276,6 +300,24 @@ export default class Nanny extends EventEmitter<{
     this.hasDestination = false;
     this.path.length = 0;
     if (nearest !== -1) this.path.push(nearest);
+    this.startPath();
+  }
+
+  // After a silent listen the nearest waypoint is often behind the doll: leave on the far side of the noise
+  private walkAwayFrom(noise: THREE.Vector3): void {
+    const away = this.graph.farthestReachable(
+      this.position,
+      noise,
+      this.settings.leaveRadius
+    );
+    if (away === -1) {
+      this.walkToNearestWaypoint();
+      return;
+    }
+
+    this.hasDestination = false;
+    this.path.length = 0;
+    this.path.push(away);
     this.startPath();
   }
 
@@ -372,7 +414,7 @@ export default class Nanny extends EventEmitter<{
         this.setState("patrol");
         this.lastWaypoint = -1;
         this.previousWaypoint = -1;
-        this.walkToNearestWaypoint();
+        this.walkAwayFrom(this.destination);
       }
     } else if (this.pauseTime > 0) {
       this.pauseTime -= delta;
@@ -389,7 +431,9 @@ export default class Nanny extends EventEmitter<{
       this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD
     );
 
-    this.hear(this.player.position, this.senses.mouth.breathing);
+    if (this.abilities.hearsBreathing) {
+      this.hear(this.player.position, this.senses.mouth.breathing);
+    }
     this.checkPlayer();
     this.updateScream(delta);
 
@@ -407,7 +451,11 @@ export default class Nanny extends EventEmitter<{
     const s = this.settings;
     const dx = this.target.x - this.position.x;
     const dz = this.target.z - this.position.z;
-    if (Math.hypot(dx, dz) <= s.arriveDistance) {
+    const finalLeg = this.hasDestination && this.pathIndex === this.path.length;
+    // Hunting, she must close in to contact range instead of stopping short to listen
+    const arriveDistance =
+      finalLeg && this.state !== "hunt" ? s.listenDistance : s.arriveDistance;
+    if (Math.hypot(dx, dz) <= arriveDistance) {
       this.advance();
       return;
     }
@@ -489,7 +537,7 @@ export default class Nanny extends EventEmitter<{
       if (Math.abs(door.aimPoint.y - this.position.y) > this.settings.height) {
         continue;
       }
-      if (dx * dx + dz * dz <= reach * reach) door.open();
+      if (dx * dx + dz * dz <= reach * reach) door.open(this.position);
     }
   }
 
@@ -504,6 +552,7 @@ export default class Nanny extends EventEmitter<{
       player.z - this.position.z
     );
     if (
+      this.abilities.contactKills &&
       horizontal <= s.contactRadius &&
       Math.abs(player.y - this.position.y) < s.height
     ) {
@@ -512,7 +561,7 @@ export default class Nanny extends EventEmitter<{
   }
 
   private updateScream(delta: number): void {
-    if (this.state !== "patrol") return;
+    if (this.state !== "patrol" || !this.abilities.screams) return;
 
     this.nextScreamIn -= delta;
     if (this.nextScreamIn > 0) return;

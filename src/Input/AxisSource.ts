@@ -4,13 +4,14 @@ import type { RawInput } from "./InputState";
 
 type Action = "grab" | "use" | "ears" | "mouth" | "eyes";
 
-// Group 2 drives the senses only until P2's Arduino controller is wired.
+// P1's buttons are group 2, on the right of the cabinet. Group 1 drives the
+// senses only until P2's Arduino controller is wired.
 const BINDINGS: Record<Action, { key: string; id: number }> = {
-  grab: { key: "a", id: 1 },
-  use: { key: "x", id: 1 },
-  ears: { key: "a", id: 2 },
-  mouth: { key: "x", id: 2 },
-  eyes: { key: "i", id: 2 },
+  grab: { key: "a", id: 2 },
+  use: { key: "x", id: 2 },
+  ears: { key: "a", id: 1 },
+  mouth: { key: "x", id: 1 },
+  eyes: { key: "i", id: 1 },
 };
 
 const ACTIONS = Object.keys(BINDINGS) as Action[];

@@ -26,7 +26,7 @@ RDC_H = 2.6
 CELLAR_Z = -2.8
 CELLAR_H = 2.4
 
-CORRIDOR_Y0, CORRIDOR_Y1 = 4.6, 6.0
+CORRIDOR_Y0, CORRIDOR_Y1 = 4.2, 6.4
 CORRIDOR_MID = (CORRIDOR_Y0 + CORRIDOR_Y1) / 2
 STAIRS_X0, STAIRS_X1 = -4.5, 0.0
 STAIR_STEPS = 16
@@ -300,7 +300,7 @@ def build():
     bedside = (1.3, 7.8, RDC_Z)
     empty_object("SPAWN_wakeup", wakeup, col_markers, yaw_towards(wakeup, bedroom_door))
     empty_object("SPAWN_player", bedside, col_markers, yaw_towards(bedside, bedroom_door))
-    empty_object("SPAWN_nanny", (6.0, 1.5, RDC_Z), col_markers)
+    empty_object("SPAWN_nanny", (12.5, 1.5, RDC_Z), col_markers)
 
     waypoints = {
         "bedroom_01": (2.5, 7.8, RDC_Z),

@@ -28,16 +28,6 @@ const sounds = [
     pitchVariation: 0.08,
   },
   {
-    // No distance rolloff: GameAudio sets its level from the distance to the nanny
-    name: "nannyHumming",
-    files: ["/sounds/nanny/humming.ogg"],
-    bus: "nanny",
-    volume: 1,
-    loop: true,
-    refDistance: 1,
-    rolloff: 0,
-  },
-  {
     name: "nannyApproach",
     files: ["/sounds/nanny/approach.ogg"],
     bus: "nanny",
@@ -52,6 +42,15 @@ const sounds = [
     rolloff: 0.5,
   },
   {
+    name: "nannySing",
+    files: ["/sounds/nanny/sing.ogg"],
+    bus: "nanny",
+    volume: 0.6,
+    loop: true,
+    refDistance: 2,
+    rolloff: 1.2,
+  },
+  {
     name: "screamCue",
     files: ["/sounds/nanny/scream_cue.ogg"],
     bus: "ui",
@@ -61,7 +60,7 @@ const sounds = [
     name: "houseAmbience",
     files: ["/sounds/ambience/house.ogg"],
     bus: "ambience",
-    volume: 0.04,
+    volume: 0.15,
     loop: true,
   },
   {
@@ -128,7 +127,7 @@ const sounds = [
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
     bus: "sfx",
-    volume: 3.0,
+    volume: 0.3,
     loop: true,
   },
   {

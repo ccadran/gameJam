@@ -20,6 +20,7 @@ export default class Eyes extends EventEmitter<{
   // Time left to cover the eyes after a screamer before the doll goes mad
   public panicDelay = 5;
 
+  public enabled = true;
   public madness = 0;
   public mad = false;
   public runTime = 0;
@@ -54,6 +55,10 @@ export default class Eyes extends EventEmitter<{
   public update(value: number, delta: number): void {
     if (this.cover.update(value, delta)) this.trigger("exhausted");
 
+    if (!this.enabled) {
+      this.madness = 0;
+      return;
+    }
     if (this.mad) return;
 
     this.updatePanic(delta);
