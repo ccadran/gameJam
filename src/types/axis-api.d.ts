@@ -7,6 +7,20 @@ declare module "axis-api" {
     id: number;
   }
 
+  type AlternativeControllerEvent = "message" | "connected" | "disconnected";
+
+  export interface AxisAlternativeController {
+    readonly isConnected: boolean;
+    addEventListener(
+      name: AlternativeControllerEvent,
+      listener: (event: { data: Record<string, string> }) => void
+    ): void;
+    removeEventListener(
+      name: AlternativeControllerEvent,
+      listener: (event: { data: Record<string, string> }) => void
+    ): void;
+  }
+
   interface AxisJoystick {
     readonly position: { x: number; y: number };
   }
@@ -15,6 +29,7 @@ declare module "axis-api" {
     readonly ipcRenderer: unknown;
     readonly joystick1: AxisJoystick;
     readonly joystick2: AxisJoystick;
+    getAlternativeController(name: string): AxisAlternativeController;
     registerKeys(
       keyboardKeys: string | string[],
       key: string,

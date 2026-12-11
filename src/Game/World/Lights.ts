@@ -12,7 +12,7 @@ export default class Lights {
   }
 
   initAmbientLight() {
-    this.ambientLight = new THREE.AmbientLight("white", 1);
+    this.ambientLight = new THREE.AmbientLight("white", 0.1);
     this.scene.add(this.ambientLight);
   }
 
