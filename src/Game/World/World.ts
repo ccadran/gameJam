@@ -61,7 +61,9 @@ export default class World {
       this.doors,
       this.house
     );
-    this.gameAudio.setNanny(this.nanny);
+    // Controls test build: the nanny stays frozen and hidden, no night terror
+    this.nanny.object.visible = false;
+    this.senses.eyes.enabled = false;
     this.sensesOverlay = new SensesOverlay(this.senses);
 
     this.unsubscribeUsed = this.connectDoors();
@@ -123,7 +125,6 @@ export default class World {
     this.collisions.update();
     this.houseLights.update();
     this.player.update();
-    this.nanny.update();
     this.senses.update();
     this.gameAudio.update();
     this.sensesOverlay.update();

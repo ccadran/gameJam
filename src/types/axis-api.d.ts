@@ -11,6 +11,7 @@ declare module "axis-api" {
 
   export interface AxisAlternativeController {
     readonly isConnected: boolean;
+    readonly data: Record<string, string>;
     addEventListener(
       name: AlternativeControllerEvent,
       listener: (event: { data: Record<string, string> }) => void
@@ -26,6 +27,7 @@ declare module "axis-api" {
   }
 
   interface Axis {
+    readonly ipcRenderer: unknown;
     readonly joystick1: AxisJoystick;
     readonly joystick2: AxisJoystick;
     getAlternativeController(name: string): AxisAlternativeController;
