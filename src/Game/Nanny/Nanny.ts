@@ -14,7 +14,7 @@ import NannyBody from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
 import NannyDebugHud from "./NannyDebugHud";
 
-export type NannyState = "patrol" | "investigate" | "listen" | "hunt";
+export type NannyState = "patrol" | "investigate" | "listen";
 
 const FEET_CLEARANCE = 0.05;
 const SOUND_RAY_HEIGHT = 1.5;
@@ -25,7 +25,6 @@ const DEBUG_COLORS: Record<NannyState, string> = {
   patrol: "#2a8a3a",
   investigate: "#c07010",
   listen: "#c01010",
-  hunt: "#b010c0",
 };
 
 export default class Nanny extends EventEmitter<{
@@ -37,7 +36,6 @@ export default class Nanny extends EventEmitter<{
     radius: 0.3,
     patrolSpeed: 0.7,
     investigateSpeed: 0.9,
-    huntSpeed: 3,
     turnSpeed: 160,
     hearingRadius: 3.5,
     killRadius: 1.4,
@@ -180,7 +178,6 @@ export default class Nanny extends EventEmitter<{
     const movement = this.debugFolder.addFolder({ title: "Movement" });
     movement.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
     movement.addBinding(s, "investigateSpeed", { min: 0, max: 4 });
-    movement.addBinding(s, "huntSpeed", { min: 0, max: 8 });
     movement.addBinding(s, "turnSpeed", { min: 10, max: 720, step: 1 });
     movement.addBinding(s, "maxPause", { min: 0, max: 5 });
     movement.addBinding(s, "waypointJitter", { min: 0, max: 1 });
@@ -241,7 +238,7 @@ export default class Nanny extends EventEmitter<{
   }
 
   public hear(position: THREE.Vector3, loudness: number): void {
-    if (loudness <= 0 || this.state === "hunt") return;
+    if (loudness <= 0) return;
 
     const distance = position.distanceTo(this.position);
     if (
@@ -287,12 +284,6 @@ export default class Nanny extends EventEmitter<{
       if (from !== -1 && to !== -1) this.graph.findPath(from, to, this.path);
     }
     this.startPath();
-  }
-
-  // The doll went mad: run straight to it, nothing distracts her until the contact kills
-  public hunt(): void {
-    this.investigate(this.player.position);
-    this.setState("hunt");
   }
 
   private walkToNearestWaypoint(): void {
@@ -374,12 +365,6 @@ export default class Nanny extends EventEmitter<{
   }
 
   private arrive(): void {
-    if (this.state === "hunt") {
-      this.hasDestination = true;
-      this.target.copy(this.player.position);
-      return;
-    }
-
     if (this.state === "investigate") {
       this.listenTime = 0;
       this.setState("listen");
@@ -452,9 +437,7 @@ export default class Nanny extends EventEmitter<{
     const dx = this.target.x - this.position.x;
     const dz = this.target.z - this.position.z;
     const finalLeg = this.hasDestination && this.pathIndex === this.path.length;
-    // Hunting, she must close in to contact range instead of stopping short to listen
-    const arriveDistance =
-      finalLeg && this.state !== "hunt" ? s.listenDistance : s.arriveDistance;
+    const arriveDistance = finalLeg ? s.listenDistance : s.arriveDistance;
     if (Math.hypot(dx, dz) <= arriveDistance) {
       this.advance();
       return;
@@ -473,11 +456,7 @@ export default class Nanny extends EventEmitter<{
 
     const alignment = Math.max(0, Math.cos(turn));
     const speed =
-      this.state === "hunt"
-        ? s.huntSpeed
-        : this.state === "investigate"
-          ? s.investigateSpeed
-          : s.patrolSpeed;
+      this.state === "investigate" ? s.investigateSpeed : s.patrolSpeed;
     const step = speed * alignment * delta;
     this.position.x -= Math.sin(this.yaw) * step;
     this.position.z -= Math.cos(this.yaw) * step;

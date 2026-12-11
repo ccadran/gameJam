@@ -60,11 +60,9 @@ export default class World {
     this.gameAudio.setNanny(this.nanny);
 
     this.unsubscribeUsed = this.connectDoors();
-    // Madness: the doll freezes in its fit and the nanny runs in for the kill
-    this.unsubscribeMadness = this.senses.on("madness", () => {
-      this.player.enabled = false;
-      this.nanny.hunt();
-    });
+    this.unsubscribeMadness = this.senses.on("madness", () =>
+      this.experience.game.kill("madness")
+    );
     this.setDebug();
   }
 
