@@ -1,29 +1,45 @@
 import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
 import type { InputState } from "../../Input/InputState";
+import EventEmitter from "../../Utils/EventEmitter";
 import type Time from "../../Utils/Time";
 import Ears from "./Ears";
 import Eyes from "./Eyes";
 import Mouth from "./Mouth";
 import type SenseCover from "./SenseCover";
 
-export default class Senses {
+export default class Senses extends EventEmitter<{ madness: void }> {
   public readonly ears = new Ears();
   public readonly mouth = new Mouth();
   public readonly eyes = new Eyes();
   public nannyNear = false;
+  public mad = false;
 
   private input: InputState;
   private time: Time;
+  private unsubscribers: (() => void)[] = [];
   private debugFolder: FolderApi | null = null;
 
   constructor() {
+    super();
     const experience = new Experience();
     this.input = experience.input.state;
     this.time = experience.time;
 
+    this.setListeners();
     this.setDebug();
   }
+
+  private setListeners(): void {
+    this.unsubscribers.push(this.eyes.on("madness", this.goMad));
+  }
+
+  private goMad = (): void => {
+    if (this.mad) return;
+
+    this.mad = true;
+    this.trigger("madness");
+  };
 
   private setDebug(): void {
     const ui = new Experience().debug.ui;
@@ -36,8 +52,8 @@ export default class Senses {
     this.addCoverDebug(ears, this.ears.cover);
     ears.addBinding(this.ears, "phase", { readonly: true });
     ears.addBinding(this.ears, "tinnitus", { readonly: true });
-    ears.addBinding(this.ears, "cueDuration", { min: 0, max: 5 });
-    ears.addBinding(this.ears, "screamDuration", { min: 0.5, max: 5 });
+    ears.addBinding(this.ears, "cueDuration", { readonly: true });
+    ears.addBinding(this.ears, "screamDuration", { readonly: true });
     ears
       .addButton({ title: "Trigger scream" })
       .on("click", () => this.ears.triggerScream());
@@ -74,9 +90,13 @@ export default class Senses {
     eyes.addBinding(this.eyes, "coveredAttenuation", { min: 0, max: 1 });
     eyes.addBinding(this.eyes, "maxInterval", { min: 1, max: 120 });
     eyes.addBinding(this.eyes, "minInterval", { min: 1, max: 60 });
+    eyes.addBinding(this.eyes, "panicking", { readonly: true });
     eyes
       .addButton({ title: "Trigger screamer" })
       .on("click", () => this.eyes.triggerScreamer());
+    eyes
+      .addButton({ title: "Start panic" })
+      .on("click", () => this.eyes.startPanic());
 
     this.debugFolder
       .addButton({ title: "Reset senses" })
@@ -110,9 +130,11 @@ export default class Senses {
     this.mouth.reset();
     this.eyes.reset();
     this.nannyNear = false;
+    this.mad = false;
   }
 
   public destroy(): void {
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.debugFolder?.dispose();
   }
 }

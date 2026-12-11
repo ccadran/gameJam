@@ -21,7 +21,8 @@ export default class DeathSequence {
     this.screens = screens;
   }
 
-  public play(onComplete: () => void): void {
+  // hold: minimum time before onComplete, spent on the black screen once the fade is done
+  public play(onComplete: () => void, hold = 0): void {
     const s = this.settings;
     const { position, rotation } = this.camera;
 
@@ -47,6 +48,8 @@ export default class DeathSequence {
         this.screens.fade(1, s.fadeOut),
         Math.max(0, s.duration - s.fadeOut)
       );
+
+    if (hold > this.timeline.duration()) this.timeline.set({}, {}, hold);
   }
 
   public stop(): void {
