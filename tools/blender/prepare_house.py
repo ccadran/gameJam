@@ -30,6 +30,7 @@ HINGE_CLEARANCE = 0.005
 COLLIDER_SAMPLE_HEIGHTS = (0.3, 1.0, 1.6)
 COLLIDER_SAMPLE_STEP = 0.01
 WALLPAPER_TILE = 2.0
+PARQUET_TILE = 2.0
 PLINTH_TOP = 0.22
 DECAL_OFFSET = 0.006
 LIGHT_HEIGHT = 2.2
@@ -447,6 +448,20 @@ def apply_wallpaper(walls, mat):
                 uv[loop].uv = (co[along] / WALLPAPER_TILE, co.z / WALLPAPER_TILE)
 
 
+def apply_parquet(floor, mat):
+    """The floor is an untextured box: its top face gets a tiling parquet, projected in world space."""
+    mesh = floor.data
+    mesh.materials.clear()
+    mesh.materials.append(mat)
+    if not mesh.uv_layers:
+        mesh.uv_layers.new()
+    uv = mesh.uv_layers.active.data
+    for poly in mesh.polygons:
+        for loop in poly.loop_indices:
+            co = floor.matrix_world @ mesh.vertices[mesh.loops[loop].vertex_index].co
+            uv[loop].uv = (co.x / PARQUET_TILE, co.y / PARQUET_TILE)
+
+
 def add_decals(col):
     materials = {}
     for name, (image, x, y, z, nx, ny, width, height, opacity) in DECALS.items():
@@ -560,6 +575,7 @@ def build():
         lo.z = max(lo.z, 0.0)
         box_object(f"COL_{name}", lo, hi, mat_helper, col_helpers)
 
+    apply_parquet(bpy.data.objects["floor"], textured_material("parquet", load_image("parquet")))
     floor_lo, floor_hi = world_bounds(bpy.data.objects["floor"])
     quad = bmesh.new()
     for (x0, y0), (x1, y1), name in (
