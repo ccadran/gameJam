@@ -11,7 +11,7 @@ import type Player from "../Player/Player";
 import type Senses from "../Senses/Senses";
 import SoundEmitter from "../../Audio/SoundEmitter";
 import NavGraph from "./NavGraph";
-import NannyBody from "./NannyBody";
+import NannyBody, { type NannyClip } from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
 import NannyDebugHud from "./NannyDebugHud";
 
@@ -22,6 +22,7 @@ const SOUND_RAY_HEIGHT = 1.5;
 const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
+const WALKING_SPEED = 0.05;
 const DEBUG_COLORS: Record<NannyState, string> = {
   patrol: "#2a8a3a",
   investigate: "#c07010",
@@ -72,6 +73,8 @@ export default class Nanny extends EventEmitter<{
   public nextScreamIn = 0;
   public readonly voice: SoundEmitter;
   public readonly object: THREE.Object3D;
+  // Debug: she stands still, deaf and harmless, to look at the clips
+  public frozen = false;
 
   private experience: Experience;
   private time: Time;
@@ -102,6 +105,7 @@ export default class Nanny extends EventEmitter<{
   private stuckTime = 0;
   private stepDistance = 0;
   private lean = 0;
+  private speed = 0;
   private playerDistance = 0;
   private previousPosition = new THREE.Vector3();
   private footstepPosition = new THREE.Vector3();
@@ -126,7 +130,7 @@ export default class Nanny extends EventEmitter<{
       height: this.settings.height,
       maxStep: MAX_STEP,
     });
-    this.body = new NannyBody(this.settings.height);
+    this.body = new NannyBody();
     this.object = this.body.instance;
     this.voice = new SoundEmitter(this.object);
     this.setSpawn(house);
@@ -194,6 +198,10 @@ export default class Nanny extends EventEmitter<{
       .addButton({ title: "Scream now" })
       .on("click", () => (this.nextScreamIn = 0));
 
+    const animation = this.debugFolder.addFolder({ title: "Animation" });
+    animation.addBinding(this, "frozen", { label: "freeze AI" });
+    this.body.setDebug(animation);
+
     this.debugFolder
       .addButton({ title: "Reset nanny" })
       .on("click", () => this.reset());
@@ -205,6 +213,8 @@ export default class Nanny extends EventEmitter<{
     this.previousPosition.copy(this.spawnPosition);
     this.yaw = this.spawnYaw;
     this.lean = 0;
+    this.speed = 0;
+    this.body.reset();
     this.stepDistance = 0;
     this.stuckTime = 0;
     this.listenTime = 0;
@@ -392,9 +402,16 @@ export default class Nanny extends EventEmitter<{
     const delta = this.time.delta;
     const s = this.settings;
 
+    if (this.frozen) {
+      this.speed = 0;
+      this.updateBody(delta);
+      return;
+    }
+
     this.openDoorsAhead();
 
     if (this.state === "listen") {
+      this.speed = 0;
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
         this.setState("patrol");
@@ -403,19 +420,14 @@ export default class Nanny extends EventEmitter<{
         this.walkAwayFrom(this.destination);
       }
     } else if (this.pauseTime > 0) {
+      this.speed = 0;
       this.pauseTime -= delta;
       if (this.pauseTime <= 0) this.startPatrolLeg();
     } else {
       this.move(delta);
     }
 
-    const leanTarget = this.state === "listen" ? 1 : 0;
-    this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
-    this.body.setPose(
-      this.position,
-      this.yaw,
-      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD
-    );
+    this.updateBody(delta);
 
     if (this.abilities.hearsBreathing) {
       this.hear(this.player.position, this.senses.mouth.breathing);
@@ -430,6 +442,22 @@ export default class Nanny extends EventEmitter<{
       s.hearingRadius,
       s.killRadius,
       this.nextScreamIn
+    );
+  }
+
+  private updateBody(delta: number): void {
+    const s = this.settings;
+    const leanTarget = this.state === "listen" ? 1 : 0;
+    this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
+
+    let clip: NannyClip = "idle";
+    if (this.state === "listen") clip = "listen";
+    else if (this.speed > WALKING_SPEED) clip = "walk";
+    this.body.animate(clip, this.speed, delta);
+    this.body.setPose(
+      this.position,
+      this.yaw,
+      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD
     );
   }
 
@@ -480,6 +508,7 @@ export default class Nanny extends EventEmitter<{
       this.position.z - this.previousPosition.z
     );
     this.previousPosition.copy(this.position);
+    this.speed = delta > 0 ? moved / delta : 0;
     this.updateStuck(moved, step, delta);
     this.updateFootsteps(moved);
   }
