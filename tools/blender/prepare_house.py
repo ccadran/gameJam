@@ -18,12 +18,13 @@ OUTPUT_GLB = ROOT / "public" / "models" / "house.glb"
 TEXTURES = Path(__file__).resolve().parent / "textures"
 
 WALL_COLLECTION = "WALL"
-DOOR_TEMPLATE = "Porte ouverte"
-DOOR_TEMPLATE_LEAF = "tripo_part_9"
-DOOR_TEMPLATE_HINGE = "tripo_part_11"
-DOOR_TEMPLATE_LINING = "tripo_part_8"
+# Door model from the art team (porte_fermee_V4, textures shrunk to WebP), modelled closed and 1 m tall
+DOOR_MODEL = Path(__file__).resolve().parent / "models" / "door.glb"
+DOOR_MODEL_LEAF = "tripo_part_9"
+DOOR_MODEL_HINGE = "tripo_part_11"
+DOOR_MODEL_LINING = "tripo_part_8"
+DOOR_MODEL_SCALE = 1.95
 LEAF_GAP = 0.006
-DOOR_TEMPLATE_WALL = "Cube.008"
 DOOR_HOLE_HEIGHT = 1.85
 DOOR_HOLE_WIDTH = 0.84
 HINGE_CLEARANCE = 0.005
@@ -236,10 +237,6 @@ def wall_axis(wall):
     return along, (lo[1 - along] + hi[1 - along]) / 2, lo, hi
 
 
-def wall_direction(along):
-    return Vector((1.0, 0.0)) if along == 0 else Vector((0.0, 1.0))
-
-
 def opening_center(marker, wall):
     """Fake doors are centred on their (not yet cut) opening; real doorways use the wall's gap."""
     along, fixed, _, _ = wall_axis(wall)
@@ -253,63 +250,67 @@ def opening_center(marker, wall):
     return center, along
 
 
-def template_opening():
-    """Opening of the template doorway, measured on its wall."""
-    wall = bpy.data.objects[DOOR_TEMPLATE_WALL]
-    along, fixed, _, _ = wall_axis(wall)
-    gaps = solid_intervals(wall, along, fixed, inverse=True)
-    hinge = world_bounds(bpy.data.objects[DOOR_TEMPLATE_HINGE])
-    hinge = ((hinge[0] + hinge[1]) / 2).xy
-    gap = min(gaps, key=lambda g: abs((g[0] + g[1]) / 2 - hinge[along]))
-    center = Vector((0.0, 0.0))
-    center[along] = (gap[0] + gap[1]) / 2
-    center[1 - along] = fixed
-    return center, along, hinge
+def import_door_model():
+    """Imports the door model and returns its mesh parts keyed by their name in the file."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(DOOR_MODEL))
+    parts = {}
+    for obj in set(bpy.data.objects) - before:
+        if obj.type == "MESH":
+            parts[obj.name.split(".")[0]] = obj
+    return parts
 
 
 def build_door_template():
     """Returns the door frame and closed leaf meshes in canonical space: hinge at the origin,
     closed leaf along +X, wall along X."""
-    center, along, hinge = template_opening()
-    closed_dir = wall_direction(along) * (1 if center[along] > hinge[along] else -1)
-    alpha = math.atan2(closed_dir.y, closed_dir.x)
-    to_canonical = Matrix.Rotation(-alpha, 4, "Z") @ Matrix.Translation((-hinge.x, -hinge.y, 0.0))
+    parts = import_door_model()
+    lo, hi = world_bounds(parts[DOOR_MODEL_HINGE])
+    hinge = (lo + hi) / 2
+    hinge.z = 0.0
+    # The model's hinges are on +X, its leaf towards -X: half a turn puts the leaf along +X
+    to_canonical = (
+        Matrix.Rotation(math.pi, 4, "Z")
+        @ Matrix.Scale(DOOR_MODEL_SCALE, 4)
+        @ Matrix.Translation(-hinge)
+    )
 
-    root = bpy.data.objects[DOOR_TEMPLATE]
-    parts = [c for c in root.children if c.type == "MESH"]
-    leaf_obj = next(p for p in parts if p.name == DOOR_TEMPLATE_LEAF)
-
+    leaf_obj = parts.pop(DOOR_MODEL_LEAF)
     leaf = leaf_obj.data.copy()
     leaf.transform(to_canonical @ leaf_obj.matrix_world)
-    leaf_angle = principal_angle(leaf)
-    leaf.transform(Matrix.Rotation(-leaf_angle, 4, "Z"))
-    lining_obj = next(p for p in parts if p.name == DOOR_TEMPLATE_LINING)
+    lining_obj = parts[DOOR_MODEL_LINING]
     lining = [to_canonical @ (lining_obj.matrix_world @ v.co) for v in lining_obj.data.vertices]
     fit_leaf(leaf, lining)
 
-    frame_parts = [p for p in parts if p is not leaf_obj]
     frame = bmesh.new()
     materials = []
-    for part in frame_parts:
+    for part in parts.values():
         mesh = part.data.copy()
         mesh.transform(to_canonical @ part.matrix_world)
+        remap = []
         for mat in mesh.materials:
             if mat not in materials:
                 materials.append(mat)
+            remap.append(materials.index(mat))
+        for poly in mesh.polygons:
+            poly.material_index = remap[poly.material_index] if remap else 0
         frame.from_mesh(mesh)
         bpy.data.meshes.remove(mesh)
     frame_mesh = bpy.data.meshes.new("door_frame")
     frame.to_mesh(frame_mesh)
     frame.free()
-    for mat in materials[:1]:
+    for mat in materials:
         frame_mesh.materials.append(mat)
 
-    hinge_from_center = -(to_canonical @ Vector((center.x, center.y, 0.0))).xy
+    for obj in [leaf_obj, *parts.values()]:
+        bpy.data.objects.remove(obj)
+
+    hinge_from_center = -(to_canonical @ Vector((0.0, 0.0, 0.0))).xy
     return frame_mesh, leaf, hinge_from_center
 
 
 def fit_leaf(leaf, lining):
-    """The art team's leaf is smaller than its frame (gaps of several cm once closed):
+    """The model's leaf is a bit smaller than its frame (gaps of a few cm once closed):
     stretch it to fill the jamb lining, keeping its bottom where it is."""
     x0 = min(v.x for v in lining) + LEAF_GAP
     x1 = max(v.x for v in lining) - LEAF_GAP
@@ -324,20 +325,6 @@ def fit_leaf(leaf, lining):
         v.co.x = x0 + (v.co.x - lx0) * sx
         v.co.z = lz0 + (v.co.z - lz0) * sz
     print(f"Door leaf stretched x{sx:.3f} wide, x{sz:.3f} tall")
-
-
-def principal_angle(mesh):
-    """Direction of the leaf seen from above, pointing away from the hinge (the origin)."""
-    points = [v.co.xy for v in mesh.vertices]
-    mean = sum(points, Vector((0.0, 0.0))) / len(points)
-    sxx = sum((p.x - mean.x) ** 2 for p in points)
-    syy = sum((p.y - mean.y) ** 2 for p in points)
-    sxy = sum((p.x - mean.x) * (p.y - mean.y) for p in points)
-    angle = 0.5 * math.atan2(2 * sxy, sxx - syy)
-    axis = Vector((math.cos(angle), math.sin(angle)))
-    if axis.dot(mean) < 0:
-        angle += math.pi
-    return angle
 
 
 def cut_hole(wall, center, along):
