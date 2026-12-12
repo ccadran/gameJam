@@ -54,7 +54,6 @@ render doors/unlock.ogg 0.4 "0.6*$noise*(exp(-t*80)+exp(-abs(t-0.18)*80))"
 render doors/locked.ogg 0.6 "0.5*$noise*exp(-mod(t,0.12)*50)*lt(t,0.5)"
 
 render game/capture.ogg 2 "0.9*sin(2*PI*45*t)*exp(-t*2)+0.5*$noise*exp(-t*4)"
-render game/wake_up.ogg 1.5 "0.5*$noise*sin(PI*t/1.5)" "bandpass=f=900:width_type=h:w=600"
 render game/victory.ogg 3 "0.3*(sin(2*PI*523*t)+sin(2*PI*659*t)+sin(2*PI*784*t))*exp(-t*0.8)"
 
 echo "Placeholders written to $OUT"

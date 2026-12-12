@@ -220,12 +220,6 @@ const sounds = [
     volume: 1,
   },
   {
-    name: "wakeUp",
-    files: ["/sounds/game/wake_up.ogg"],
-    bus: "ui",
-    volume: 0.7,
-  },
-  {
     name: "victory",
     files: ["/sounds/game/victory.ogg"],
     bus: "ui",

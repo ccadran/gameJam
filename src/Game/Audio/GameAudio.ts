@@ -15,7 +15,7 @@ import type House from "../World/House";
 import type SensesOverlay from "../../UI/SensesOverlay";
 
 const MARKER_PREFIX = "AUDIO_";
-// The ui bus carries the ringing itself and the game's own sounds (death, wake-up, victory): never dulled
+// The ui bus carries the ringing itself and the game's own sounds (death, victory): never dulled
 const WORLD_BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny", "scream"];
 const DUCKED_BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny"];
 
@@ -270,7 +270,6 @@ export default class GameAudio {
         this.silenceBody();
         break;
       case "wakeUp":
-        this.audio.play("wakeUp");
         this.setAmbience("game");
         break;
       case "dying":
