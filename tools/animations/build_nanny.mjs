@@ -12,6 +12,7 @@
 // relative to both T-poses.
 
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
@@ -136,7 +137,7 @@ function loadSource(path) {
   return { facing, model, clip: model.animations[0] };
 }
 
-function retarget(source, target, adjustment = {}) {
+function retarget(source, target, dress, adjustment = {}) {
   const { joints } = target;
   const speed = adjustment.speed ?? 1;
   const stride = adjustment.stride ?? 1;
@@ -170,6 +171,13 @@ function retarget(source, target, adjustment = {}) {
     const i = joints.findIndex(({ object }) => object.name === name);
     return { i, object: joints[i].object };
   };
+
+  const arms = ARMS.map(({ arm, points }) => ({
+    ...findJoint(arm),
+    points: points.map((name) => findJoint(name).object),
+  }));
+  let pushedFrames = 0;
+  let deepest = 0;
 
   const mixer = new THREE.AnimationMixer(source.model);
   mixer.clipAction(source.clip).play();
@@ -231,6 +239,17 @@ function retarget(source, target, adjustment = {}) {
         }
       });
     }
+    targetHips.position.copy(hipsPosition);
+    target.root.updateMatrixWorld(true);
+    measureDress(dress, targetHips);
+    let pushed = false;
+    for (const arm of arms) {
+      const depth = pushArmOutOfDress(arm, targetHips, dress);
+      pushed ||= depth > 0;
+      deepest = Math.max(deepest, depth);
+      arm.object.quaternion.toArray(rotations[arm.i], frame * 4);
+    }
+    if (pushed) pushedFrames++;
     hipsPosition.toArray(hipsPositions, frame * 3);
   }
 
@@ -247,11 +266,263 @@ function retarget(source, target, adjustment = {}) {
   target.root.updateMatrixWorld(true);
 
   return {
+    pushedFrames,
+    deepest,
     times,
     rotations,
     hipsPositions,
     hipsNode: joints.find(({ object }) => object === targetHips).index,
   };
+}
+
+// The Mixamo arm poses were made for a slim character: her hands went into
+// her wide dress. Each frame the dress is posed (skinned like in the game),
+// then each upper arm swings out until the forearm, the wrist and the fingers
+// are outside it plus DRESS_MARGIN.
+const DRESS_BONES = [
+  "mixamorig:Hips",
+  "mixamorig:Spine",
+  "mixamorig:LeftUpLeg",
+  "mixamorig:RightUpLeg",
+  "mixamorig:LeftLeg",
+  "mixamorig:RightLeg",
+];
+const DRESS_MARGIN = 0.03;
+// Rest height above which the vertices of those bones are the bodice
+const DRESS_TOP = 1.2;
+// The dress is a radius around the hips' vertical axis, per slice of height
+// (from DRESS_BOTTOM below the hips, in the hips' frame) and per direction
+const DRESS_STEP = 0.05;
+const DRESS_BOTTOM = -1.5;
+const DRESS_ROWS = 41;
+const DRESS_SECTORS = 24;
+const ARMS = ["Left", "Right"].map((side) => ({
+  arm: `mixamorig:${side}Arm`,
+  points: [
+    `mixamorig:${side}ForeArm`,
+    side === "Left" ? "hand_L" : "hand_R",
+    `mixamorig:${side}HandMiddle1`,
+    `mixamorig:${side}HandMiddle3`,
+    `mixamorig:${side}HandThumb3`,
+    `mixamorig:${side}HandPinky3`,
+  ],
+}));
+
+async function readDress(json, bin, target) {
+  const { positions, joints, weights } = await decodeSkinnedMesh(json, bin);
+  const skin = json.skins[0];
+  const jointNames = skin.joints.map((index) => json.nodes[index].name);
+  const vertices = [];
+  for (let v = 0; v < positions.length / 3; v++) {
+    let main = 0;
+    for (let k = 1; k < 4; k++) {
+      if (weights[v * 4 + k] > weights[v * 4 + main]) main = k;
+    }
+    const bone = jointNames[joints[v * 4 + main]];
+    if (DRESS_BONES.includes(bone) && positions[v * 3 + 1] <= DRESS_TOP) {
+      vertices.push(v);
+    }
+  }
+  const pick = (array, size) =>
+    Float32Array.from(
+      vertices.flatMap((v) => [...array.subarray(v * size, v * size + size)])
+    );
+
+  const view =
+    json.bufferViews[json.accessors[skin.inverseBindMatrices].bufferView];
+  const offset =
+    (view.byteOffset ?? 0) +
+    (json.accessors[skin.inverseBindMatrices].byteOffset ?? 0);
+  const inverseBind = skin.joints.map((_, k) =>
+    new THREE.Matrix4().fromArray(
+      new Float32Array(bin.buffer, bin.byteOffset + offset + k * 64, 16)
+    )
+  );
+  return {
+    count: vertices.length,
+    positions: pick(positions, 3),
+    joints: pick(joints, 4),
+    weights: pick(weights, 4),
+    bones: skin.joints.map(
+      (index) => target.joints.find((joint) => joint.index === index).object
+    ),
+    inverseBind,
+    skinning: skin.joints.map(() => new THREE.Matrix4()),
+    measured: new Float32Array(DRESS_ROWS * DRESS_SECTORS),
+    radii: new Float32Array(DRESS_ROWS * DRESS_SECTORS),
+  };
+}
+
+// Skins the dress on the current pose and measures it in the hips' frame
+function measureDress(dress, hips) {
+  const { positions, joints, weights, measured, radii } = dress;
+  dress.bones.forEach((bone, k) =>
+    dress.skinning[k].multiplyMatrices(bone.matrixWorld, dress.inverseBind[k])
+  );
+  const toHips = hips.matrixWorld.clone().invert();
+  const rest = new THREE.Vector3();
+  const posed = new THREE.Vector3();
+  const part = new THREE.Vector3();
+  measured.fill(0);
+
+  for (let v = 0; v < dress.count; v++) {
+    rest.fromArray(positions, v * 3);
+    posed.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const weight = weights[v * 4 + k];
+      if (weight === 0) continue;
+      part.copy(rest).applyMatrix4(dress.skinning[joints[v * 4 + k]]);
+      posed.addScaledVector(part, weight);
+    }
+    posed.applyMatrix4(toHips);
+    const row = Math.round((posed.y - DRESS_BOTTOM) / DRESS_STEP);
+    if (row < 0 || row >= DRESS_ROWS) continue;
+    const cell = row * DRESS_SECTORS + sectorOf(posed);
+    measured[cell] = Math.max(measured[cell], Math.hypot(posed.x, posed.z));
+  }
+
+  // Fills the gaps between sparse vertices with the neighbouring cells
+  for (let row = 0; row < DRESS_ROWS; row++) {
+    for (let sector = 0; sector < DRESS_SECTORS; sector++) {
+      let radius = 0;
+      for (
+        let r = Math.max(0, row - 1);
+        r <= Math.min(DRESS_ROWS - 1, row + 1);
+        r++
+      ) {
+        for (let ds = -1; ds <= 1; ds++) {
+          const s = (sector + ds + DRESS_SECTORS) % DRESS_SECTORS;
+          radius = Math.max(radius, measured[r * DRESS_SECTORS + s]);
+        }
+      }
+      radii[row * DRESS_SECTORS + sector] = radius;
+    }
+  }
+}
+
+function sectorAngle(local) {
+  return (Math.atan2(local.x, local.z) / (Math.PI * 2) + 0.5) * DRESS_SECTORS;
+}
+
+function sectorOf(local) {
+  return Math.min(DRESS_SECTORS - 1, Math.floor(sectorAngle(local)));
+}
+
+// Bilinear between slices and sectors, 0 outside the dress
+function dressRadius(dress, local) {
+  const row = (local.y - DRESS_BOTTOM) / DRESS_STEP;
+  if (row < 0 || row > DRESS_ROWS - 1) return 0;
+  const angle = sectorAngle(local) - 0.5;
+  const s0 = Math.floor(angle);
+  const sf = angle - s0;
+  const r0 = Math.floor(row);
+  const rf = row - r0;
+  const r1 = Math.min(r0 + 1, DRESS_ROWS - 1);
+  const at = (r, s) =>
+    dress.radii[
+      r * DRESS_SECTORS +
+        (((s % DRESS_SECTORS) + DRESS_SECTORS) % DRESS_SECTORS)
+    ];
+  const lerp = THREE.MathUtils.lerp;
+  return lerp(
+    lerp(at(r0, s0), at(r0, s0 + 1), sf),
+    lerp(at(r1, s0), at(r1, s0 + 1), sf),
+    rf
+  );
+}
+
+// Returns how deep the arm went into the dress, 0 if it stayed outside
+function pushArmOutOfDress(arm, hips, dress) {
+  const toLocal = hips.matrixWorld.clone().invert();
+  const shoulder = arm.object.getWorldPosition(new THREE.Vector3());
+  const point = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  let deepest = 0;
+
+  for (let pass = 0; pass < 8; pass++) {
+    let worst = null;
+    let worstDepth = 0.002;
+    for (const bone of arm.points) {
+      bone.getWorldPosition(point);
+      local.copy(point).applyMatrix4(toLocal);
+      const radius = dressRadius(dress, local);
+      if (radius === 0) continue;
+      const depth = radius + DRESS_MARGIN - Math.hypot(local.x, local.z);
+      if (depth > worstDepth) {
+        worstDepth = depth;
+        worst = { point: point.clone(), local: local.clone(), radius };
+      }
+    }
+    if (!worst) break;
+    deepest = Math.max(deepest, worstDepth);
+    const { local: from } = worst;
+    const scale =
+      (worst.radius + DRESS_MARGIN) /
+      Math.max(Math.hypot(from.x, from.z), 1e-4);
+    const goal = new THREE.Vector3(from.x * scale, from.y, from.z * scale);
+    goal.applyMatrix4(hips.matrixWorld);
+    rotateInWorld(
+      arm.object,
+      new THREE.Quaternion().setFromUnitVectors(
+        worst.point.sub(shoulder).normalize(),
+        goal.sub(shoulder).normalize()
+      )
+    );
+  }
+  return deepest;
+}
+
+// The creative's mesh is Draco compressed; three's decoder (the one served
+// from public/draco/) is an Emscripten script that registers a CommonJS export
+function decodeSkinnedMesh(json, bin) {
+  const source = readFileSync(
+    join(ROOT, "public/draco/draco_decoder.js"),
+    "utf8"
+  );
+  const module = { exports: {} };
+  const directory = join(ROOT, "public/draco");
+  new Function("module", "exports", "require", "__dirname", source)(
+    module,
+    module.exports,
+    createRequire(import.meta.url),
+    directory
+  );
+  return module.exports().then((draco) => {
+    const primitive = json.meshes[0].primitives[0];
+    const { bufferView, attributes } =
+      primitive.extensions.KHR_draco_mesh_compression;
+    const view = json.bufferViews[bufferView];
+    const bytes = bin.subarray(
+      view.byteOffset ?? 0,
+      (view.byteOffset ?? 0) + view.byteLength
+    );
+    const buffer = new draco.DecoderBuffer();
+    buffer.Init(
+      new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length),
+      bytes.length
+    );
+    const decoder = new draco.Decoder();
+    const mesh = new draco.Mesh();
+    const status = decoder.DecodeBufferToMesh(buffer, mesh);
+    if (!status.ok()) throw new Error(status.error_msg());
+    const count = mesh.num_points();
+    const read = (id, size) => {
+      const attribute = decoder.GetAttributeByUniqueId(mesh, id);
+      const values = new draco.DracoFloat32Array();
+      decoder.GetAttributeFloatForAllPoints(mesh, attribute, values);
+      const array = new Float32Array(count * size);
+      for (let i = 0; i < array.length; i++) array[i] = values.GetValue(i);
+      draco.destroy(values);
+      return array;
+    };
+    const result = {
+      positions: read(attributes.POSITION, 3),
+      joints: read(attributes.JOINTS_0, 4),
+      weights: read(attributes.WEIGHTS_0, 4),
+    };
+    [mesh, decoder, buffer].forEach((object) => draco.destroy(object));
+    return result;
+  });
 }
 
 const LEGS = ["Left", "Right"].map((side) =>
@@ -357,6 +628,7 @@ function appendAnimation(json, binParts, binLength, name, joints, result) {
 const { json, bin } = readGlb(BASE_GLB);
 json.animations = [];
 const target = buildTargetSkeleton(json);
+const dress = await readDress(json, bin, target);
 const binParts = [bin];
 const binLength = { value: bin.length };
 
@@ -371,10 +643,14 @@ for (const file of files) {
   const result = retarget(
     loadSource(join(SOURCE_DIR, file)),
     target,
+    dress,
     ADJUSTMENTS[name]
   );
   appendAnimation(json, binParts, binLength, name, target.joints, result);
-  console.log(`${name}: ${result.times.length} frames`);
+  console.log(
+    `${name}: ${result.times.length} frames, arms pushed out of the dress on ` +
+      `${result.pushedFrames} (up to ${(result.deepest * 100).toFixed(1)} cm deep)`
+  );
 }
 
 const output = Buffer.concat(binParts);
