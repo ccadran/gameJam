@@ -183,6 +183,7 @@ function retarget(source, target, dress, adjustment = {}) {
   mixer.clipAction(source.clip).play();
 
   const frameCount = Math.max(2, Math.round(source.clip.duration * FPS) + 1);
+  for (const arm of arms) arm.pushes = new Float32Array(frameCount * 3);
   const times = new Float32Array(frameCount);
   const rotations = joints.map(() => new Float32Array(frameCount * 4));
   const hipsPositions = new Float32Array(frameCount * 3);
@@ -244,13 +245,26 @@ function retarget(source, target, dress, adjustment = {}) {
     measureDress(dress, targetHips);
     let pushed = false;
     for (const arm of arms) {
+      const before = arm.object.quaternion.clone();
       const depth = pushArmOutOfDress(arm, targetHips, dress);
       pushed ||= depth > 0;
       deepest = Math.max(deepest, depth);
-      arm.object.quaternion.toArray(rotations[arm.i], frame * 4);
+      const push = arm.object.quaternion.clone().multiply(before.invert());
+      logQuaternion(push).toArray(arm.pushes, frame * 3);
     }
     if (pushed) pushedFrames++;
     hipsPosition.toArray(hipsPositions, frame * 3);
+  }
+
+  for (const arm of arms) {
+    const pushes = smoothPushes(arm.pushes, frameCount);
+    const push = new THREE.Quaternion();
+    const rotation = new THREE.Quaternion();
+    for (let f = 0; f < frameCount; f++) {
+      expQuaternion(new THREE.Vector3().fromArray(pushes, f * 3), push);
+      rotation.fromArray(rotations[arm.i], f * 4).premultiply(push);
+      rotation.toArray(rotations[arm.i], f * 4);
+    }
   }
 
   // Keeps her centred on the position the code moves
@@ -429,6 +443,65 @@ function dressRadius(dress, local) {
     lerp(at(r1, s0), at(r1, s0 + 1), sf),
     rf
   );
+}
+
+// Measured frame by frame, the push jittered with the dress: each frame keeps
+// the strongest push around it (DRESS_HOLD), then the curve is blurred
+// (DRESS_BLUR), so the arms ease out and back. The clips loop, so it wraps.
+const DRESS_HOLD = 6;
+const DRESS_BLUR = 4;
+
+function smoothPushes(pushes, count) {
+  const at = (f) => ((f % count) + count) % count;
+  const held = new Float32Array(pushes.length);
+  for (let f = 0; f < count; f++) {
+    let strongest = f;
+    let strength = -1;
+    for (let d = -DRESS_HOLD; d <= DRESS_HOLD; d++) {
+      const g = at(f + d);
+      const length = Math.hypot(
+        pushes[g * 3],
+        pushes[g * 3 + 1],
+        pushes[g * 3 + 2]
+      );
+      if (length > strength) {
+        strength = length;
+        strongest = g;
+      }
+    }
+    held.set(pushes.subarray(strongest * 3, strongest * 3 + 3), f * 3);
+  }
+
+  const blurred = new Float32Array(pushes.length);
+  const radius = DRESS_BLUR * 3;
+  for (let f = 0; f < count; f++) {
+    let total = 0;
+    for (let d = -radius; d <= radius; d++) {
+      const weight = Math.exp(-(d * d) / (2 * DRESS_BLUR * DRESS_BLUR));
+      const g = at(f + d);
+      for (let k = 0; k < 3; k++)
+        blurred[f * 3 + k] += held[g * 3 + k] * weight;
+      total += weight;
+    }
+    for (let k = 0; k < 3; k++) blurred[f * 3 + k] /= total;
+  }
+  return blurred;
+}
+
+// Rotation as axis × angle, so pushes can be averaged
+function logQuaternion(quaternion) {
+  if (quaternion.w < 0)
+    quaternion.set(-quaternion.x, -quaternion.y, -quaternion.z, -quaternion.w);
+  const sine = Math.hypot(quaternion.x, quaternion.y, quaternion.z);
+  const vector = new THREE.Vector3(quaternion.x, quaternion.y, quaternion.z);
+  if (sine < 1e-8) return vector.multiplyScalar(2);
+  return vector.multiplyScalar((2 * Math.atan2(sine, quaternion.w)) / sine);
+}
+
+function expQuaternion(vector, target) {
+  const angle = vector.length();
+  if (angle < 1e-8) return target.set(0, 0, 0, 1);
+  return target.setFromAxisAngle(vector.divideScalar(angle), angle);
 }
 
 // Returns how deep the arm went into the dress, 0 if it stayed outside
