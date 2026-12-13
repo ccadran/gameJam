@@ -70,7 +70,7 @@ export default class SurfaceTuning {
           materials.filter((m) => m.map).map((m) => [m, m.map as THREE.Texture])
         ),
         settings: {
-          tint: { r: 1, g: 1, b: 1 },
+          tint: { r: first.color.r, g: first.color.g, b: first.color.b },
           brightness: 1,
           roughness: first.roughness,
           normalStrength: first.normalScale.x,
