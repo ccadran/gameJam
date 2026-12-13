@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import Experience from "../../Experience/Experience";
+import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
 const DEBUG_VIEW_HEIGHT_RATIO = 0.6;
@@ -9,6 +10,7 @@ export default class House {
   scene: THREE.Scene;
   instance!: THREE.Group;
   ceilings: THREE.Object3D[];
+  surfaceTuning: SurfaceTuning;
   private unsubscribeDebugCamera: () => void;
 
   constructor() {
@@ -17,6 +19,7 @@ export default class House {
 
     this.setModel();
     this.hideHelpers();
+    this.surfaceTuning = new SurfaceTuning(this.instance);
     this.ceilings = this.findByPrefix("CEILING_");
 
     const camera = this.experience.camera;
@@ -93,6 +96,7 @@ export default class House {
 
   public destroy(): void {
     this.unsubscribeDebugCamera();
+    this.surfaceTuning.destroy();
     this.scene.remove(this.instance);
   }
 }
