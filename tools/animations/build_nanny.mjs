@@ -36,6 +36,7 @@ const RENAMED = { hand_L: "mixamorig:LeftHand", hand_R: "mixamorig:RightHand" };
 // - hipsRaise: metres added to the hips height, with the same IK: straighter
 //   legs, so the knees come less forward
 // - rotate: extra rotation in degrees around the world X, Y, Z axes
+// - dressMargin: gap kept between the hands and the dress (DRESS_MARGIN)
 const ADJUSTMENTS = {
   listen: {
     speed: 0.75,
@@ -49,6 +50,9 @@ const ADJUSTMENTS = {
     // Shorter steps: her leading knee pushed the dress far forward
     stride: 0.75,
     hipsRaise: 0.1,
+    // Her hand holds her hip: kept on the dress, its bent wrist looked broken
+    // in the air. Negative because the measured dress is its outer envelope.
+    dressMargin: -0.04,
   },
 };
 
@@ -142,6 +146,7 @@ function retarget(source, target, dress, adjustment = {}) {
   const speed = adjustment.speed ?? 1;
   const stride = adjustment.stride ?? 1;
   const hipsRaise = adjustment.hipsRaise ?? 0;
+  const dressMargin = adjustment.dressMargin ?? DRESS_MARGIN;
   const offsets = joints.map(({ object }) => {
     const degrees = adjustment.rotate?.[object.name];
     if (!degrees) return null;
@@ -246,7 +251,7 @@ function retarget(source, target, dress, adjustment = {}) {
     let pushed = false;
     for (const arm of arms) {
       const before = arm.object.quaternion.clone();
-      const depth = pushArmOutOfDress(arm, targetHips, dress);
+      const depth = pushArmOutOfDress(arm, targetHips, dress, dressMargin);
       pushed ||= depth > 0;
       deepest = Math.max(deepest, depth);
       const push = arm.object.quaternion.clone().multiply(before.invert());
@@ -505,7 +510,7 @@ function expQuaternion(vector, target) {
 }
 
 // Returns how deep the arm went into the dress, 0 if it stayed outside
-function pushArmOutOfDress(arm, hips, dress) {
+function pushArmOutOfDress(arm, hips, dress, margin) {
   const toLocal = hips.matrixWorld.clone().invert();
   const shoulder = arm.object.getWorldPosition(new THREE.Vector3());
   const point = new THREE.Vector3();
@@ -520,7 +525,7 @@ function pushArmOutOfDress(arm, hips, dress) {
       local.copy(point).applyMatrix4(toLocal);
       const radius = dressRadius(dress, local);
       if (radius === 0) continue;
-      const depth = radius + DRESS_MARGIN - Math.hypot(local.x, local.z);
+      const depth = radius + margin - Math.hypot(local.x, local.z);
       if (depth > worstDepth) {
         worstDepth = depth;
         worst = { point: point.clone(), local: local.clone(), radius };
@@ -530,8 +535,7 @@ function pushArmOutOfDress(arm, hips, dress) {
     deepest = Math.max(deepest, worstDepth);
     const { local: from } = worst;
     const scale =
-      (worst.radius + DRESS_MARGIN) /
-      Math.max(Math.hypot(from.x, from.z), 1e-4);
+      (worst.radius + margin) / Math.max(Math.hypot(from.x, from.z), 1e-4);
     const goal = new THREE.Vector3(from.x * scale, from.y, from.z * scale);
     goal.applyMatrix4(hips.matrixWorld);
     rotateInWorld(
