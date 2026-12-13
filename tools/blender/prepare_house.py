@@ -25,8 +25,6 @@ DOOR_MODEL_HINGE = "tripo_part_11"
 DOOR_MODEL_LINING = "tripo_part_8"
 DOOR_MODEL_SCALE = 1.95
 LEAF_GAP = 0.006
-DOOR_HOLE_HEIGHT = 1.85
-DOOR_HOLE_WIDTH = 0.84
 HINGE_CLEARANCE = 0.005
 COLLIDER_SAMPLE_HEIGHTS = (0.3, 1.0, 1.6)
 COLLIDER_SAMPLE_STEP = 0.01
@@ -327,12 +325,21 @@ def fit_leaf(leaf, lining):
     print(f"Door leaf stretched x{sx:.3f} wide, x{sz:.3f} tall")
 
 
-def cut_hole(wall, center, along):
+def door_hole_size(leaf_mesh):
+    """Width and height of the opening behind the frame: the closed leaf plus its gap, so no wall
+    shows between the leaf and the jamb lining."""
+    xs = [v.co.x for v in leaf_mesh.vertices]
+    top = max(v.co.z for v in leaf_mesh.vertices)
+    return max(xs) - min(xs) + 2 * (LEAF_GAP + 0.01), top + LEAF_GAP + 0.01
+
+
+def cut_hole(wall, center, along, size):
+    width, height = size
     half = Vector((0.0, 0.0, 0.0))
-    half[along] = DOOR_HOLE_WIDTH / 2
+    half[along] = width / 2
     half[1 - along] = 0.5
     lo = Vector((center.x, center.y, -0.1)) - Vector((half.x, half.y, 0.0))
-    hi = Vector((center.x, center.y, DOOR_HOLE_HEIGHT)) + Vector((half.x, half.y, 0.0))
+    hi = Vector((center.x, center.y, height)) + Vector((half.x, half.y, 0.0))
     cutter = box_object("_cutter", lo, hi, None, bpy.context.scene.collection)
     modifier = wall.modifiers.new("door_hole", "BOOLEAN")
     modifier.operation = "DIFFERENCE"
@@ -577,10 +584,10 @@ def build():
 
     frame_mesh, leaf_mesh, hinge_from_center = build_door_template()
 
+    hole = door_hole_size(leaf_mesh)
     for door_id, door in DOORS.items():
-        if door["marker"] in FAKE_DOORS:
-            center, along = slots[door_id]
-            cut_hole(bpy.data.objects[door["wall"]], center, along)
+        center, along = slots[door_id]
+        cut_hole(bpy.data.objects[door["wall"]], center, along, hole)
 
     for name in FAKE_DOORS:
         delete(bpy.data.objects[name])
