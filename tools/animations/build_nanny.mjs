@@ -210,6 +210,9 @@ function retarget(source, target, dress, adjustment = {}) {
       if (offsets[i]) world.premultiply(offsets[i]);
       object.parent.getWorldQuaternion(parentWorld);
       object.quaternion.copy(parentWorld.invert().multiply(world));
+      if (target.fingers.has(object)) {
+        object.quaternion.copy(target.fingers.get(object));
+      }
       object.updateMatrixWorld(true);
       object.quaternion.toArray(rotations[i], frame * 4);
     });
@@ -448,6 +451,50 @@ function dressRadius(dress, local) {
     lerp(at(r1, s0), at(r1, s0 + 1), sf),
     rf
   );
+}
+
+// Her finger mesh can't close: the Mixamo fists crushed it. Every clip keeps
+// the same relaxed hand instead, each joint bent towards the palm (down in
+// her rest pose) by FINGER_CURL degrees.
+const FINGER_CURL = { Thumb: 10, Index: 15, Middle: 18, Ring: 20, Pinky: 22 };
+
+function relaxFingers(target) {
+  const fingers = new Map();
+  const down = new THREE.Vector3(0, -1, 0);
+  const byName = new Map(
+    target.joints.map(({ object }) => [object.name, object])
+  );
+  for (const side of ["Left", "Right"]) {
+    for (const [finger, degrees] of Object.entries(FINGER_CURL)) {
+      const chain = [1, 2, 3].map((n) =>
+        byName.get(`mixamorig:${side}Hand${finger}${n}`)
+      );
+      const rest = chain.map((bone) => bone.quaternion.clone());
+      for (let n = 0; n < chain.length; n++) {
+        const from = chain[n].getWorldPosition(new THREE.Vector3());
+        const to = chain[n + 1]
+          ? chain[n + 1].getWorldPosition(new THREE.Vector3())
+          : from
+              .clone()
+              .multiplyScalar(2)
+              .sub(chain[n - 1].getWorldPosition(new THREE.Vector3()));
+        const axis = to.sub(from).normalize().cross(down).normalize();
+        rotateInWorld(
+          chain[n],
+          new THREE.Quaternion().setFromAxisAngle(
+            axis,
+            THREE.MathUtils.degToRad(degrees)
+          )
+        );
+      }
+      chain.forEach((bone, n) => {
+        fingers.set(bone, bone.quaternion.clone());
+        bone.quaternion.copy(rest[n]);
+      });
+      target.root.updateMatrixWorld(true);
+    }
+  }
+  return fingers;
 }
 
 // Measured frame by frame, the push jittered with the dress: each frame keeps
@@ -706,6 +753,7 @@ const { json, bin } = readGlb(BASE_GLB);
 json.animations = [];
 const target = buildTargetSkeleton(json);
 const dress = await readDress(json, bin, target);
+target.fingers = relaxFingers(target);
 const binParts = [bin];
 const binLength = { value: bin.length };
 
