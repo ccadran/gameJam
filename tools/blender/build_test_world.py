@@ -352,6 +352,8 @@ def build():
     ambient_sounds = {
         "fireplace": ((7.6, 2.3, RDC_Z + 0.5), {"sound": "fireplace", "volume": 1.0}),
         "radio": ((13.5, 9.5, RDC_Z + 1.0), {"sound": "radio", "volume": 1.0}),
+        "clock": ((5.5, CORRIDOR_Y0 + 0.15, RDC_Z + 1.5), {"sound": "clock", "volume": 1.0}),
+        "phone": ((0.5, 3.8, RDC_Z + 0.8), {"sound": "phone", "volume": 1.0, "intervalMin": 15.0, "intervalMax": 40.0}),
     }
     for name, (location, settings) in ambient_sounds.items():
         empty_object(f"AUDIO_{name}", location, col_markers, props=settings)

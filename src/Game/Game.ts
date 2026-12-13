@@ -2,6 +2,7 @@ import { Axis } from "axis-api";
 import gsap from "gsap";
 import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
+import type AudioManager from "../Audio/AudioManager";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
@@ -23,6 +24,7 @@ export default class Game extends EventEmitter<{
   public phase: GamePhase = "loading";
 
   private input: InputState;
+  private audio: AudioManager;
   private screens = new Screens();
   private world: World | null = null;
   private wakeUp: WakeUpSequence | null = null;
@@ -35,6 +37,7 @@ export default class Game extends EventEmitter<{
     super();
     const experience = new Experience();
     this.input = experience.input.state;
+    this.audio = experience.audio;
     this.screens.setVeil(1);
     this.setExitOverlay();
 
@@ -145,7 +148,11 @@ export default class Game extends EventEmitter<{
     this.world.player.enabled = false;
     this.setPhase("dying");
     this.trigger("death", { cause });
-    this.death.play(() => this.playWakeUp());
+
+    // Caught: stay in the dark until the capture sound is over, so it is heard alone
+    const hold =
+      cause === "caught" ? (this.audio.getDuration("capture") ?? 0) : 0;
+    this.death.play(() => this.playWakeUp(), hold);
   }
 
   public win(): void {

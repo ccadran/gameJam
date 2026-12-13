@@ -166,6 +166,31 @@ export default class AudioManager {
     voice.gain.disconnect();
   }
 
+  // Pooled one-shots only: loops and dedicated voices are left to their owners
+  public stopOneShots(): void {
+    for (const voice of this.voices) if (voice.isPlaying) voice.stop();
+    for (const voice of this.spatialVoices) if (voice.isPlaying) voice.stop();
+  }
+
+  public createVoice(): THREE.Audio {
+    return new THREE.Audio(this.listener);
+  }
+
+  public releaseVoice(voice: THREE.Audio): void {
+    if (voice.isPlaying) voice.stop();
+    voice.disconnect();
+    voice.gain.disconnect();
+  }
+
+  // Cutting a waveform mid-cycle clicks: a few milliseconds of fade still sounds like a hard stop
+  public stopVoice(voice: THREE.Audio<AudioNode>, fade = 0.03): void {
+    if (!voice.isPlaying) return;
+
+    // Time constant of fade / 5: the gain is under 1% when the source stops
+    voice.gain.gain.setTargetAtTime(0, this.context.currentTime, fade / 5);
+    voice.stop(fade);
+  }
+
   public addEmitter(emitter: SoundEmitter): void {
     this.emitters.add(emitter);
   }
@@ -182,6 +207,17 @@ export default class AudioManager {
 
   private canPlay(): boolean {
     return this.unlocked && !this.paused;
+  }
+
+  // Longest variant, in seconds, at the normal playback rate; null if the sound failed to load
+  public getDuration(name: SoundName): number | null {
+    const buffers = this.resources.getAudio(name);
+    if (buffers.length === 0) return null;
+
+    let duration = 0;
+    for (const buffer of buffers)
+      duration = Math.max(duration, buffer.duration);
+    return duration;
   }
 
   private pickBuffer(name: SoundName): AudioBuffer | null {
@@ -201,7 +237,16 @@ export default class AudioManager {
     definition: SoundDefinition
   ): void {
     voice.setRefDistance(definition.refDistance ?? 1);
-    voice.setRolloffFactor(definition.rolloff ?? 1);
+
+    // Pooled voices are shared between sounds, so every field is set each time
+    if (definition.maxDistance !== undefined) {
+      voice.setDistanceModel("linear");
+      voice.setMaxDistance(definition.maxDistance);
+      voice.setRolloffFactor(1);
+    } else {
+      voice.setDistanceModel("inverse");
+      voice.setRolloffFactor(definition.rolloff ?? 1);
+    }
   }
 
   public playOn(
@@ -216,6 +261,8 @@ export default class AudioManager {
     if (!definition || !buffer) return;
 
     if (voice.isPlaying) voice.stop();
+    // A source faded out by stopVoice keeps running until its scheduled stop: cut it before the gain comes back up
+    else (voice.source as AudioScheduledSourceNode | null)?.stop();
     voice.setBuffer(buffer);
     voice.setLoop(false);
     this.route(voice, definition.bus);
