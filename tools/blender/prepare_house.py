@@ -18,12 +18,13 @@ OUTPUT_GLB = ROOT / "public" / "models" / "house.glb"
 TEXTURES = Path(__file__).resolve().parent / "textures"
 
 WALL_COLLECTION = "WALL"
-# Door model from the art team (porte_fermee_V4, textures shrunk to WebP), modelled closed and 1 m tall
+# Door model from the art team (porte_fermee_V4: textures shrunk to WebP, wood lightened), modelled
+# closed and 1 m tall; scaled to a 2.1 m door without widening its frame
 DOOR_MODEL = Path(__file__).resolve().parent / "models" / "door.glb"
 DOOR_MODEL_LEAF = "tripo_part_9"
 DOOR_MODEL_HINGE = "tripo_part_11"
 DOOR_MODEL_LINING = "tripo_part_8"
-DOOR_MODEL_SCALE = 1.95
+DOOR_MODEL_SCALE = (1.95, 1.95, 2.1)
 LEAF_GAP = 0.006
 HINGE_CLEARANCE = 0.005
 COLLIDER_SAMPLE_HEIGHTS = (0.3, 1.0, 1.6)
@@ -269,7 +270,7 @@ def build_door_template():
     # The model's hinges are on +X, its leaf towards -X: half a turn puts the leaf along +X
     to_canonical = (
         Matrix.Rotation(math.pi, 4, "Z")
-        @ Matrix.Scale(DOOR_MODEL_SCALE, 4)
+        @ Matrix.Diagonal((*DOOR_MODEL_SCALE, 1.0))
         @ Matrix.Translation(-hinge)
     )
 
