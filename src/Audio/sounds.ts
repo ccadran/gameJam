@@ -158,13 +158,6 @@ const sounds = [
     loop: true,
   },
   {
-    name: "panicBreathing",
-    files: ["/sounds/doll/panic_breathing.ogg"],
-    bus: "sfx",
-    volume: 1,
-    loop: true,
-  },
-  {
     name: "tinnitusLoop",
     files: ["/sounds/doll/tinnitus_loop.ogg"],
     bus: "ui",

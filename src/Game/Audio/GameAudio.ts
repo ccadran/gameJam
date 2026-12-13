@@ -57,8 +57,6 @@ export default class GameAudio {
     deathSilenceFade: 0.15,
     screamAmbienceFade: 1.5,
     approachFadeOut: 1,
-    panicFadeIn: 1.5,
-    panicCalmFade: 3,
     songStopFade: 0.15,
     breathingVolume: 1,
     songResumeFade: 2,
@@ -77,7 +75,6 @@ export default class GameAudio {
   private breathing: SoundLoop;
   private heartbeat: SoundLoop;
   private tinnitus: SoundLoop;
-  private panic: SoundLoop;
   private crying: SoundLoop;
   // Own voice instead of the shared pool, so it can be cut when the screamer fades out
   private thoughts: THREE.Audio;
@@ -118,7 +115,6 @@ export default class GameAudio {
     this.breathing = this.audio.createLoop("breathing");
     this.heartbeat = this.audio.createLoop("heartbeat");
     this.tinnitus = this.audio.createLoop("tinnitusLoop");
-    this.panic = this.audio.createLoop("panicBreathing");
     this.crying = this.audio.createLoop("crying");
     this.thoughts = this.audio.createVoice();
     this.approach = this.audio.createVoice();
@@ -212,12 +208,7 @@ export default class GameAudio {
       eyes.on("screamer", ({ intensity }) =>
         this.audio.playOn(this.thoughts, "anxiousThoughts", intensity)
       ),
-      eyes.on("panic", () => this.startPanic()),
-      eyes.on("calmed", () => this.calmPanic()),
-      this.senses.on("madness", () => {
-        this.panic.setLevel(0, 0.3);
-        this.crying.setLevel(1, 0.3);
-      })
+      this.senses.on("madness", () => this.crying.setLevel(1, 0.3))
     );
   }
 
@@ -312,8 +303,6 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "deathSilenceFade", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "screamAmbienceFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(s, "approachFadeOut", { min: 0, max: 5 });
-    this.debugFolder.addBinding(s, "panicFadeIn", { min: 0, max: 5 });
-    this.debugFolder.addBinding(s, "panicCalmFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(s, "breathingVolume", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "songStopFade", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "songResumeFade", { min: 0, max: 5 });
@@ -380,7 +369,6 @@ export default class GameAudio {
     this.breathing.setLevel(0, 0.3);
     this.heartbeat.setLevel(0, 0.3);
     this.song?.setLevel(0, 0.3);
-    this.panic.setLevel(0, 0.3);
     this.crying.setLevel(0, 0.3);
     this.audio.stopVoice(this.thoughts);
     this.audio.stopVoice(this.approach, 0.3);
@@ -399,7 +387,6 @@ export default class GameAudio {
     this.house.setLevel(0, fade);
     this.cellar.setLevel(0, fade);
     this.tinnitus.setLevel(0, fade);
-    this.panic.setLevel(0, fade);
     this.crying.setLevel(0, fade);
     for (const { loop } of this.markerLoops) loop.setLevel(0, fade);
     for (const { emitter } of this.markerRingers) emitter.stop();
@@ -439,15 +426,6 @@ export default class GameAudio {
       world = Math.min(world ?? s.tinnitusMuffle, s.tinnitusMuffle);
     }
     for (const bus of WORLD_BUSES) this.audio.setBusMuffle(bus, world);
-  }
-
-  private startPanic(): void {
-    this.panic.setLevel(1, this.settings.panicFadeIn);
-  }
-
-  // Covering the eyes: the panic breathing slowly dies out
-  private calmPanic(): void {
-    this.panic.setLevel(0, this.settings.panicCalmFade);
   }
 
   // Starts on entering her kill radius (the red ring in debug), fades out on leaving it
@@ -516,7 +494,6 @@ export default class GameAudio {
     this.screamVoice?.stop();
     this.audio.stopVoice(this.thoughts);
     this.audio.stopVoice(this.approach);
-    this.panic.setLevel(0, 0);
     this.crying.setLevel(0, 0);
     this.nannyNear = false;
     this.earsCovered = false;
@@ -540,7 +517,6 @@ export default class GameAudio {
       this.breathing,
       this.heartbeat,
       this.tinnitus,
-      this.panic,
       this.crying,
       ...this.markerLoops.map(({ loop }) => loop),
       ...(this.song ? [this.song] : []),

@@ -90,13 +90,9 @@ export default class Senses extends EventEmitter<{ madness: void }> {
     eyes.addBinding(this.eyes, "coveredAttenuation", { min: 0, max: 1 });
     eyes.addBinding(this.eyes, "maxInterval", { min: 1, max: 120 });
     eyes.addBinding(this.eyes, "minInterval", { min: 1, max: 60 });
-    eyes.addBinding(this.eyes, "panicking", { readonly: true });
     eyes
       .addButton({ title: "Trigger screamer" })
       .on("click", () => this.eyes.triggerScreamer());
-    eyes
-      .addButton({ title: "Start panic" })
-      .on("click", () => this.eyes.startPanic());
 
     this.debugFolder
       .addButton({ title: "Reset senses" })
