@@ -24,6 +24,7 @@ const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
 const WALKING_SPEED = 0.05;
+const LISTEN_CAPTURE_GRACE = 0.3;
 const CAPTURE_MAX_TURN_TIME = 0.3;
 const CAPTURE_TURN_THRESHOLD = 8 * THREE.MathUtils.DEG2RAD;
 const CAPTURE_LEAN_TIME = 0.22;
@@ -355,7 +356,8 @@ export default class Nanny extends EventEmitter<{
       distance <= this.settings.killRadius &&
       this.isInSameSpace(position)
     ) {
-      this.startListenCapture(position);
+      if (this.listenTime >= LISTEN_CAPTURE_GRACE)
+        this.startListenCapture(position);
       return;
     }
 
