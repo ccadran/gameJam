@@ -170,11 +170,11 @@ export default class Nanny extends EventEmitter<{
   private setDebug(): void {
     const debug = this.experience.debug;
     if (debug.ui) this.debugView = new NannyDebugView(this.graph);
-    if (debug.active) this.debugHud = new NannyDebugHud();
 
     const ui = debug.ui;
     if (!ui) return;
 
+    this.debugHud = new NannyDebugHud(debug);
     this.debugFolder = ui.addFolder({ title: "Nanny", expanded: false });
     const s = this.settings;
     this.debugFolder.addBinding(this, "state", { readonly: true });
@@ -258,7 +258,8 @@ export default class Nanny extends EventEmitter<{
   }
 
   private highlightState(): void {
-    if (this.debugHud) this.body.setHighlight(DEBUG_COLORS[this.state]);
+    if (this.experience.debug.active)
+      this.body.setHighlight(DEBUG_COLORS[this.state]);
   }
 
   private scheduleScream(): void {
