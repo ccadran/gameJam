@@ -34,6 +34,7 @@ PARQUET_TILE = 2.0
 PLASTER_TILE = 3.0
 PLINTH_TOP = 0.22
 DECAL_OFFSET = 0.006
+WALL_ALIGN_TOLERANCE = 0.035
 ART_CEILING_HEIGHT = 2.5
 CEILING_HEIGHT = 2.8
 LIGHT_HEIGHT = CEILING_HEIGHT - 0.3
@@ -386,6 +387,53 @@ def solid_intervals(wall, along, fixed, inverse=False):
     return intervals
 
 
+def align_walls(walls):
+    """The art team's wall boxes are off by up to 3 cm where they meet: the step shows a sliver of a
+    wall's end with a squashed wallpaper. Parallel faces facing the same way within
+    WALL_ALIGN_TOLERANCE are snapped to one plane (area-weighted, so long walls barely move).
+    Wallpaper and plinth faces are aligned separately since the plinth stands proud of the wall."""
+    faces = []
+    for wall in walls:
+        to_world = wall.matrix_world
+        normal_matrix = to_world.to_3x3()
+        for poly in wall.data.polygons:
+            normal = (normal_matrix @ poly.normal).normalized()
+            axis = 0 if abs(normal.x) > 0.99 else 1 if abs(normal.y) > 0.99 else None
+            if axis is None:
+                continue
+            corners = [to_world @ wall.data.vertices[i].co for i in poly.vertices]
+            plinth = min(c.z for c in corners) < PLINTH_TOP - 0.05
+            area = poly.area * abs(to_world.to_3x3().determinant()) ** (2 / 3)
+            faces.append((wall, poly, axis, normal[axis] > 0, plinth, corners[0][axis], area))
+
+    targets = {}
+    groups = {}
+    for face in faces:
+        groups.setdefault(face[2:5], []).append(face)
+    for (axis, _, _), group in groups.items():
+        group.sort(key=lambda f: f[5])
+        clusters = [[group[0]]]
+        for face in group[1:]:
+            if face[5] - clusters[-1][-1][5] < WALL_ALIGN_TOLERANCE:
+                clusters[-1].append(face)
+            else:
+                clusters.append([face])
+        for cluster in clusters:
+            plane = sum(f[5] * f[6] for f in cluster) / sum(f[6] for f in cluster)
+            for wall, poly, *_ in cluster:
+                for index in poly.vertices:
+                    targets.setdefault((wall, index), {})[axis] = plane
+
+    for (wall, index), planes in targets.items():
+        to_world = wall.matrix_world
+        co = to_world @ wall.data.vertices[index].co
+        for axis, plane in planes.items():
+            co[axis] = plane
+        wall.data.vertices[index].co = to_world.inverted() @ co
+    for wall in walls:
+        wall.data.update()
+
+
 def raise_walls(walls):
     """Moves the top of the art team's walls up to CEILING_HEIGHT; door openings and plinth stay put."""
     lift = CEILING_HEIGHT - ART_CEILING_HEIGHT
@@ -577,6 +625,9 @@ def build():
     for name in UNUSED:
         if name in bpy.data.objects:
             delete(bpy.data.objects[name])
+
+    align_walls(objects_in(WALL_COLLECTION))
+    bpy.context.view_layer.update()
 
     slots = {}
     for door_id, door in DOORS.items():
