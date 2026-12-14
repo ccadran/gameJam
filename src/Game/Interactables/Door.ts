@@ -157,8 +157,9 @@ export default class Door extends EventEmitter<{
     duration = this.settings.swingDuration
   ): void {
     const wasOpen = this.isOpen;
+    const swing = this.swingAwayFrom(from);
     this.isOpen = true;
-    this.swingTo(this.swingAwayFrom(from), duration);
+    this.swingTo(swing, duration);
     if (!wasOpen) this.trigger("opened");
   }
 

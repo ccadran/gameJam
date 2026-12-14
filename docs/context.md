@@ -35,11 +35,11 @@ Still to do or to decide:
 - Wake-up: one eyelid slit (not two eyes), two failed blinks, the bedroom door closes during it.
 - Clario wants visual references proposed before visual choices.
 
-## Workflow: briefs from Claude, execution by Gemini
+## Workflow: task briefs for coding agents
 
 Claude (or Clario) writes a short brief per task in `docs/tasks/<name>.md`, from [docs/tasks/\_template.md](tasks/_template.md). The agent then:
 
-1. Reads `GEMINI.md`, `CLAUDE.md`, this file and the brief.
+1. Reads `AGENTS.md`, `CLAUDE.md`, this file, `docs/notes.md` and the brief.
 2. Reads the files listed in the brief before anything else, then posts a plan and waits for Clario's go.
 3. Works on its own branch, stays inside the brief's scope, runs `pnpm format` and `pnpm build`.
 4. Reports: files changed, what to test in game, anything left out or uncertain.

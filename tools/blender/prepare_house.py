@@ -82,7 +82,6 @@ WAYPOINTS = {
     "hall_02": (-3.1, 1.6),
     "hall_03": (-1.6, 1.6),
     "bedroom_01": (-4.5, 4.5),
-    "study_01": (-2.2, 4.5),
     "entrance_01": (0.5, -4.5),
     "entrance_02": (2.4, -4.5),
     "entrance_03": (4.4, -4.5),
@@ -93,7 +92,6 @@ WAYPOINTS = {
     "stairs_02": (3.1, 4.0),
     "bathroom_01": (0.85, 4.5),
     "arch_01": (-3.1, 0.07),
-    "passage_01": (-2.17, 3.1),
 }
 DOOR_APPROACH = 0.7
 LIGHTS = {
