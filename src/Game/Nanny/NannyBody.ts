@@ -34,6 +34,8 @@ export default class NannyBody {
   private current: THREE.AnimationAction | null = null;
   private material: THREE.MeshStandardMaterial | null = null;
   private leanBone: THREE.Object3D;
+  private headBone: THREE.Object3D;
+  private voiceForward = new THREE.Vector3(0, 0, -1);
   private twistBones: { bone: THREE.Object3D; share: number }[];
 
   private leanQuaternion = new THREE.Quaternion();
@@ -63,6 +65,14 @@ export default class NannyBody {
       if (!bone) throw new Error(`Nanny model has no ${name} bone`);
       return { bone, share };
     });
+
+    this.headBone = this.twistBones[this.twistBones.length - 1].bone;
+    // The rig's local head axes are not aligned with the model's forward axis.
+    this.instance.getWorldQuaternion(this.instanceQuaternion);
+    this.headBone.getWorldQuaternion(this.parentInverse).invert();
+    this.voiceForward
+      .applyQuaternion(this.instanceQuaternion)
+      .applyQuaternion(this.parentInverse);
 
     this.mixer = new THREE.AnimationMixer(this.instance);
     for (const name of NANNY_CLIPS) {
@@ -109,6 +119,13 @@ export default class NannyBody {
     if (this.current)
       action.crossFadeFrom(this.current, this.settings.fade, false);
     this.current = action;
+  }
+
+  public getVoicePose(position: THREE.Vector3, forward: THREE.Vector3): void {
+    this.headBone.updateWorldMatrix(true, false);
+    const matrix = this.headBone.matrixWorld;
+    forward.copy(this.voiceForward).transformDirection(matrix);
+    position.setFromMatrixPosition(matrix).addScaledVector(forward, 0.12);
   }
 
   // lean bends the back forward, twist turns the chest and head (radians)
