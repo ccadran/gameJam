@@ -265,6 +265,19 @@ export default class Collisions {
     return false;
   }
 
+  public traceAcousticSegment(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    hit: (object: THREE.Object3D) => void
+  ): void {
+    const minY = Math.min(from.y, to.y);
+    const maxY = Math.max(from.y, to.y);
+    for (const footprint of this.footprints) {
+      if (footprint.maxY < minY || footprint.minY > maxY) continue;
+      if (this.segmentHits(footprint, from, to, 0, true)) hit(footprint.object);
+    }
+  }
+
   public segmentCrosses(
     object: THREE.Object3D,
     from: THREE.Vector3,
@@ -280,7 +293,8 @@ export default class Collisions {
     footprint: Footprint,
     from: THREE.Vector3,
     to: THREE.Vector3,
-    radius: number
+    radius: number,
+    includeHeight = false
   ): boolean {
     const fromX = from.x - footprint.centerX;
     const fromZ = from.z - footprint.centerZ;
@@ -289,23 +303,32 @@ export default class Collisions {
 
     let enter = 0;
     let exit = 1;
-    for (let slab = 0; slab < 2; slab++) {
-      const axisX = slab === 0 ? footprint.axisAX : footprint.axisBX;
-      const axisZ = slab === 0 ? footprint.axisAZ : footprint.axisBZ;
-      const half = (slab === 0 ? footprint.halfA : footprint.halfB) + radius;
-      const start = fromX * axisX + fromZ * axisZ;
-      const direction = deltaX * axisX + deltaZ * axisZ;
+    const slabs = includeHeight ? 3 : 2;
+    for (let slab = 0; slab < slabs; slab++) {
+      let half: number;
+      let start: number;
+      let direction: number;
+      if (slab === 2) {
+        half = (footprint.maxY - footprint.minY) * 0.5;
+        start = from.y - (footprint.minY + half);
+        direction = to.y - from.y;
+      } else {
+        const axisX = slab === 0 ? footprint.axisAX : footprint.axisBX;
+        const axisZ = slab === 0 ? footprint.axisAZ : footprint.axisBZ;
+        half = (slab === 0 ? footprint.halfA : footprint.halfB) + radius;
+        start = fromX * axisX + fromZ * axisZ;
+        direction = deltaX * axisX + deltaZ * axisZ;
+      }
 
       if (Math.abs(direction) < 1e-9) {
         if (Math.abs(start) > half) return false;
         continue;
       }
 
-      let t0 = (-half - start) / direction;
-      let t1 = (half - start) / direction;
-      if (t0 > t1) [t0, t1] = [t1, t0];
-      enter = Math.max(enter, t0);
-      exit = Math.min(exit, t1);
+      const t0 = (-half - start) / direction;
+      const t1 = (half - start) / direction;
+      enter = Math.max(enter, Math.min(t0, t1));
+      exit = Math.min(exit, Math.max(t0, t1));
       if (enter > exit) return false;
     }
 
