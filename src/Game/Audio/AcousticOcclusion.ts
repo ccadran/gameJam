@@ -11,7 +11,6 @@ const MAX_ROUTE_DISTANCE = 12;
 const ROUTE_FADE_DISTANCE = 5;
 const ROOM_LEAK = 0.18;
 const ROOM_LEAK_CUTOFF = 950;
-const DISTANCE_HALF_GAIN = 4;
 const MIX_RESPONSE = 4;
 const MAX_DETOUR = 4;
 const DETOUR_FADE_DISTANCE = 1;
@@ -40,7 +39,13 @@ export default class AcousticOcclusion {
     hearing: 1,
     doorway: "",
   };
-  public readonly audible = { gain: 1, cutoff: OPEN_CUTOFF };
+  public readonly audible = { stepGain: 1, songGain: 1, cutoff: OPEN_CUTOFF };
+  private readonly nannyMix = {
+    stepVolume: 1,
+    stepHalfDistance: 4,
+    songVolume: 1,
+    songHalfDistance: 4,
+  };
   private transmission = 1;
   private readonly route = new THREE.Vector3();
   private readonly source = new THREE.Vector3();
@@ -126,10 +131,30 @@ export default class AcousticOcclusion {
       readonly: true,
       label: "Transmission",
     });
-    panel.addBinding(this.audible, "gain", {
-      readonly: true,
-      label: "Audible gain",
-      format: (gain: number) => gain.toFixed(3),
+    const mix = panel.addFolder({ title: "Nanny mix" });
+    mix.addBinding(this.nannyMix, "stepVolume", {
+      label: "Footsteps volume",
+      min: 0,
+      max: 2,
+      step: 0.05,
+    });
+    mix.addBinding(this.nannyMix, "stepHalfDistance", {
+      label: "Footsteps half-volume (m)",
+      min: 1,
+      max: 20,
+      step: 0.5,
+    });
+    mix.addBinding(this.nannyMix, "songVolume", {
+      label: "Song volume",
+      min: 0,
+      max: 2,
+      step: 0.05,
+    });
+    mix.addBinding(this.nannyMix, "songHalfDistance", {
+      label: "Song half-volume (m)",
+      min: 1,
+      max: 20,
+      step: 0.5,
     });
     panel.addBinding(this.audible, "cutoff", {
       readonly: true,
@@ -233,7 +258,6 @@ export default class AcousticOcclusion {
       player.y + playerHeight - nanny.y - nannyHeight,
       player.z - nanny.z
     );
-    const distanceGain = 1 / (1 + (distance / DISTANCE_HALF_GAIN) ** 1.25);
     const volume = this.settings.mix
       ? THREE.MathUtils.lerp(ROOM_LEAK, 1, this.result.volume)
       : 1;
@@ -247,7 +271,13 @@ export default class AcousticOcclusion {
       MIX_RESPONSE,
       delta
     );
-    this.audible.gain = this.transmission * distanceGain;
+    const mix = this.nannyMix;
+    this.audible.stepGain =
+      (this.transmission * mix.stepVolume) /
+      (1 + (distance / mix.stepHalfDistance) ** 1.25);
+    this.audible.songGain =
+      (this.transmission * mix.songVolume) /
+      (1 + (distance / mix.songHalfDistance) ** 1.25);
     this.audible.cutoff = THREE.MathUtils.damp(
       this.audible.cutoff,
       cutoff,
