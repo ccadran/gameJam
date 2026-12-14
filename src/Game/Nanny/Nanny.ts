@@ -23,6 +23,10 @@ const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
 const WALKING_SPEED = 0.05;
+const CAPTURE_MAX_TURN_TIME = 0.3;
+const CAPTURE_TURN_THRESHOLD = 8 * THREE.MathUtils.DEG2RAD;
+const CAPTURE_LEAN_TIME = 0.22;
+const CAPTURE_LEAN_ANGLE = 35 * THREE.MathUtils.DEG2RAD;
 const DOOR_LANE_ARRIVAL = 0.08;
 const PATROL_ORDER = [
   "entrance",
@@ -134,6 +138,10 @@ export default class Nanny extends EventEmitter<{
 
   private pauseTime = 0;
   private listenTime = 0;
+  private captureTime = -1;
+  private captureStartYaw = 0;
+  private captureTurn = 0;
+  private captureTurnTime = 0;
   private stuckTime = 0;
   private stepDistance = 0;
   private lean = 0;
@@ -273,6 +281,7 @@ export default class Nanny extends EventEmitter<{
     this.stepDistance = 0;
     this.stuckTime = 0;
     this.listenTime = 0;
+    this.captureTime = -1;
     this.pauseTime = 0;
     const spawn = this.graph.nearest(this.position);
     const spawnRoom = this.graph.waypoints[spawn]?.room ?? -1;
@@ -306,7 +315,7 @@ export default class Nanny extends EventEmitter<{
   }
 
   public hear(position: THREE.Vector3, loudness: number): void {
-    if (loudness <= 0) return;
+    if (loudness <= 0 || this.captureTime >= 0) return;
 
     const distance = position.distanceTo(this.position);
     if (
@@ -315,12 +324,46 @@ export default class Nanny extends EventEmitter<{
       distance <= this.settings.killRadius &&
       this.isInSameSpace(position)
     ) {
-      this.experience.game.kill("caught");
+      this.startListenCapture(position);
       return;
     }
 
     if (distance <= this.settings.hearingRadius * loudness) {
       this.investigate(position);
+    }
+  }
+
+  private startListenCapture(noise: THREE.Vector3): void {
+    this.captureStartYaw = this.yaw;
+    this.captureTurn = this.getTurnTo(
+      noise.x - this.position.x,
+      noise.z - this.position.z
+    );
+    const angle = Math.abs(this.captureTurn);
+    this.captureTurnTime =
+      angle > CAPTURE_TURN_THRESHOLD
+        ? (angle / Math.PI) * CAPTURE_MAX_TURN_TIME
+        : 0;
+    this.captureTime = 0;
+  }
+
+  private updateListenCapture(delta: number): void {
+    this.captureTime += delta;
+    const turnProgress =
+      this.captureTurnTime === 0
+        ? 1
+        : THREE.MathUtils.smoothstep(this.captureTime, 0, this.captureTurnTime);
+    this.stand();
+    this.yaw = this.captureStartYaw + this.captureTurn * turnProgress;
+    const leanProgress = THREE.MathUtils.smoothstep(
+      this.captureTime - this.captureTurnTime,
+      0,
+      CAPTURE_LEAN_TIME
+    );
+    this.updateBody(delta, CAPTURE_LEAN_ANGLE * leanProgress);
+    if (leanProgress === 1) {
+      this.captureTime = -1;
+      this.experience.game.kill("caught");
     }
   }
 
@@ -522,6 +565,11 @@ export default class Nanny extends EventEmitter<{
       return;
     }
 
+    if (this.captureTime >= 0) {
+      this.updateListenCapture(delta);
+      return;
+    }
+
     if (this.state === "search") {
       this.searchRemaining -= delta;
       if (this.searchRemaining <= 0) this.resumePatrol();
@@ -551,7 +599,7 @@ export default class Nanny extends EventEmitter<{
     if (this.abilities.hearsBreathing) {
       this.hear(this.player.position, this.senses.mouth.breathing);
     }
-    this.checkPlayer();
+    if (this.captureTime < 0) this.checkPlayer();
     this.updateScream(delta);
 
     this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
@@ -570,7 +618,7 @@ export default class Nanny extends EventEmitter<{
     this.yawVelocity = 0;
   }
 
-  private updateBody(delta: number): void {
+  private updateBody(delta: number, captureLean = 0): void {
     const s = this.settings;
     const leanTarget = this.state === "listen" ? 1 : 0;
     this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
@@ -596,8 +644,20 @@ export default class Nanny extends EventEmitter<{
     this.body.setPose(
       this.position,
       this.yaw,
-      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD,
+      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD + captureLean,
       this.twist
+    );
+  }
+
+  private getTurnTo(dx: number, dz: number): number {
+    if (dx === 0 && dz === 0) return 0;
+
+    const desiredYaw = Math.atan2(-dx, -dz);
+    return (
+      THREE.MathUtils.euclideanModulo(
+        desiredYaw - this.yaw + Math.PI,
+        Math.PI * 2
+      ) - Math.PI
     );
   }
 
@@ -624,13 +684,7 @@ export default class Nanny extends EventEmitter<{
     const steer = this.steerPoint();
     const dx = steer.x - this.position.x;
     const dz = steer.z - this.position.z;
-
-    const desiredYaw = Math.atan2(-dx, -dz);
-    const turn =
-      THREE.MathUtils.euclideanModulo(
-        desiredYaw - this.yaw + Math.PI,
-        Math.PI * 2
-      ) - Math.PI;
+    const turn = this.getTurnTo(dx, dz);
     this.turn = turn;
     const maxTurnSpeed = s.turnSpeed * THREE.MathUtils.DEG2RAD;
     // Aims to close the angle in about a third of a second, eased in and out
