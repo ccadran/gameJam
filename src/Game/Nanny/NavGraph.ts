@@ -6,6 +6,8 @@ import type Door from "../Interactables/Door";
 const PREFIX = "WP_";
 const DOOR_COLLIDER_PREFIX = "COL_door_";
 const FEET_CLEARANCE = 0.05;
+// Areas she only walks through: never a patrol destination, no pause there
+const PASSAGE_AREAS = ["door", "corridor", "hall", "stairs", "arch", "passage"];
 
 export interface NavLink {
   to: number;
@@ -17,6 +19,12 @@ export interface Waypoint {
   id: string;
   position: THREE.Vector3;
   links: NavLink[];
+  room: number;
+}
+
+export interface Room {
+  name: string;
+  waypoints: number[];
 }
 
 export interface NavAgent {
@@ -27,6 +35,7 @@ export interface NavAgent {
 
 export default class NavGraph {
   public readonly waypoints: Waypoint[];
+  public readonly rooms: Room[] = [];
 
   private collisions: Collisions;
   private agent: NavAgent;
@@ -48,7 +57,9 @@ export default class NavGraph {
       id: marker.name.slice(PREFIX.length),
       position: marker.getWorldPosition(new THREE.Vector3()),
       links: [],
+      room: -1,
     }));
+    this.setRooms();
 
     const count = this.waypoints.length;
     this.cost = new Float64Array(count);
@@ -57,6 +68,22 @@ export default class NavGraph {
     this.state = new Uint8Array(count);
 
     this.setLinks(this.findLockedDoorColliders(doors));
+  }
+
+  // WP_kitchen_02 belongs to the room "kitchen"
+  private setRooms(): void {
+    this.waypoints.forEach((waypoint, index) => {
+      const area = waypoint.id.split("_")[0];
+      if (PASSAGE_AREAS.includes(area)) return;
+
+      let room = this.rooms.findIndex(({ name }) => name === area);
+      if (room === -1) {
+        room = this.rooms.length;
+        this.rooms.push({ name: area, waypoints: [] });
+      }
+      this.rooms[room].waypoints.push(index);
+      waypoint.room = room;
+    });
   }
 
   private findLockedDoorColliders(
