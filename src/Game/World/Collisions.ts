@@ -196,15 +196,73 @@ export default class Collisions {
     radius: number,
     minY: number,
     maxY: number,
-    includeDynamic = true
+    includeDynamic = true,
+    roundCorners = false
   ): boolean {
     for (const footprint of this.footprints) {
       if (footprint.maxY <= minY || footprint.minY >= maxY) continue;
       if (footprint.dynamic && !includeDynamic) continue;
-      if (this.segmentHits(footprint, from, to, radius)) return false;
+      if (!this.segmentHits(footprint, from, to, radius)) continue;
+      if (
+        !roundCorners ||
+        radius === 0 ||
+        this.roundSegmentHits(footprint, from, to, radius)
+      )
+        return false;
     }
 
     return true;
+  }
+
+  // The conservative slab test can reject every exit near a corner even
+  // when the character's circle fits. Refine the live route's starting legs.
+  private roundSegmentHits(
+    footprint: Footprint,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    radius: number
+  ): boolean {
+    if (this.segmentHits(footprint, from, to, 0)) return true;
+
+    const x = from.x - footprint.centerX;
+    const z = from.z - footprint.centerZ;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const a = x * footprint.axisAX + z * footprint.axisAZ;
+    const b = x * footprint.axisBX + z * footprint.axisBZ;
+    const da = dx * footprint.axisAX + dz * footprint.axisAZ;
+    const db = dx * footprint.axisBX + dz * footprint.axisBZ;
+    const lengthSq = da * da + db * db;
+    const radiusSq = radius * radius - 1e-9;
+
+    for (let endpoint = 0; endpoint <= 1; endpoint++) {
+      const offsetA = Math.max(
+        0,
+        Math.abs(a + da * endpoint) - footprint.halfA
+      );
+      const offsetB = Math.max(
+        0,
+        Math.abs(b + db * endpoint) - footprint.halfB
+      );
+      if (offsetA * offsetA + offsetB * offsetB < radiusSq) return true;
+    }
+
+    if (lengthSq === 0) return false;
+    for (let signA = -1; signA <= 1; signA += 2) {
+      for (let signB = -1; signB <= 1; signB += 2) {
+        const cornerA = signA * footprint.halfA - a;
+        const cornerB = signB * footprint.halfB - b;
+        const t = THREE.MathUtils.clamp(
+          (cornerA * da + cornerB * db) / lengthSq,
+          0,
+          1
+        );
+        const offsetA = cornerA - da * t;
+        const offsetB = cornerB - db * t;
+        if (offsetA * offsetA + offsetB * offsetB < radiusSq) return true;
+      }
+    }
+    return false;
   }
 
   public segmentCrosses(
