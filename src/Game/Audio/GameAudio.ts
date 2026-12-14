@@ -53,6 +53,11 @@ export default class GameAudio {
     tinnitusMuffle: 250,
     tinnitusVolume: 0.45,
     thoughtsCoverFade: 0.5,
+    // While haunted the thoughts loop, from this share of their volume up to the full volume as
+    // eyes.haunt rises, along haunt^curve (quiet for a long while, swelling towards the faint);
+    // covering the eyes brings them down to 0 together with the haunt
+    thoughtsStartVolume: 0.05,
+    thoughtsCurve: 2.5,
     earsCoverMuffle: 600,
     deathSilenceFade: 0.15,
     screamAmbienceFade: 1.5,
@@ -76,7 +81,7 @@ export default class GameAudio {
   private heartbeat: SoundLoop;
   private tinnitus: SoundLoop;
   private crying: SoundLoop;
-  // Own voice instead of the shared pool, so it can be cut when the screamer fades out
+  // Own voice instead of the shared pool, so it can be cut, looped and faded on its own
   private thoughts: THREE.Audio;
   private approach: THREE.Audio;
   private song: SoundLoop | null = null;
@@ -88,6 +93,10 @@ export default class GameAudio {
   public heartbeatLevel = 0;
   private inCellar = false;
   private eyesCovered = false;
+  private thoughtsHaunted = false;
+  private thoughtsLevel = 0;
+  private thoughtsCoverLevel = 0;
+  private thoughtsCoverHaunt = 1;
   private earsCovered = false;
   private tinnitusActive = false;
   private running = false;
@@ -206,7 +215,15 @@ export default class GameAudio {
       ears.on("tinnitus", () => this.setTinnitus(true)),
       mouth.on("gasp", () => this.audio.play("gasp")),
       eyes.on("screamer", ({ intensity }) =>
-        this.audio.playOn(this.thoughts, "anxiousThoughts", intensity)
+        // Haunted: start at the level updateThoughts() holds (quiet on the first screamer, the
+        // current one on a later screamer), not at the screamer's
+        this.audio.playOn(
+          this.thoughts,
+          "anxiousThoughts",
+          eyes.haunted
+            ? Math.max(this.thoughtsLevel, this.settings.thoughtsStartVolume)
+            : intensity
+        )
       ),
       this.senses.on("madness", () => this.crying.setLevel(1, 0.3))
     );
@@ -214,7 +231,10 @@ export default class GameAudio {
 
   private listenToOverlay(overlay: SensesOverlay): void {
     this.unsubscribers.push(
-      overlay.on("screamerEnd", () => this.audio.stopVoice(this.thoughts))
+      // While haunted the thoughts outlast the screamer: updateThoughts() owns them
+      overlay.on("screamerEnd", () => {
+        if (!this.senses.eyes.haunted) this.audio.stopVoice(this.thoughts);
+      })
     );
   }
 
@@ -297,6 +317,8 @@ export default class GameAudio {
       .addBinding(s, "tinnitusVolume", { min: 0, max: 1 })
       .on("change", () => this.applyBusLevels(0.1));
     this.debugFolder.addBinding(s, "thoughtsCoverFade", { min: 0, max: 5 });
+    this.debugFolder.addBinding(s, "thoughtsStartVolume", { min: 0, max: 1 });
+    this.debugFolder.addBinding(s, "thoughtsCurve", { min: 1, max: 5 });
     this.debugFolder
       .addBinding(s, "earsCoverMuffle", { min: 100, max: 4000 })
       .on("change", () => this.applyMuffle());
@@ -428,6 +450,38 @@ export default class GameAudio {
     for (const bus of WORLD_BUSES) this.audio.setBusMuffle(bus, world);
   }
 
+  // Haunted: the thoughts loop and swell with eyes.haunt while the eyes stay open; once covered
+  // they fade with the haunt, reaching 0 when it does (eyes.calmDuration), then stop
+  private updateThoughts(): void {
+    const eyes = this.senses.eyes;
+    if (!eyes.haunted) {
+      if (this.thoughtsHaunted) {
+        this.thoughtsHaunted = false;
+        this.thoughtsLevel = 0;
+        this.audio.stopVoice(this.thoughts);
+      }
+      return;
+    }
+
+    const s = this.settings;
+    if (!this.thoughtsHaunted) {
+      this.thoughtsHaunted = true;
+      this.thoughtsLevel = s.thoughtsStartVolume;
+    }
+    if (!this.thoughts.isPlaying) return;
+    if (!this.thoughts.getLoop()) this.thoughts.setLoop(true);
+
+    const target = this.eyesCovered
+      ? (this.thoughtsCoverLevel * eyes.haunt) / this.thoughtsCoverHaunt
+      : s.thoughtsStartVolume +
+        (1 - s.thoughtsStartVolume) * Math.pow(eyes.haunt, s.thoughtsCurve);
+    this.thoughtsLevel +=
+      (target - this.thoughtsLevel) * Math.min(1, this.time.delta * 6);
+    this.thoughts.setVolume(
+      this.audio.getVolume("anxiousThoughts") * this.thoughtsLevel
+    );
+  }
+
   // Starts on entering her kill radius (the red ring in debug), fades out on leaving it
   private updateApproach(): void {
     const near = this.senses.nannyNear;
@@ -461,11 +515,16 @@ export default class GameAudio {
       0.15
     );
 
-    const eyesCovered = this.senses.eyes.cover.covered;
+    const eyes = this.senses.eyes;
+    const eyesCovered = eyes.cover.covered;
     if (eyesCovered && !this.eyesCovered) {
-      this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
+      if (eyes.haunted) {
+        this.thoughtsCoverLevel = this.thoughtsLevel;
+        this.thoughtsCoverHaunt = Math.max(eyes.haunt, 0.001);
+      } else this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
     }
     this.eyesCovered = eyesCovered;
+    this.updateThoughts();
 
     const earsCovered = this.senses.ears.cover.covered;
     if (earsCovered !== this.earsCovered) {
@@ -502,6 +561,8 @@ export default class GameAudio {
     this.heartbeatLevel = 0;
     this.inCellar = false;
     this.eyesCovered = false;
+    this.thoughtsHaunted = false;
+    this.thoughtsLevel = 0;
     for (const ringer of this.markerRingers) {
       ringer.emitter.stop();
       this.rollRinger(ringer);

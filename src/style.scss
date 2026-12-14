@@ -128,11 +128,6 @@ body {
   opacity: 0;
   will-change: opacity, transform;
 }
-// A retinal afterimage is the negative of what was seen
-.screamer--afterimage {
-  filter: invert(1) blur(6px);
-  mix-blend-mode: screen;
-}
 .hands {
   position: absolute;
   inset: 0;

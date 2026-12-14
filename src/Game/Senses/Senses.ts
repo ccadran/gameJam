@@ -83,6 +83,15 @@ export default class Senses extends EventEmitter<{ madness: void }> {
     });
     eyes.addBinding(this.eyes, "mad", { readonly: true });
     eyes.addBinding(this.eyes, "nextScreamerIn", { readonly: true });
+    eyes.addBinding(this.eyes, "haunt", {
+      label: "haunt (thought)",
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 1,
+    });
+    eyes.addBinding(this.eyes, "hauntDuration", { min: 1, max: 30 });
+    eyes.addBinding(this.eyes, "calmDuration", { min: 0.2, max: 10 });
     eyes.addBinding(this.eyes, "baseGrowth", { min: 0, max: 0.05 });
     eyes.addBinding(this.eyes, "growthRamp", { min: 0, max: 0.001 });
     eyes.addBinding(this.eyes, "recoverySpeed", { min: 0, max: 0.5 });
