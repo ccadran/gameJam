@@ -1,0 +1,499 @@
+import * as THREE from "three";
+import type { FolderApi } from "tweakpane";
+import {
+  FullScreenQuad,
+  type Pass,
+} from "three/examples/jsm/postprocessing/Pass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { AfterimagePass } from "three/examples/jsm/postprocessing/AfterimagePass.js";
+import Experience from "./Experience";
+
+// The doll's vision, the whole post-process, kept to as few full-screen passes as possible (it
+// runs on an arcade cabinet). The scene renders into a multisampled target with mipmaps, then:
+// - the glass eyes, on linear colours: along every edge, slow organic waves distort and blur the
+//   image; the centre stays sharp (and costs a single texture read);
+// - the ghost trails, the screamer's afterimage, only while the doll is haunted;
+// - one final pass to the canvas: tone mapping and sRGB, then the look of three.js'
+//   "postprocessing / advanced" example (top-right view, without its bloom and vignette): film
+//   grain and bleach bypass. Same maths as the stock OutputPass, FilmShader and
+//   BleachBypassShader, in the same order, merged into one shader. No vignette here: the senses
+//   overlay's breathing vignette already darkens the edges when the nanny comes close.
+// Passes are chained by hand rather than with EffectComposer, so that only the scene target is
+// multisampled and mipmapped, and a disabled pass is simply skipped
+
+const vertexShader = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform float uTime;
+  uniform float uAspect;
+  uniform float uIntensity;
+  uniform float uBlur;
+  uniform float uWaveAmplitude;
+  uniform float uWaveFrequency;
+  uniform float uSpeed;
+  uniform float uExtent;
+  uniform float uSoftness;
+  uniform float uSmoothing;
+
+  varying vec2 vUv;
+
+  const int TAPS = 16;
+  const float GOLDEN_ANGLE = 2.39996;
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+
+  float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+
+  float fbm(vec2 p) {
+    float sum = 0.0;
+    float amplitude = 0.5;
+    for (int i = 0; i < 3; i++) {
+      sum += valueNoise(p) * amplitude;
+      p = p * 2.03 + 17.0;
+      amplitude *= 0.5;
+    }
+    return sum;
+  }
+
+  void main() {
+    float t = uTime * uSpeed;
+    // Aspect-corrected, so shapes are round rather than stretched with the screen
+    vec2 screen = vec2(vUv.x * uAspect, vUv.y);
+
+    // Distance to the nearest edge, in half screen heights on both axes, so the band is as thick
+    // on the sides as at the top and bottom; a smooth min rounds the inner corners. radius is 1 on
+    // every edge
+    vec2 centered = vUv * 2.0 - 1.0;
+    vec2 toEdge = (1.0 - abs(centered)) * vec2(uAspect, 1.0);
+    float k = 0.3;
+    float h = max(k - abs(toEdge.x - toEdge.y), 0.0) / k;
+    float radius = 1.0 - (min(toEdge.x, toEdge.y) - h * h * k * 0.25);
+    float start = 1.0 - uExtent;
+
+    // The noise moves the border by 0.08 at most: well inside it, skip the noise and the blur
+    // (most of the screen, the sharp centre)
+    if (radius + 0.08 <= start || uIntensity <= 0.0) {
+      gl_FragColor = textureLod(tDiffuse, vUv, 0.0);
+      return;
+    }
+
+    // Waves: domain-warped noise drifting slowly, shapeless rather than a regular ripple. They
+    // also bend the border of the effect, so it creeps in unevenly
+    vec2 p = screen * uWaveFrequency;
+    vec2 warp = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, -t * 0.8)));
+    vec2 wave = vec2(
+      fbm(p + 2.5 * warp + vec2(1.7, 9.2) + t * 0.3),
+      fbm(p + 2.5 * warp + vec2(8.3, 2.8) - t * 0.2)
+    ) * 2.0 - 1.0;
+
+    float edge = radius + wave.x * 0.08;
+    float mask = smoothstep(start, start + uSoftness, edge) * uIntensity;
+
+    if (mask <= 0.001) {
+      gl_FragColor = textureLod(tDiffuse, vUv, 0.0);
+    } else {
+      vec2 uv = vUv + wave * uWaveAmplitude * mask;
+
+      // Vogel-disc blur whose radius grows with the mask; a fixed per-pixel rotation turns the
+      // disc pattern into fine noise instead of visible rings, and lower mip levels pre-blur each
+      // tap so a wide radius stays smooth
+      vec2 blurRadius = vec2(1.0 / uAspect, 1.0) * uBlur * 0.012 * mask;
+      float rotation = hash(gl_FragCoord.xy) * 6.2832;
+      float lod = mask * uBlur * uSmoothing;
+      vec3 color = vec3(0.0);
+      for (int i = 0; i < TAPS; i++) {
+        float fi = float(i);
+        float r = sqrt((fi + 0.5) / float(TAPS));
+        float a = fi * GOLDEN_ANGLE + rotation;
+        color += textureLod(tDiffuse, uv + vec2(cos(a), sin(a)) * r * blurRadius, lod).rgb;
+      }
+      color /= float(TAPS);
+
+      gl_FragColor = vec4(color, 1.0);
+    }
+  }
+`;
+
+// Ghost trails, replacing the stock afterimage blend (max of old and new, which only trails bright
+// spots: almost nothing in a dark house) with a plain mix, so the whole previous view lingers
+const trailFragmentShader = /* glsl */ `
+  uniform float damp;
+  uniform sampler2D tOld;
+  uniform sampler2D tNew;
+
+  varying vec2 vUv;
+
+  void main() {
+    gl_FragColor = mix(texture2D(tNew, vUv), texture2D(tOld, vUv), damp);
+  }
+`;
+
+// OutputShader's tone mapping and sRGB, then FilmShader and BleachBypassShader
+const finalVertexShader = /* glsl */ `
+  precision highp float;
+
+  uniform mat4 modelViewMatrix;
+  uniform mat4 projectionMatrix;
+
+  attribute vec3 position;
+  attribute vec2 uv;
+
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const finalFragmentShader = /* glsl */ `
+  precision highp float;
+
+  #include <common>
+  #include <tonemapping_pars_fragment>
+  #include <colorspace_pars_fragment>
+
+  // three.js only injects luminance() into ShaderMaterial; same weights as its own
+  uniform vec3 uLuminanceWeights;
+  float luminance(const in vec3 rgb) {
+    return dot(uLuminanceWeights, rgb);
+  }
+
+  uniform sampler2D tDiffuse;
+  uniform float uTime;
+  uniform float uFilm;
+  uniform bool uGrayscale;
+  uniform float uBleach;
+
+  varying vec2 vUv;
+
+  void main() {
+    vec4 base = texture2D(tDiffuse, vUv);
+
+    #ifdef CINEON_TONE_MAPPING
+      base.rgb = CineonToneMapping(base.rgb);
+    #elif defined(ACES_FILMIC_TONE_MAPPING)
+      base.rgb = ACESFilmicToneMapping(base.rgb);
+    #elif defined(AGX_TONE_MAPPING)
+      base.rgb = AgXToneMapping(base.rgb);
+    #elif defined(NEUTRAL_TONE_MAPPING)
+      base.rgb = NeutralToneMapping(base.rgb);
+    #elif defined(REINHARD_TONE_MAPPING)
+      base.rgb = ReinhardToneMapping(base.rgb);
+    #elif defined(LINEAR_TONE_MAPPING)
+      base.rgb = LinearToneMapping(base.rgb);
+    #endif
+    #ifdef SRGB_TRANSFER
+      base = sRGBTransferOETF(base);
+    #endif
+
+    // Film
+    float noise = rand(fract(vUv + uTime));
+    vec3 color = base.rgb + base.rgb * clamp(0.1 + noise, 0.0, 1.0);
+    color = mix(base.rgb, color, uFilm);
+    if (uGrayscale) color = vec3(luminance(color));
+
+    // Bleach bypass
+    float lum = luminance(color);
+    vec3 blend = vec3(lum);
+    float L = min(1.0, max(0.0, 10.0 * (lum - 0.45)));
+    vec3 result1 = 2.0 * color * blend;
+    vec3 result2 = 1.0 - 2.0 * (1.0 - blend) * (1.0 - color);
+    vec3 bleached = mix(result1, result2, L);
+    float A2 = uBleach * base.a;
+    color = A2 * bleached + (1.0 - A2) * color;
+
+    gl_FragColor = vec4(color, base.a);
+  }
+`;
+
+export default class DollVision {
+  private experience: Experience;
+  private renderer: THREE.WebGLRenderer;
+  private sceneTarget: THREE.WebGLRenderTarget;
+  private eyesTarget: THREE.WebGLRenderTarget;
+  private trailsTarget: THREE.WebGLRenderTarget;
+  private eyes: ShaderPass;
+  private trails: AfterimagePass;
+  private trailFresh = false;
+  private finalMaterial: THREE.RawShaderMaterial;
+  private finalQuad: FullScreenQuad;
+  private debugFolder: FolderApi | null = null;
+
+  public enabled = true;
+  // Ghost trails, the screamer's afterimage, driven by gameplay: `trailLevel` (0–1) sets how much
+  // of the previous view lingers, up to `maxDamp`, along level^curve (under 1: strong early); at 0
+  // the pass is off
+  public trailLevel = 0;
+  public trailSettings = { maxDamp: 0.993, curve: 0.35 };
+  public look = {
+    film: true,
+    filmIntensity: 0.15,
+    grayscale: false,
+    bleach: true,
+    bleachOpacity: 1,
+  };
+
+  constructor(renderer: THREE.WebGLRenderer) {
+    this.experience = new Experience();
+    this.renderer = renderer;
+
+    // Half float keeps the HDR range until the final pass tone maps it. Only the scene target is
+    // multisampled (4 samples replace the canvas antialiasing) and mipmapped (for the eyes' blur)
+    this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+    });
+    const passTarget = { type: THREE.HalfFloatType, depthBuffer: false };
+    this.eyesTarget = new THREE.WebGLRenderTarget(1, 1, passTarget);
+    this.trailsTarget = new THREE.WebGLRenderTarget(1, 1, passTarget);
+
+    this.eyes = new ShaderPass({
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        tDiffuse: { value: null },
+        uTime: { value: 0 },
+        uAspect: { value: 1 },
+        uIntensity: { value: 1.2 },
+        uBlur: { value: 8.5 },
+        uWaveAmplitude: { value: 0.05 },
+        uWaveFrequency: { value: 10 },
+        uSpeed: { value: 0.93 },
+        uExtent: { value: 0.25 },
+        uSoftness: { value: 0.28 },
+        // Mip level per unit of blur: higher reads blurrier mips, less grain, softer smear
+        uSmoothing: { value: 0.65 },
+      },
+    });
+
+    this.trails = new AfterimagePass(0);
+    this.trails.compFsMaterial.fragmentShader = trailFragmentShader;
+    this.trails.enabled = false;
+
+    this.finalMaterial = new THREE.RawShaderMaterial({
+      vertexShader: finalVertexShader,
+      fragmentShader: finalFragmentShader,
+      defines: this.getOutputDefines(),
+      uniforms: {
+        tDiffuse: { value: null },
+        toneMappingExposure: { value: 1 },
+        uLuminanceWeights: {
+          value: THREE.ColorManagement.getLuminanceCoefficients(
+            new THREE.Vector3()
+          ),
+        },
+        uTime: { value: 0 },
+        uFilm: { value: 0 },
+        uGrayscale: { value: false },
+        uBleach: { value: 0 },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.finalQuad = new FullScreenQuad(this.finalMaterial);
+
+    this.resize();
+    this.setDebug();
+  }
+
+  // Same defines as the stock OutputPass, from the renderer's settings
+  private getOutputDefines(): Record<string, string> {
+    const defines: Record<string, string> = {};
+    const transfer = THREE.ColorManagement.getTransfer(
+      this.renderer.outputColorSpace
+    );
+    if (transfer === THREE.SRGBTransfer) defines.SRGB_TRANSFER = "";
+    const toneMappings: Partial<Record<THREE.ToneMapping, string>> = {
+      [THREE.LinearToneMapping]: "LINEAR_TONE_MAPPING",
+      [THREE.ReinhardToneMapping]: "REINHARD_TONE_MAPPING",
+      [THREE.CineonToneMapping]: "CINEON_TONE_MAPPING",
+      [THREE.ACESFilmicToneMapping]: "ACES_FILMIC_TONE_MAPPING",
+      [THREE.AgXToneMapping]: "AGX_TONE_MAPPING",
+      [THREE.NeutralToneMapping]: "NEUTRAL_TONE_MAPPING",
+    };
+    const toneMapping = toneMappings[this.renderer.toneMapping];
+    if (toneMapping) defines[toneMapping] = "";
+    return defines;
+  }
+
+  private setDebug(): void {
+    const ui = this.experience.debug.ui;
+    if (!ui) return;
+
+    const folder = ui.addFolder({ title: "Doll vision", expanded: false });
+    this.debugFolder = folder;
+    folder.addBinding(this, "enabled");
+
+    // ShaderPass clones the uniforms it is given: bind its own copies
+    const u = this.eyes.uniforms;
+    const eyes = folder.addFolder({ title: "Glass eyes" });
+    eyes.addBinding(this.eyes, "enabled");
+    eyes.addBinding(u.uIntensity, "value", {
+      label: "intensity",
+      min: 0,
+      max: 2,
+    });
+    eyes.addBinding(u.uBlur, "value", { label: "blur", min: 0, max: 12 });
+    eyes.addBinding(u.uSmoothing, "value", {
+      label: "smoothing",
+      min: 0.3,
+      max: 1,
+    });
+    eyes.addBinding(u.uExtent, "value", { label: "extent", min: 0, max: 1 });
+    eyes.addBinding(u.uSoftness, "value", {
+      label: "softness",
+      min: 0.05,
+      max: 1.5,
+    });
+    eyes.addBinding(u.uWaveAmplitude, "value", {
+      label: "wave amplitude",
+      min: 0,
+      max: 0.05,
+      step: 0.0005,
+    });
+    eyes.addBinding(u.uWaveFrequency, "value", {
+      label: "wave frequency",
+      min: 0.5,
+      max: 10,
+    });
+    eyes.addBinding(u.uSpeed, "value", { label: "wave speed", min: 0, max: 2 });
+
+    const l = this.look;
+    const film = folder.addFolder({ title: "Film" });
+    film.addBinding(l, "film", { label: "enabled" });
+    film.addBinding(l, "filmIntensity", { label: "intensity", min: 0, max: 1 });
+    film.addBinding(l, "grayscale");
+
+    const bleach = folder.addFolder({ title: "Bleach bypass" });
+    bleach.addBinding(l, "bleach", { label: "enabled" });
+    bleach.addBinding(l, "bleachOpacity", { label: "opacity", min: 0, max: 1 });
+
+    const trails = folder.addFolder({ title: "Ghost trails" });
+    trails.addBinding(this, "trailLevel", {
+      label: "level",
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 1,
+    });
+    trails.addBinding(this.trailSettings, "maxDamp", {
+      label: "max damp",
+      min: 0,
+      max: 0.995,
+    });
+    trails.addBinding(this.trailSettings, "curve", { min: 0.1, max: 1 });
+  }
+
+  public resize(): void {
+    const { width, height, pixelRatio } = this.experience.sizes;
+    const w = Math.floor(width * pixelRatio);
+    const h = Math.floor(height * pixelRatio);
+    this.sceneTarget.setSize(w, h);
+    this.eyesTarget.setSize(w, h);
+    this.trailsTarget.setSize(w, h);
+    this.trails.setSize(w, h);
+    this.eyes.uniforms.uAspect.value = width / height;
+  }
+
+  public clearTrails(): void {
+    this.trailLevel = 0;
+    this.trails.enabled = false;
+  }
+
+  // Off at level 0, so the trails cost nothing between screamers
+  private updateTrails(): void {
+    if (this.trailLevel <= 0.001) {
+      this.trails.enabled = false;
+      return;
+    }
+    // Its history buffer still holds the view from the last time: the first frame copies the
+    // current one in instead of blending with that stale image
+    if (!this.trails.enabled) {
+      this.trails.enabled = true;
+      this.trailFresh = true;
+    }
+    if (this.trailFresh) {
+      this.trailFresh = false;
+      this.trails.damp = 0;
+      return;
+    }
+    const { maxDamp, curve } = this.trailSettings;
+    this.trails.damp = maxDamp * Math.pow(this.trailLevel, curve);
+  }
+
+  private updateFinal(delta: number): void {
+    const l = this.look;
+    const u = this.finalMaterial.uniforms;
+    u.toneMappingExposure.value = this.renderer.toneMappingExposure;
+    u.uTime.value += delta;
+    u.uFilm.value = l.film ? l.filmIntensity : 0;
+    u.uGrayscale.value = l.film && l.grayscale;
+    u.uBleach.value = l.bleach ? l.bleachOpacity : 0;
+  }
+
+  private runPass(
+    pass: Pass,
+    write: THREE.WebGLRenderTarget,
+    read: THREE.WebGLRenderTarget,
+    delta: number
+  ): THREE.WebGLRenderTarget {
+    pass.render(this.renderer, write, read, delta, false);
+    return write;
+  }
+
+  public render(camera: THREE.Camera): void {
+    const { delta, elapsed } = this.experience.time;
+    const renderer = this.renderer;
+
+    renderer.setRenderTarget(this.sceneTarget);
+    renderer.render(this.experience.scene, camera);
+    let read = this.sceneTarget;
+
+    if (this.eyes.enabled) {
+      this.eyes.uniforms.uTime.value = elapsed;
+      read = this.runPass(this.eyes, this.eyesTarget, read, delta);
+    }
+    this.updateTrails();
+    if (this.trails.enabled) {
+      read = this.runPass(this.trails, this.trailsTarget, read, delta);
+    }
+
+    this.updateFinal(delta);
+    this.finalMaterial.uniforms.tDiffuse.value = read.texture;
+    renderer.setRenderTarget(null);
+    this.finalQuad.render(renderer);
+  }
+
+  public destroy(): void {
+    this.debugFolder?.dispose();
+    this.eyes.dispose();
+    this.trails.dispose();
+    this.finalQuad.dispose();
+    this.finalMaterial.dispose();
+    this.sceneTarget.dispose();
+    this.eyesTarget.dispose();
+    this.trailsTarget.dispose();
+  }
+}
