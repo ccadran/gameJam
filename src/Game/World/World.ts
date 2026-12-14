@@ -55,17 +55,18 @@ export default class World {
       this.player,
       this.senses
     );
+    this.sensesOverlay = new SensesOverlay(this.senses);
     this.gameAudio = new GameAudio(
       this.player,
       this.senses,
+      this.sensesOverlay,
       this.doors,
       this.house
     );
     this.gameAudio.setNanny(this.nanny);
-    this.sensesOverlay = new SensesOverlay(this.senses);
 
     this.unsubscribeUsed = this.connectDoors();
-    this.unsubscribeMadness = this.senses.eyes.on("madness", () =>
+    this.unsubscribeMadness = this.senses.on("madness", () =>
       this.experience.game.kill("madness")
     );
     this.setDebug();

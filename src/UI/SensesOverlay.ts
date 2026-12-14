@@ -4,6 +4,7 @@ import Experience from "../Experience/Experience";
 import type { GamePhase } from "../Game/Game";
 import type Senses from "../Game/Senses/Senses";
 import type SenseCover from "../Game/Senses/SenseCover";
+import EventEmitter from "../Utils/EventEmitter";
 import type Time from "../Utils/Time";
 
 type SenseName = "ears" | "mouth" | "eyes";
@@ -27,10 +28,12 @@ const SCREAMER_PATHS = [
 
 const VISIBLE_PHASES: readonly GamePhase[] = ["playing", "paused", "dying"];
 
-export default class SensesOverlay {
+export default class SensesOverlay extends EventEmitter<{
+  screamerEnd: void;
+}> {
   public readonly settings = {
     trembleBelow: 0.3,
-    flickersMax: 3,
+    flashFadeIn: 1,
     flashDuration: 0.15,
     afterimageOpacity: 0.45,
     afterimageMin: 2,
@@ -65,6 +68,7 @@ export default class SensesOverlay {
   private debugFolder: FolderApi | null = null;
 
   constructor(senses: Senses) {
+    super();
     const experience = new Experience();
     this.senses = senses;
     this.time = experience.time;
@@ -151,7 +155,7 @@ export default class SensesOverlay {
       expanded: false,
     });
     this.debugFolder.addBinding(s, "trembleBelow", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "flickersMax", { min: 0, max: 8, step: 1 });
+    this.debugFolder.addBinding(s, "flashFadeIn", { min: 0, max: 3 });
     this.debugFolder.addBinding(s, "flashDuration", { min: 0.02, max: 1 });
     this.debugFolder.addBinding(s, "afterimageOpacity", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "afterimageMin", { min: 0, max: 10 });
@@ -167,7 +171,9 @@ export default class SensesOverlay {
   }
 
   private onPhase(phase: GamePhase): void {
-    this.root.classList.toggle("is-visible", VISIBLE_PHASES.includes(phase));
+    const visible = VISIBLE_PHASES.includes(phase);
+    this.root.classList.toggle("is-visible", visible);
+    if (!visible) this.clearScreamers();
     if (phase !== "playing" && phase !== "paused") this.setShaking(false);
   }
 
@@ -189,19 +195,28 @@ export default class SensesOverlay {
 
     this.clearScreamers();
 
-    const timeline = gsap.timeline();
-    const flickers = Math.round(s.flickersMax * madness);
+    const timeline = gsap.timeline({ onComplete: this.onScreamerEnd });
     let time = 0;
-    for (let i = 0; i < flickers; i++) {
-      timeline
-        .set(flash, { opacity: intensity * 0.5 }, time)
-        .set(flash, { opacity: 0 }, time + 0.04);
-      time += 0.08 + Math.random() * 0.1;
-    }
 
     timeline
-      .set(flash, { opacity: intensity, scale: 1.04 }, time)
-      .to(flash, { scale: 1.12, duration: s.flashDuration, ease: "none" }, time)
+      .set(flash, { opacity: 0, scale: 1.04 }, time)
+      .to(
+        flash,
+        { opacity: intensity, duration: s.flashFadeIn, ease: "sine.inOut" },
+        time
+      )
+      .to(
+        flash,
+        {
+          scale: 1.12,
+          duration: s.flashFadeIn + s.flashDuration,
+          ease: "none",
+        },
+        time
+      );
+    time += s.flashFadeIn;
+
+    timeline
       .set(flash, { opacity: 0 }, time + s.flashDuration)
       .set(
         afterimage,
@@ -221,6 +236,11 @@ export default class SensesOverlay {
 
     this.screamerTimeline = timeline;
   }
+
+  private onScreamerEnd = (): void => {
+    this.screamerTimeline = null;
+    this.trigger("screamerEnd");
+  };
 
   private pickScreamer(): number {
     const count = this.flashes.length;
