@@ -48,7 +48,6 @@ export default class NavGraph {
   private estimate: Float64Array;
   private cameFrom: Int32Array;
   private state: Uint8Array;
-  private candidates: number[] = [];
 
   constructor(
     house: House,
@@ -197,7 +196,8 @@ export default class NavGraph {
   public isWalkable(
     from: THREE.Vector3,
     to: THREE.Vector3,
-    includeDoors = true
+    includeDoors = true,
+    roundCorners = false
   ): boolean {
     const { radius, height, maxStep } = this.agent;
     if (Math.abs(from.y - to.y) > maxStep) return false;
@@ -208,7 +208,8 @@ export default class NavGraph {
       radius,
       Math.min(from.y, to.y) + FEET_CLEARANCE,
       Math.max(from.y, to.y) + height,
-      includeDoors
+      includeDoors,
+      roundCorners
     );
   }
 
@@ -254,7 +255,8 @@ export default class NavGraph {
     for (let i = 0; i < this.waypoints.length; i++) {
       const point = this.waypoints[i].position;
       const distance = position.distanceToSquared(point);
-      if (distance > radiusSq || !this.isWalkable(position, point)) continue;
+      if (distance > radiusSq || !this.isWalkable(position, point, true, true))
+        continue;
       this.cost[i] = Math.sqrt(distance);
       this.state[i] = OPEN;
     }
@@ -322,23 +324,13 @@ export default class NavGraph {
     return false;
   }
 
-  public randomNeighbour(index: number, avoid: number): number {
-    this.candidates.length = 0;
-    for (const link of this.waypoints[index].links) {
-      if (this.isOpen(link) && link.to !== avoid) this.candidates.push(link.to);
-    }
-    if (this.candidates.length === 0) {
-      return this.waypoints[index].links.some(
-        (link) => link.to === avoid && this.isOpen(link)
-      )
-        ? avoid
-        : index;
-    }
-
-    return this.candidates[Math.floor(Math.random() * this.candidates.length)];
-  }
-
-  public findPath(from: number, to: number, out: number[]): boolean {
+  public findPath(
+    from: number | THREE.Vector3,
+    to: number,
+    out: number[],
+    blockedFrom = -1,
+    blockedTo = -1
+  ): boolean {
     out.length = 0;
     const count = this.waypoints.length;
     this.state.fill(0);
@@ -346,9 +338,21 @@ export default class NavGraph {
     this.cameFrom.fill(-1);
 
     const goal = this.waypoints[to].position;
-    this.cost[from] = 0;
-    this.estimate[from] = this.waypoints[from].position.distanceTo(goal);
-    this.state[from] = OPEN;
+    if (typeof from === "number") {
+      this.cost[from] = 0;
+      this.estimate[from] = this.waypoints[from].position.distanceTo(goal);
+      this.state[from] = OPEN;
+    } else {
+      for (let i = 0; i < count; i++) {
+        if (blockedFrom === -1 && i === blockedTo) continue;
+        const point = this.waypoints[i].position;
+        if (!this.isWalkable(from, point, true, true)) continue;
+        const cost = from.distanceTo(point);
+        this.cost[i] = cost;
+        this.estimate[i] = cost + point.distanceTo(goal);
+        this.state[i] = OPEN;
+      }
+    }
 
     for (;;) {
       let current = -1;
@@ -363,7 +367,12 @@ export default class NavGraph {
 
       this.state[current] = CLOSED;
       for (const link of this.waypoints[current].links) {
-        if (this.state[link.to] === CLOSED || !this.isOpen(link)) continue;
+        if (
+          this.state[link.to] === CLOSED ||
+          !this.isOpen(link) ||
+          (current === blockedFrom && link.to === blockedTo)
+        )
+          continue;
         const cost = this.cost[current] + link.cost;
         if (cost >= this.cost[link.to]) continue;
         if (

@@ -14,7 +14,7 @@ Done and merged into `dev`: input layer (keyboard, cabinet joysticks/buttons, P2
 
 Open PRs (check GitHub for the latest):
 
-- #35 nanny patrols room to room with a memory (Clario).
+- #41 nanny patrol follows an ordered circuit, checks nearby rooms after a noise and routes around open door leaves.
 - #32 doll vision post-process, #33 haunting after a screamer (Gautier).
 - #22 cabinet test build: **never merge**.
 - #2 `dev` → `main` release.
@@ -30,6 +30,7 @@ Still to do or to decide:
 - No physics engine. No checkpoint: death resets the whole run.
 - Both players hear the same sound (no headset). No visual feedback for tinnitus; tinnitus is permanent and whistles for the rest of the run.
 - Madness kills directly (no "hunt" state, no death by panic, no screamer staying on screen, no sound on wake-up).
+- Nanny patrol treats room order as a circuit. Randomness comes from inspection points and short pauses. A blocked leg gets one alternate route attempt before the next room.
 - Nanny: no Attack state. Listen kill has no grace time (rejected). "Kill only if audible" rejected. She only screams while patrolling.
 - Senses: binary thresholds for now; each sense has a reserve (empties while covered, refills uncovered, forced uncovered until 30 % when empty).
 - Wake-up: one eyelid slit (not two eyes), two failed blinks, the bedroom door closes during it.
