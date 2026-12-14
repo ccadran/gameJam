@@ -822,7 +822,7 @@ export default class Nanny extends EventEmitter<{
     this.acoustics.getLocalPanningOffset(this.object, this.stepSoundOffset);
     this.voice.play(
       "nannyStep",
-      audible.gain,
+      audible.stepGain,
       audible.cutoff,
       this.stepSoundOffset
     );

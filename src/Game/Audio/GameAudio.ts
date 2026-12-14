@@ -379,7 +379,7 @@ export default class GameAudio {
       OPEN_CUTOFF * (SONG_REAR_CUTOFF / OPEN_CUTOFF) ** rear
     );
     const transmission =
-      audible.gain * THREE.MathUtils.lerp(1, SONG_REAR_LEVEL, rear);
+      audible.songGain * THREE.MathUtils.lerp(1, SONG_REAR_LEVEL, rear);
     const now = this.audio.context.currentTime;
     if (this.songFilter && Math.abs(cutoff - this.songCutoff) >= 50) {
       this.songCutoff = cutoff;
