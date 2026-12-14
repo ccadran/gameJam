@@ -58,6 +58,10 @@ export default class Nanny extends EventEmitter<{
     listenDistance: 1.2,
     leaveRadius: 6,
     maxPause: 1.5,
+    // 0: any other room at random; higher: mostly the rooms she hasn't been to for longest
+    roomMemory: 2,
+    // Within this distance of a waypoint she starts bending towards the next one
+    cornerRadius: 1,
     waypointJitter: 0.25,
     arriveDistance: 0.3,
     doorReach: 1,
@@ -110,6 +114,10 @@ export default class Nanny extends EventEmitter<{
   private target = new THREE.Vector3();
   private lastWaypoint = -1;
   private previousWaypoint = -1;
+  private steer = new THREE.Vector3();
+  private patrolClock = 0;
+  private roomVisitedAt: Float64Array;
+  private roomWeights: Float64Array;
 
   private pauseTime = 0;
   private listenTime = 0;
@@ -144,6 +152,8 @@ export default class Nanny extends EventEmitter<{
       height: this.settings.height,
       maxStep: MAX_STEP,
     });
+    this.roomVisitedAt = new Float64Array(this.graph.rooms.length);
+    this.roomWeights = new Float64Array(this.graph.rooms.length);
     this.body = new NannyBody();
     this.object = this.body.instance;
     this.voice = new SoundEmitter(this.object);
@@ -205,6 +215,8 @@ export default class Nanny extends EventEmitter<{
     movement.addBinding(s, "twistMax", { min: 0, max: 90 });
     movement.addBinding(s, "twistSpeed", { min: 0.5, max: 20 });
     movement.addBinding(s, "maxPause", { min: 0, max: 5 });
+    movement.addBinding(s, "roomMemory", { min: 0, max: 5 });
+    movement.addBinding(s, "cornerRadius", { min: 0, max: 3 });
     movement.addBinding(s, "waypointJitter", { min: 0, max: 1 });
     movement.addBinding(s, "doorReach", { min: 0, max: 3 });
     movement.addBinding(s, "stuckDuration", { min: 0.2, max: 5 });
@@ -244,6 +256,8 @@ export default class Nanny extends EventEmitter<{
     this.pauseTime = 0;
     this.lastWaypoint = -1;
     this.previousWaypoint = -1;
+    this.patrolClock = 0;
+    this.roomVisitedAt.fill(0);
     this.state = "patrol";
     this.highlightState();
     this.scheduleScream();
@@ -347,19 +361,54 @@ export default class Nanny extends EventEmitter<{
   }
 
   private startPatrolLeg(): void {
-    if (this.lastWaypoint === -1) {
-      this.walkToNearestWaypoint();
-      return;
+    const from =
+      this.lastWaypoint === -1
+        ? this.graph.nearest(this.position)
+        : this.lastWaypoint;
+    if (from === -1) return;
+
+    this.hasDestination = false;
+    if (!this.findRoomPath(from)) {
+      this.path.length = 0;
+      this.path.push(this.graph.randomNeighbour(from, this.previousWaypoint));
+    }
+    if (this.path[0] === this.lastWaypoint) this.path.shift();
+    this.startPath();
+  }
+
+  // Another room, picked at random but weighted towards the ones she hasn't visited for a while
+  private findRoomPath(from: number): boolean {
+    const rooms = this.graph.rooms;
+    const weights = this.roomWeights;
+    const current = this.graph.waypoints[from].room;
+    let total = 0;
+    for (let i = 0; i < rooms.length; i++) {
+      const age = this.patrolClock - this.roomVisitedAt[i];
+      weights[i] =
+        i === current ? 0 : Math.pow(age + 1, this.settings.roomMemory);
+      total += weights[i];
     }
 
-    const next = this.graph.randomNeighbour(
-      this.lastWaypoint,
-      this.previousWaypoint
-    );
-    this.hasDestination = false;
-    this.path.length = 0;
-    this.path.push(next);
-    this.startPath();
+    while (total > 0) {
+      let pick = Math.random() * total;
+      let room = -1;
+      for (let i = 0; i < rooms.length; i++) {
+        if (weights[i] <= 0) continue;
+        room = i;
+        pick -= weights[i];
+        if (pick < 0) break;
+      }
+
+      const waypoints = rooms[room].waypoints;
+      const to = waypoints[Math.floor(Math.random() * waypoints.length)];
+      if (this.graph.findPath(from, to, this.path)) return true;
+
+      // Behind a locked door for now
+      total -= weights[room];
+      weights[room] = 0;
+    }
+
+    return false;
   }
 
   private startPath(): void {
@@ -391,6 +440,8 @@ export default class Nanny extends EventEmitter<{
     if (this.pathIndex < this.path.length) {
       this.previousWaypoint = this.lastWaypoint;
       this.lastWaypoint = this.path[this.pathIndex];
+      const room = this.graph.waypoints[this.lastWaypoint].room;
+      if (room !== -1) this.roomVisitedAt[room] = this.patrolClock;
     }
     this.pathIndex++;
     this.stuckTime = 0;
@@ -405,20 +456,45 @@ export default class Nanny extends EventEmitter<{
       return;
     }
 
-    this.pauseTime = Math.random() * this.settings.maxPause;
+    const inRoom =
+      this.lastWaypoint !== -1 &&
+      this.graph.waypoints[this.lastWaypoint].room !== -1;
+    this.pauseTime = inRoom ? Math.random() * this.settings.maxPause : 0;
     if (this.pauseTime === 0) this.startPatrolLeg();
   }
 
-  private skipAhead(): void {
+  private nextPoint(): THREE.Vector3 | null {
     const next = this.pathIndex + 1;
-    let point: THREE.Vector3 | null = null;
     if (next < this.path.length) {
-      point = this.graph.waypoints[this.path[next]].position;
-    } else if (this.hasDestination && next === this.path.length) {
-      point = this.destination;
+      return this.graph.waypoints[this.path[next]].position;
     }
+    if (this.hasDestination && next === this.path.length) {
+      return this.destination;
+    }
+    return null;
+  }
 
+  private skipAhead(): void {
+    const point = this.nextPoint();
     if (point && this.graph.isWalkable(this.position, point)) this.advance();
+  }
+
+  // Near a waypoint she already heads partly towards the next one, rounding the corner, as long as nothing is in the way
+  private steerPoint(): THREE.Vector3 {
+    const radius = this.settings.cornerRadius;
+    const distance = Math.hypot(
+      this.target.x - this.position.x,
+      this.target.z - this.position.z
+    );
+    if (distance >= radius) return this.target;
+
+    const next = this.nextPoint();
+    if (!next) return this.target;
+
+    this.steer.lerpVectors(this.target, next, 0.5 * (1 - distance / radius));
+    return this.graph.isWalkable(this.position, this.steer)
+      ? this.steer
+      : this.target;
   }
 
   public update(): void {
@@ -449,6 +525,7 @@ export default class Nanny extends EventEmitter<{
     } else {
       this.move(delta);
     }
+    this.patrolClock += delta;
 
     this.updateBody(delta);
 
@@ -503,16 +580,22 @@ export default class Nanny extends EventEmitter<{
 
   private move(delta: number): void {
     const s = this.settings;
-    const dx = this.target.x - this.position.x;
-    const dz = this.target.z - this.position.z;
     const finalLeg = this.hasDestination && this.pathIndex === this.path.length;
     const arriveDistance = finalLeg ? s.listenDistance : s.arriveDistance;
-    if (Math.hypot(dx, dz) <= arriveDistance) {
+    if (
+      Math.hypot(
+        this.target.x - this.position.x,
+        this.target.z - this.position.z
+      ) <= arriveDistance
+    ) {
       this.advance();
       return;
     }
 
     this.skipAhead();
+    const steer = this.steerPoint();
+    const dx = steer.x - this.position.x;
+    const dz = steer.z - this.position.z;
 
     const desiredYaw = Math.atan2(-dx, -dz);
     const turn =
