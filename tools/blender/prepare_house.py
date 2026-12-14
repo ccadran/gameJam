@@ -391,7 +391,8 @@ def align_walls(walls):
     """The art team's wall boxes are off by up to 3 cm where they meet: the step shows a sliver of a
     wall's end with a squashed wallpaper. Parallel faces facing the same way within
     WALL_ALIGN_TOLERANCE are snapped to one plane (area-weighted, so long walls barely move).
-    Wallpaper and plinth faces are aligned separately since the plinth stands proud of the wall."""
+    Wallpaper and plinth faces are aligned separately since the plinth stands proud of the wall.
+    Runs after the door holes are cut: coincident faces make the boolean cut leave the cutter behind."""
     faces = []
     for wall in walls:
         to_world = wall.matrix_world
@@ -626,9 +627,6 @@ def build():
         if name in bpy.data.objects:
             delete(bpy.data.objects[name])
 
-    align_walls(objects_in(WALL_COLLECTION))
-    bpy.context.view_layer.update()
-
     slots = {}
     for door_id, door in DOORS.items():
         slots[door_id] = opening_center(bpy.data.objects[door["marker"]], bpy.data.objects[door["wall"]])
@@ -646,6 +644,7 @@ def build():
         delete(bpy.data.objects[name])
 
     walls = objects_in(WALL_COLLECTION)
+    align_walls(walls)
     raise_walls(walls)
     bpy.context.view_layer.update()
     wall_colliders(walls, mat_helper, col_helpers)
