@@ -39,6 +39,17 @@ export default class Nanny extends EventEmitter<{
     patrolSpeed: 0.7,
     investigateSpeed: 0.9,
     turnSpeed: 160,
+    // How fast her turning speed builds up and dies down, instead of snapping
+    turnAcceleration: 5,
+    // Above 0 she keeps walking through a turn, on an arc, instead of pivoting
+    // on the spot: the higher, the wider the turn she still walks through
+    arcTurn: 0.35,
+    // Metres of walk cycle per radian, so her feet step while she pivots
+    pivotStride: 0.25,
+    // Her chest and head turn towards where she's going before her feet
+    twistAmount: 0.6,
+    twistMax: 50,
+    twistSpeed: 5,
     hearingRadius: 3.5,
     killRadius: 1.4,
     contactRadius: 0.5,
@@ -106,6 +117,9 @@ export default class Nanny extends EventEmitter<{
   private stepDistance = 0;
   private lean = 0;
   private speed = 0;
+  private turn = 0;
+  private yawVelocity = 0;
+  private twist = 0;
   private playerDistance = 0;
   private previousPosition = new THREE.Vector3();
   private footstepPosition = new THREE.Vector3();
@@ -184,6 +198,12 @@ export default class Nanny extends EventEmitter<{
     movement.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
     movement.addBinding(s, "investigateSpeed", { min: 0, max: 4 });
     movement.addBinding(s, "turnSpeed", { min: 10, max: 720, step: 1 });
+    movement.addBinding(s, "turnAcceleration", { min: 0.5, max: 30 });
+    movement.addBinding(s, "arcTurn", { min: 0, max: 1 });
+    movement.addBinding(s, "pivotStride", { min: 0, max: 1 });
+    movement.addBinding(s, "twistAmount", { min: 0, max: 1 });
+    movement.addBinding(s, "twistMax", { min: 0, max: 90 });
+    movement.addBinding(s, "twistSpeed", { min: 0.5, max: 20 });
     movement.addBinding(s, "maxPause", { min: 0, max: 5 });
     movement.addBinding(s, "waypointJitter", { min: 0, max: 1 });
     movement.addBinding(s, "doorReach", { min: 0, max: 3 });
@@ -214,6 +234,9 @@ export default class Nanny extends EventEmitter<{
     this.yaw = this.spawnYaw;
     this.lean = 0;
     this.speed = 0;
+    this.turn = 0;
+    this.yawVelocity = 0;
+    this.twist = 0;
     this.body.reset();
     this.stepDistance = 0;
     this.stuckTime = 0;
@@ -403,7 +426,7 @@ export default class Nanny extends EventEmitter<{
     const s = this.settings;
 
     if (this.frozen) {
-      this.speed = 0;
+      this.stand();
       this.updateBody(delta);
       return;
     }
@@ -411,7 +434,7 @@ export default class Nanny extends EventEmitter<{
     this.openDoorsAhead();
 
     if (this.state === "listen") {
-      this.speed = 0;
+      this.stand();
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
         this.setState("patrol");
@@ -420,7 +443,7 @@ export default class Nanny extends EventEmitter<{
         this.walkAwayFrom(this.destination);
       }
     } else if (this.pauseTime > 0) {
-      this.speed = 0;
+      this.stand();
       this.pauseTime -= delta;
       if (this.pauseTime <= 0) this.startPatrolLeg();
     } else {
@@ -445,19 +468,36 @@ export default class Nanny extends EventEmitter<{
     );
   }
 
+  private stand(): void {
+    this.speed = 0;
+    this.turn = 0;
+    this.yawVelocity = 0;
+  }
+
   private updateBody(delta: number): void {
     const s = this.settings;
     const leanTarget = this.state === "listen" ? 1 : 0;
     this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
+    const twistLimit = s.twistMax * THREE.MathUtils.DEG2RAD;
+    const twistTarget =
+      THREE.MathUtils.clamp(this.turn, -twistLimit, twistLimit) * s.twistAmount;
+    this.twist = THREE.MathUtils.damp(
+      this.twist,
+      twistTarget,
+      s.twistSpeed,
+      delta
+    );
+    const stepping = this.speed + Math.abs(this.yawVelocity) * s.pivotStride;
 
     let clip: NannyClip = "idle";
     if (this.state === "listen") clip = "listen";
-    else if (this.speed > WALKING_SPEED) clip = "walk";
-    this.body.animate(clip, this.speed, delta);
+    else if (stepping > WALKING_SPEED) clip = "walk";
+    this.body.animate(clip, stepping, delta);
     this.body.setPose(
       this.position,
       this.yaw,
-      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD
+      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD,
+      this.twist
     );
   }
 
@@ -480,10 +520,31 @@ export default class Nanny extends EventEmitter<{
         desiredYaw - this.yaw + Math.PI,
         Math.PI * 2
       ) - Math.PI;
-    const maxTurn = s.turnSpeed * THREE.MathUtils.DEG2RAD * delta;
-    this.yaw += THREE.MathUtils.clamp(turn, -maxTurn, maxTurn);
+    this.turn = turn;
+    const maxTurnSpeed = s.turnSpeed * THREE.MathUtils.DEG2RAD;
+    // Aims to close the angle in about a third of a second, eased in and out
+    const wantedTurnSpeed = THREE.MathUtils.clamp(
+      turn * 3,
+      -maxTurnSpeed,
+      maxTurnSpeed
+    );
+    this.yawVelocity = THREE.MathUtils.damp(
+      this.yawVelocity,
+      wantedTurnSpeed,
+      s.turnAcceleration,
+      delta
+    );
+    this.yaw += THREE.MathUtils.clamp(
+      this.yawVelocity * delta,
+      -Math.abs(turn),
+      Math.abs(turn)
+    );
 
-    const alignment = Math.max(0, Math.cos(turn));
+    const alignment = THREE.MathUtils.clamp(
+      (Math.cos(turn) + s.arcTurn) / (1 + s.arcTurn),
+      0,
+      1
+    );
     const speed =
       this.state === "investigate" ? s.investigateSpeed : s.patrolSpeed;
     const step = speed * alignment * delta;

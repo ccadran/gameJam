@@ -7,6 +7,14 @@ export type NannyClip = (typeof NANNY_CLIPS)[number];
 
 const LEAN_BONE = "mixamorigSpine";
 const LEAN_AXIS = new THREE.Vector3(1, 0, 0);
+const TWIST_AXIS = new THREE.Vector3(0, 1, 0);
+// Share of the twist each bone takes, from the waist up to the head
+const TWIST_BONES = [
+  ["mixamorigSpine1", 0.25],
+  ["mixamorigSpine2", 0.25],
+  ["mixamorigNeck", 0.2],
+  ["mixamorigHead", 0.3],
+] as const;
 
 export default class NannyBody {
   public instance: THREE.Object3D;
@@ -26,6 +34,7 @@ export default class NannyBody {
   private current: THREE.AnimationAction | null = null;
   private material: THREE.MeshStandardMaterial | null = null;
   private leanBone: THREE.Object3D;
+  private twistBones: { bone: THREE.Object3D; share: number }[];
 
   private leanQuaternion = new THREE.Quaternion();
   private parentQuaternion = new THREE.Quaternion();
@@ -49,6 +58,11 @@ export default class NannyBody {
     const leanBone = this.instance.getObjectByName(LEAN_BONE);
     if (!leanBone) throw new Error(`Nanny model has no ${LEAN_BONE} bone`);
     this.leanBone = leanBone;
+    this.twistBones = TWIST_BONES.map(([name, share]) => {
+      const bone = this.instance.getObjectByName(name);
+      if (!bone) throw new Error(`Nanny model has no ${name} bone`);
+      return { bone, share };
+    });
 
     this.mixer = new THREE.AnimationMixer(this.instance);
     for (const name of NANNY_CLIPS) {
@@ -97,15 +111,30 @@ export default class NannyBody {
     this.current = action;
   }
 
-  public setPose(position: THREE.Vector3, yaw: number, lean: number): void {
+  // lean bends the back forward, twist turns the chest and head (radians)
+  public setPose(
+    position: THREE.Vector3,
+    yaw: number,
+    lean: number,
+    twist = 0
+  ): void {
     this.instance.position.copy(position);
     this.instance.rotation.y = yaw;
-    if (lean !== 0) this.applyLean(lean);
+    if (lean !== 0) this.rotateInBody(this.leanBone, LEAN_AXIS, -lean);
+    if (twist !== 0) {
+      for (const { bone, share } of this.twistBones) {
+        this.rotateInBody(bone, TWIST_AXIS, twist * share);
+      }
+    }
   }
 
-  // Bends the back forward on top of the clip, around the body's own X axis
-  private applyLean(lean: number): void {
-    const parent = this.leanBone.parent!;
+  // On top of the clip, around an axis of the body's own frame
+  private rotateInBody(
+    bone: THREE.Object3D,
+    axis: THREE.Vector3,
+    angle: number
+  ): void {
+    const parent = bone.parent!;
     parent.updateWorldMatrix(true, false);
     parent.getWorldQuaternion(this.parentQuaternion);
     this.instance.getWorldQuaternion(this.instanceQuaternion);
@@ -113,10 +142,10 @@ export default class NannyBody {
     this.parentInverse.copy(this.parentQuaternion).invert();
 
     this.leanQuaternion
-      .setFromAxisAngle(LEAN_AXIS, -lean)
+      .setFromAxisAngle(axis, angle)
       .premultiply(this.parentInverse)
       .multiply(this.parentQuaternion);
-    this.leanBone.quaternion.premultiply(this.leanQuaternion);
+    bone.quaternion.premultiply(this.leanQuaternion);
   }
 
   public reset(): void {
