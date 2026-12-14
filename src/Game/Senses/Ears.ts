@@ -14,19 +14,26 @@ export default class Ears extends EventEmitter<{
   public cueDuration = 1.5;
   public screamDuration = 2.5;
 
+  public enabled = true;
   public phase: ScreamPhase = "idle";
   public tinnitus = false;
 
   private phaseTime = 0;
 
   public triggerScream(): void {
-    if (this.phase !== "idle") return;
+    if (!this.enabled || this.phase !== "idle") return;
 
     this.setPhase("cue");
     this.trigger("cue");
   }
 
   public update(value: number, delta: number): void {
+    if (!this.enabled) {
+      if (this.phase !== "idle") this.setPhase("idle");
+      this.tinnitus = false;
+      return;
+    }
+
     if (this.cover.update(value, delta)) this.trigger("exhausted");
 
     if (this.phase === "idle") return;

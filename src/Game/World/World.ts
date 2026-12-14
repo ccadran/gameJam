@@ -12,7 +12,7 @@ import ExitZone from "../Interactables/ExitZone";
 import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
-import type { FolderApi } from "tweakpane";
+import BalancingDebug from "./BalancingDebug";
 
 export default class World {
   experience: Experience;
@@ -29,7 +29,7 @@ export default class World {
   nanny: Nanny;
   gameAudio: GameAudio;
   sensesOverlay: SensesOverlay;
-  private difficultyFolder: FolderApi | null = null;
+  private balancingDebug: BalancingDebug;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
 
@@ -69,34 +69,13 @@ export default class World {
     this.unsubscribeMadness = this.senses.on("madness", () =>
       this.experience.game.kill("madness")
     );
-    this.setDebug();
-  }
-
-  // First folder of the panel: switches to make solo playtests easier
-  private setDebug(): void {
-    const ui = this.experience.debug.ui;
-    if (!ui) return;
-
-    this.difficultyFolder = ui.addFolder({
-      title: "Difficulty",
-      expanded: true,
-      index: 0,
-    });
-    const abilities = this.nanny.abilities;
-    for (const ability of Object.keys(
-      abilities
-    ) as (keyof typeof abilities)[]) {
-      this.difficultyFolder.addBinding(abilities, ability);
-    }
-    this.difficultyFolder.addBinding(this.senses.eyes, "enabled", {
-      label: "nightTerror",
-    });
-
-    const doors = { openAll: this.experience.debug.active };
-    this.doors.setOpenAll(doors.openAll);
-    this.difficultyFolder
-      .addBinding(doors, "openAll", { label: "openAllDoors" })
-      .on("change", ({ value }) => this.doors.setOpenAll(value));
+    this.balancingDebug = new BalancingDebug(
+      this.experience,
+      this.player,
+      this.nanny,
+      this.senses,
+      this.doors
+    );
   }
 
   private connectDoors(): () => void {
@@ -135,7 +114,7 @@ export default class World {
   }
 
   public destroy(): void {
-    this.difficultyFolder?.dispose();
+    this.balancingDebug.destroy();
     this.unsubscribeUsed();
     this.unsubscribeMadness();
     this.doors.destroy();

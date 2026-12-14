@@ -169,10 +169,8 @@ export default class Nanny extends EventEmitter<{
 
   private setDebug(): void {
     const debug = this.experience.debug;
-    if (!debug.active) return;
-
-    this.debugView = new NannyDebugView(this.graph);
-    this.debugHud = new NannyDebugHud();
+    if (debug.ui) this.debugView = new NannyDebugView(this.graph);
+    if (debug.active) this.debugHud = new NannyDebugHud();
 
     const ui = debug.ui;
     if (!ui) return;
