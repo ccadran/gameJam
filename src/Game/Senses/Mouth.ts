@@ -9,10 +9,10 @@ export default class Mouth extends EventEmitter<{ gasp: void }> {
   public fallSpeed = 0.2;
   public gaspDuration = 1.5;
 
-  public enabled = true;
   public breathing = 0;
   public gasping = false;
 
+  private breathingEnabled = true;
   private intensity = 0;
   private gaspTime = 0;
 
@@ -21,14 +21,18 @@ export default class Mouth extends EventEmitter<{ gasp: void }> {
     this.reset();
   }
 
-  public update(value: number, nannyNear: boolean, delta: number): void {
-    if (!this.enabled) {
-      this.breathing = 0;
-      this.gasping = false;
-      this.intensity = this.calmLevel;
-      return;
-    }
+  public get enabled(): boolean {
+    return this.breathingEnabled;
+  }
 
+  public set enabled(value: boolean) {
+    if (this.breathingEnabled === value) return;
+    this.breathingEnabled = value;
+    this.reset();
+  }
+
+  public update(value: number, nannyNear: boolean, delta: number): void {
+    if (!this.breathingEnabled) return;
     if (this.cover.update(value, delta)) {
       this.gasping = true;
       this.gaspTime = 0;
@@ -53,7 +57,7 @@ export default class Mouth extends EventEmitter<{ gasp: void }> {
   public reset(): void {
     this.cover.reset();
     this.intensity = this.calmLevel;
-    this.breathing = this.calmLevel;
+    this.breathing = this.breathingEnabled ? this.calmLevel : 0;
     this.gasping = false;
     this.gaspTime = 0;
   }

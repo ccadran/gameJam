@@ -152,6 +152,14 @@ export default class Door extends EventEmitter<{
     });
   }
 
+  public get acousticOpening(): number {
+    return Math.abs(this.swing.amount);
+  }
+
+  public getDoorwayCenter(target: THREE.Vector3): void {
+    target.copy(this.closedCenter);
+  }
+
   public open(
     from: THREE.Vector3 | null = null,
     duration = this.settings.swingDuration

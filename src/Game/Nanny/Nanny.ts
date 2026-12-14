@@ -9,6 +9,7 @@ import type Doors from "../Interactables/Doors";
 import type Door from "../Interactables/Door";
 import type Player from "../Player/Player";
 import type Senses from "../Senses/Senses";
+import type AcousticOcclusion from "../Audio/AcousticOcclusion";
 import SoundEmitter from "../../Audio/SoundEmitter";
 import NavGraph from "./NavGraph";
 import NannyBody, { type NannyClip } from "./NannyBody";
@@ -152,13 +153,16 @@ export default class Nanny extends EventEmitter<{
   private playerDistance = 0;
   private previousPosition = new THREE.Vector3();
   private footstepPosition = new THREE.Vector3();
+  private readonly acoustics: AcousticOcclusion;
+  private stepSoundOffset = new THREE.Vector3();
 
   constructor(
     house: House,
     collisions: Collisions,
     doors: Doors,
     player: Player,
-    senses: Senses
+    senses: Senses,
+    acoustics: AcousticOcclusion
   ) {
     super();
     this.experience = new Experience();
@@ -167,6 +171,7 @@ export default class Nanny extends EventEmitter<{
     this.doors = doors;
     this.player = player;
     this.senses = senses;
+    this.acoustics = acoustics;
 
     this.graph = new NavGraph(house, collisions, doors.doors, {
       radius: this.settings.radius,
@@ -267,10 +272,36 @@ export default class Nanny extends EventEmitter<{
       .on("click", () => this.reset());
   }
 
-  public reset(): void {
+  public setPlacementDebug(folder: FolderApi): void {
+    const controls = folder.addFolder({
+      title: "Nanny position",
+      expanded: true,
+    });
+    const pause = controls.addBinding(this, "frozen", {
+      label: "Pause movement",
+    });
+    const waypoints = this.graph.waypoints.filter(
+      (waypoint) => !waypoint.doorLane
+    );
+    if (waypoints.length === 0) return;
+
+    const selection = { waypoint: 0 };
+    controls.addBinding(selection, "waypoint", {
+      label: "Waypoint",
+      options: waypoints.map(({ id }, index) => ({ text: id, value: index })),
+    });
+    controls.addButton({ title: "Place nanny" }).on("click", () => {
+      this.frozen = true;
+      this.reset(waypoints[selection.waypoint].position);
+      this.acoustics.reset();
+      pause.refresh();
+    });
+  }
+
+  public reset(position = this.spawnPosition): void {
     this.voice.stop();
-    this.position.copy(this.spawnPosition);
-    this.previousPosition.copy(this.spawnPosition);
+    this.position.copy(position);
+    this.previousPosition.copy(position);
     this.yaw = this.spawnYaw;
     this.lean = 0;
     this.speed = 0;
@@ -315,7 +346,7 @@ export default class Nanny extends EventEmitter<{
   }
 
   public hear(position: THREE.Vector3, loudness: number): void {
-    if (loudness <= 0 || this.captureTime >= 0) return;
+    if (loudness <= 0 || this.frozen || this.captureTime >= 0) return;
 
     const distance = position.distanceTo(this.position);
     if (
@@ -328,7 +359,10 @@ export default class Nanny extends EventEmitter<{
       return;
     }
 
-    if (distance <= this.settings.hearingRadius * loudness) {
+    const transmission = this.acoustics.settings.hearing
+      ? this.acoustics.result.hearing
+      : 1;
+    if (distance <= this.settings.hearingRadius * loudness * transmission) {
       this.investigate(position);
     }
   }
@@ -599,7 +633,8 @@ export default class Nanny extends EventEmitter<{
     if (this.abilities.hearsBreathing) {
       this.hear(this.player.position, this.senses.mouth.breathing);
     }
-    if (this.captureTime < 0) this.checkPlayer();
+    if (this.captureTime < 0 && !this.experience.debug.acousticsUi)
+      this.checkPlayer();
     this.updateScream(delta);
 
     this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
@@ -827,9 +862,24 @@ export default class Nanny extends EventEmitter<{
 
     this.stepDistance = 0;
     this.footstepPosition.copy(this.position);
-    this.voice.play("nannyStep");
+    this.playFootstepSound();
     this.trigger("footstep", this.footstepPosition);
     this.debugHud?.step();
+  }
+
+  public getVoicePose(position: THREE.Vector3, forward: THREE.Vector3): void {
+    this.body.getVoicePose(position, forward);
+  }
+
+  public playFootstepSound(): void {
+    const { audible } = this.acoustics;
+    this.acoustics.getLocalPanningOffset(this.object, this.stepSoundOffset);
+    this.voice.play(
+      "nannyStep",
+      audible.stepGain,
+      audible.cutoff,
+      this.stepSoundOffset
+    );
   }
 
   // Only the doorways her way goes through: a door she pushed shut beside her stays shut

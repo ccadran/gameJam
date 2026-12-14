@@ -27,7 +27,7 @@ export default class House {
     this.unsubscribeDebugCamera = camera.on("debugCameraChange", (active) =>
       this.showCeilings(!active)
     );
-    if (this.experience.debug.active) this.frameDebugCamera();
+    if (camera.debugInstance) this.frameDebugCamera();
   }
 
   private setModel(): void {

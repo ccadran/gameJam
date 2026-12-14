@@ -19,6 +19,8 @@ export default class BalancingDebug {
   private senses: Senses;
   private doors: Doors;
   private folders: FolderApi[] = [];
+  private doorsState = { openAll: false };
+  private openAllBinding: { refresh(): void } | null = null;
   private copyButton: { title: string } | null = null;
   private copyResetTimer: number | null = null;
 
@@ -58,10 +60,10 @@ export default class BalancingDebug {
     folder.addBinding(this.senses.mouth, "enabled", { label: "mouth" });
     folder.addBinding(this.senses.ears, "enabled", { label: "ears" });
 
-    const doorsState = { openAll: this.experience.debug.active };
-    this.doors.setOpenAll(doorsState.openAll);
-    folder
-      .addBinding(doorsState, "openAll", { label: "openAllDoors" })
+    this.doorsState.openAll = this.experience.debug.active;
+    this.doors.setOpenAll(this.doorsState.openAll);
+    this.openAllBinding = folder
+      .addBinding(this.doorsState, "openAll", { label: "openAllDoors" })
       .on("change", ({ value }) => this.doors.setOpenAll(value));
 
     const abilities = this.nanny.abilities;
@@ -225,6 +227,13 @@ export default class BalancingDebug {
         this.copyResetTimer = null;
       }, 1500);
     }
+  }
+
+  public disableOpenAllDoors(): void {
+    if (!this.doorsState.openAll) return;
+    this.doorsState.openAll = false;
+    this.doors.setOpenAll(false);
+    this.openAllBinding?.refresh();
   }
 
   public destroy(): void {

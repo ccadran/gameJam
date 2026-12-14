@@ -27,7 +27,7 @@ export default class Camera extends EventEmitter<{
     this.debug = this.experience.debug;
 
     this.setInstance();
-    if (this.debug.ui) this.setDebugCamera();
+    if (this.debug.ui || this.debug.acousticsUi) this.setDebugCamera();
   }
 
   public get active(): THREE.PerspectiveCamera {
@@ -54,7 +54,7 @@ export default class Camera extends EventEmitter<{
     this.useDebugCamera = this.debug.active;
     this.controls.enabled = this.useDebugCamera;
 
-    this.debug.ui
+    (this.debug.acousticsUi ?? this.debug.ui)
       ?.addBinding(this, "useDebugCamera", {
         label: "debug camera",
         index: 0,
