@@ -47,6 +47,10 @@ export default class SoundEmitter {
     for (const voice of this.voices) if (voice.isPlaying) voice.stop();
   }
 
+  public fadeOut(fade: number): void {
+    for (const voice of this.voices) this.audio.stopVoice(voice, fade);
+  }
+
   // Speakers can't render front/back, so sounds behind the listener are dulled instead
   public update(
     listenerPosition: THREE.Vector3,

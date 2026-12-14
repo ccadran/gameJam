@@ -6,11 +6,12 @@ import type Time from "../../Utils/Time";
 import type House from "../World/House";
 import type Collisions from "../World/Collisions";
 import type Doors from "../Interactables/Doors";
+import type Door from "../Interactables/Door";
 import type Player from "../Player/Player";
 import type Senses from "../Senses/Senses";
 import SoundEmitter from "../../Audio/SoundEmitter";
 import NavGraph from "./NavGraph";
-import NannyBody from "./NannyBody";
+import NannyBody, { type NannyClip } from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
 import NannyDebugHud from "./NannyDebugHud";
 
@@ -21,6 +22,7 @@ const SOUND_RAY_HEIGHT = 1.5;
 const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
+const WALKING_SPEED = 0.05;
 const DEBUG_COLORS: Record<NannyState, string> = {
   patrol: "#2a8a3a",
   investigate: "#c07010",
@@ -37,6 +39,17 @@ export default class Nanny extends EventEmitter<{
     patrolSpeed: 0.7,
     investigateSpeed: 0.9,
     turnSpeed: 160,
+    // How fast her turning speed builds up and dies down, instead of snapping
+    turnAcceleration: 5,
+    // Above 0 she keeps walking through a turn, on an arc, instead of pivoting
+    // on the spot: the higher, the wider the turn she still walks through
+    arcTurn: 0.35,
+    // Metres of walk cycle per radian, so her feet step while she pivots
+    pivotStride: 0.25,
+    // Her chest and head turn towards where she's going before her feet
+    twistAmount: 0.6,
+    twistMax: 50,
+    twistSpeed: 5,
     hearingRadius: 3.5,
     killRadius: 1.4,
     contactRadius: 0.5,
@@ -71,6 +84,8 @@ export default class Nanny extends EventEmitter<{
   public nextScreamIn = 0;
   public readonly voice: SoundEmitter;
   public readonly object: THREE.Object3D;
+  // Debug: she stands still, deaf and harmless, to look at the clips
+  public frozen = false;
 
   private experience: Experience;
   private time: Time;
@@ -101,6 +116,10 @@ export default class Nanny extends EventEmitter<{
   private stuckTime = 0;
   private stepDistance = 0;
   private lean = 0;
+  private speed = 0;
+  private turn = 0;
+  private yawVelocity = 0;
+  private twist = 0;
   private playerDistance = 0;
   private previousPosition = new THREE.Vector3();
   private footstepPosition = new THREE.Vector3();
@@ -125,7 +144,7 @@ export default class Nanny extends EventEmitter<{
       height: this.settings.height,
       maxStep: MAX_STEP,
     });
-    this.body = new NannyBody(this.settings.height);
+    this.body = new NannyBody();
     this.object = this.body.instance;
     this.voice = new SoundEmitter(this.object);
     this.setSpawn(house);
@@ -179,6 +198,12 @@ export default class Nanny extends EventEmitter<{
     movement.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
     movement.addBinding(s, "investigateSpeed", { min: 0, max: 4 });
     movement.addBinding(s, "turnSpeed", { min: 10, max: 720, step: 1 });
+    movement.addBinding(s, "turnAcceleration", { min: 0.5, max: 30 });
+    movement.addBinding(s, "arcTurn", { min: 0, max: 1 });
+    movement.addBinding(s, "pivotStride", { min: 0, max: 1 });
+    movement.addBinding(s, "twistAmount", { min: 0, max: 1 });
+    movement.addBinding(s, "twistMax", { min: 0, max: 90 });
+    movement.addBinding(s, "twistSpeed", { min: 0.5, max: 20 });
     movement.addBinding(s, "maxPause", { min: 0, max: 5 });
     movement.addBinding(s, "waypointJitter", { min: 0, max: 1 });
     movement.addBinding(s, "doorReach", { min: 0, max: 3 });
@@ -193,6 +218,10 @@ export default class Nanny extends EventEmitter<{
       .addButton({ title: "Scream now" })
       .on("click", () => (this.nextScreamIn = 0));
 
+    const animation = this.debugFolder.addFolder({ title: "Animation" });
+    animation.addBinding(this, "frozen", { label: "freeze AI" });
+    this.body.setDebug(animation);
+
     this.debugFolder
       .addButton({ title: "Reset nanny" })
       .on("click", () => this.reset());
@@ -204,6 +233,11 @@ export default class Nanny extends EventEmitter<{
     this.previousPosition.copy(this.spawnPosition);
     this.yaw = this.spawnYaw;
     this.lean = 0;
+    this.speed = 0;
+    this.turn = 0;
+    this.yawVelocity = 0;
+    this.twist = 0;
+    this.body.reset();
     this.stepDistance = 0;
     this.stuckTime = 0;
     this.listenTime = 0;
@@ -391,9 +425,16 @@ export default class Nanny extends EventEmitter<{
     const delta = this.time.delta;
     const s = this.settings;
 
+    if (this.frozen) {
+      this.stand();
+      this.updateBody(delta);
+      return;
+    }
+
     this.openDoorsAhead();
 
     if (this.state === "listen") {
+      this.stand();
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
         this.setState("patrol");
@@ -402,19 +443,14 @@ export default class Nanny extends EventEmitter<{
         this.walkAwayFrom(this.destination);
       }
     } else if (this.pauseTime > 0) {
+      this.stand();
       this.pauseTime -= delta;
       if (this.pauseTime <= 0) this.startPatrolLeg();
     } else {
       this.move(delta);
     }
 
-    const leanTarget = this.state === "listen" ? 1 : 0;
-    this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
-    this.body.setPose(
-      this.position,
-      this.yaw,
-      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD
-    );
+    this.updateBody(delta);
 
     if (this.abilities.hearsBreathing) {
       this.hear(this.player.position, this.senses.mouth.breathing);
@@ -429,6 +465,39 @@ export default class Nanny extends EventEmitter<{
       s.hearingRadius,
       s.killRadius,
       this.nextScreamIn
+    );
+  }
+
+  private stand(): void {
+    this.speed = 0;
+    this.turn = 0;
+    this.yawVelocity = 0;
+  }
+
+  private updateBody(delta: number): void {
+    const s = this.settings;
+    const leanTarget = this.state === "listen" ? 1 : 0;
+    this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
+    const twistLimit = s.twistMax * THREE.MathUtils.DEG2RAD;
+    const twistTarget =
+      THREE.MathUtils.clamp(this.turn, -twistLimit, twistLimit) * s.twistAmount;
+    this.twist = THREE.MathUtils.damp(
+      this.twist,
+      twistTarget,
+      s.twistSpeed,
+      delta
+    );
+    const stepping = this.speed + Math.abs(this.yawVelocity) * s.pivotStride;
+
+    let clip: NannyClip = "idle";
+    if (this.state === "listen") clip = "listen";
+    else if (stepping > WALKING_SPEED) clip = "walk";
+    this.body.animate(clip, stepping, delta);
+    this.body.setPose(
+      this.position,
+      this.yaw,
+      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD,
+      this.twist
     );
   }
 
@@ -451,10 +520,31 @@ export default class Nanny extends EventEmitter<{
         desiredYaw - this.yaw + Math.PI,
         Math.PI * 2
       ) - Math.PI;
-    const maxTurn = s.turnSpeed * THREE.MathUtils.DEG2RAD * delta;
-    this.yaw += THREE.MathUtils.clamp(turn, -maxTurn, maxTurn);
+    this.turn = turn;
+    const maxTurnSpeed = s.turnSpeed * THREE.MathUtils.DEG2RAD;
+    // Aims to close the angle in about a third of a second, eased in and out
+    const wantedTurnSpeed = THREE.MathUtils.clamp(
+      turn * 3,
+      -maxTurnSpeed,
+      maxTurnSpeed
+    );
+    this.yawVelocity = THREE.MathUtils.damp(
+      this.yawVelocity,
+      wantedTurnSpeed,
+      s.turnAcceleration,
+      delta
+    );
+    this.yaw += THREE.MathUtils.clamp(
+      this.yawVelocity * delta,
+      -Math.abs(turn),
+      Math.abs(turn)
+    );
 
-    const alignment = Math.max(0, Math.cos(turn));
+    const alignment = THREE.MathUtils.clamp(
+      (Math.cos(turn) + s.arcTurn) / (1 + s.arcTurn),
+      0,
+      1
+    );
     const speed =
       this.state === "investigate" ? s.investigateSpeed : s.patrolSpeed;
     const step = speed * alignment * delta;
@@ -479,6 +569,7 @@ export default class Nanny extends EventEmitter<{
       this.position.z - this.previousPosition.z
     );
     this.previousPosition.copy(this.position);
+    this.speed = delta > 0 ? moved / delta : 0;
     this.updateStuck(moved, step, delta);
     this.updateFootsteps(moved);
   }
@@ -487,10 +578,61 @@ export default class Nanny extends EventEmitter<{
   private updateStuck(moved: number, expected: number, delta: number): void {
     if (expected > 0 && moved < expected * STUCK_RATIO) {
       this.stuckTime += delta;
-      if (this.stuckTime >= this.settings.stuckDuration) this.advance();
+      if (this.stuckTime >= this.settings.stuckDuration) this.unstick();
     } else {
       this.stuckTime = 0;
     }
+  }
+
+  private unstick(): void {
+    this.stuckTime = 0;
+    if (this.closeBlockingDoor()) return;
+
+    if (this.state === "investigate") {
+      // Cut off from the noise itself (e.g. furniture): listen from here rather than repath forever
+      if (this.pathIndex >= this.path.length) this.arrive();
+      else this.repathTo(this.destination);
+      return;
+    }
+
+    // advance() would count the unreached waypoint as visited and send her straight at its neighbours, through walls
+    this.lastWaypoint = -1;
+    this.previousWaypoint = -1;
+    this.walkToNearestWaypoint();
+  }
+
+  // An open leaf lying across her way: she pushes it shut, as she isn't walking through that doorway
+  private closeBlockingDoor(): boolean {
+    for (const door of this.doors.doors) {
+      if (!door.isOpen || door.holdOpen) continue;
+      if (door.isCrossedBy(this.position, this.target)) continue;
+      if (this.crossesLeaf(door)) {
+        door.close();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private crossesLeaf(door: Door): boolean {
+    return (
+      door.collider !== null &&
+      Math.abs(door.aimPoint.y - this.position.y) <= this.settings.height &&
+      this.collisions.segmentCrosses(
+        door.collider,
+        this.position,
+        this.target,
+        this.settings.radius
+      )
+    );
+  }
+
+  private repathTo(destination: THREE.Vector3): void {
+    this.path.length = 0;
+    const from = this.graph.nearest(this.position);
+    const to = this.graph.nearest(destination);
+    if (from !== -1 && to !== -1) this.graph.findPath(from, to, this.path);
+    this.startPath();
   }
 
   private updateFootsteps(moved: number): void {
@@ -504,19 +646,19 @@ export default class Nanny extends EventEmitter<{
     this.debugHud?.step();
   }
 
+  // Only the doorways her way goes through: a door she pushed shut beside her stays shut
   private openDoorsAhead(): void {
     const reach = this.settings.doorReach;
-    const forwardX = -Math.sin(this.yaw);
-    const forwardZ = -Math.cos(this.yaw);
     for (const door of this.doors.doors) {
       if (door.isLocked || door.isOpen) continue;
       const dx = door.aimPoint.x - this.position.x;
       const dz = door.aimPoint.z - this.position.z;
-      if (dx * forwardX + dz * forwardZ <= 0) continue;
+      if (dx * dx + dz * dz > reach * reach) continue;
       if (Math.abs(door.aimPoint.y - this.position.y) > this.settings.height) {
         continue;
       }
-      if (dx * dx + dz * dz <= reach * reach) door.open(this.position);
+      if (door.isCrossedBy(this.position, this.target))
+        door.open(this.position);
     }
   }
 

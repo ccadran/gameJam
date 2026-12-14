@@ -6,9 +6,11 @@ export default class Debug {
 
   constructor() {
     this.active = window.location.hash === "#debug";
-    if (!this.active) return;
 
+    // Always built so H can show it on any build; #debug only opens it at
+    // start and turns on the debug-only helpers (camera, nanny HUD...)
     this.ui = new Pane({ title: "Debug" });
+    this.ui.hidden = !this.active;
     window.addEventListener("keydown", this.onKeyDown);
   }
 
