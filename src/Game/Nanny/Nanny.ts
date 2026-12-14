@@ -37,7 +37,7 @@ export default class Nanny extends EventEmitter<{
 }> {
   public readonly settings = {
     height: 1.9,
-    radius: 0.3,
+    radius: 0.2,
     patrolSpeed: 0.7,
     investigateSpeed: 0.9,
     turnSpeed: 160,
