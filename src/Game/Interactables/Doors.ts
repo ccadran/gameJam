@@ -8,7 +8,7 @@ const PREFIX = "DOOR_";
 
 export default class Doors {
   doors: Door[] = [];
-  settings: DoorSettings = { swingDuration: 1.2 };
+  settings: DoorSettings = { swingDuration: 0.27 };
   openAll = false;
 
   private byId = new Map<string, Door>();
