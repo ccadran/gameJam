@@ -114,7 +114,6 @@ DECALS = {
     "bedroom_scratches": ("scratches", -3.62, 3.6, 0.9, -1, 0, 0.25, 0.35, 0.85),
     "bedroom_mold": ("mold", -5.45, 5.5, TOP, 1, 0, 0.6, 0.62, 0.7),
     "hall_handprints": ("handprints", -5.45, 2.2, 0.95, 1, 0, 0.3, 0.33, 0.65),
-    "hall_torn": ("torn", -5.45, 0.8, 1.3, 1, 0, 0.45, 0.76, 0.9),
     "bathroom_drips": ("drips", 2.41, 4.8, TOP, -1, 0, 0.7, 1.07, 0.6),
     "bathroom_mold": ("mold", -0.4, 6.0, TOP, 0, -1, 0.6, 0.62, 0.7),
     "kitchen_grime": ("grime", 0.8, -2.94, 0.42, 0, 1, 1.0, 0.43, 0.65),
@@ -682,6 +681,8 @@ def build():
 
 def save_and_export():
     source = Path(bpy.data.filepath)
+    # Self-contained, so the game file can be handed back to the art team as is
+    bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=str(source.with_name(f"{source.stem}_game.blend")), copy=True)
     OUTPUT_GLB.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
