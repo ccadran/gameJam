@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import Experience from "../../Experience/Experience";
+import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
 const DEBUG_VIEW_HEIGHT_RATIO = 0.6;
@@ -9,6 +10,7 @@ export default class House {
   scene: THREE.Scene;
   instance!: THREE.Group;
   ceilings: THREE.Object3D[];
+  surfaceTuning: SurfaceTuning;
   private unsubscribeDebugCamera: () => void;
 
   constructor() {
@@ -17,6 +19,7 @@ export default class House {
 
     this.setModel();
     this.hideHelpers();
+    this.surfaceTuning = new SurfaceTuning(this.instance);
     this.ceilings = this.findByPrefix("CEILING_");
 
     const camera = this.experience.camera;
@@ -28,8 +31,28 @@ export default class House {
   }
 
   private setModel(): void {
-    this.instance = this.experience.resources.getGLTF("testWorld").scene;
+    this.instance = this.experience.resources.getGLTF("house").scene;
+    this.setAnisotropy();
     this.scene.add(this.instance);
+  }
+
+  // Without it, walls and floors seen at a grazing angle (most of a first-person view) blur
+  private setAnisotropy(): void {
+    const anisotropy =
+      this.experience.renderer.instance.capabilities.getMaxAnisotropy();
+    this.instance.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+
+      const materials = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      for (const material of materials) {
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) value.anisotropy = anisotropy;
+        }
+      }
+    });
   }
 
   private hideHelpers(): void {
@@ -73,6 +96,7 @@ export default class House {
 
   public destroy(): void {
     this.unsubscribeDebugCamera();
+    this.surfaceTuning.destroy();
     this.scene.remove(this.instance);
   }
 }
