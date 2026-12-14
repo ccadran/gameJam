@@ -50,7 +50,7 @@ export default class BalancingDebug {
     const folder = ui.addFolder({
       title: "Abilities",
       expanded: true,
-      index: 1,
+      index: 2,
     });
     this.folders.push(folder);
 
@@ -76,7 +76,7 @@ export default class BalancingDebug {
     const folder = ui.addFolder({
       title: "Nanny Radii",
       expanded: true,
-      index: 2,
+      index: 3,
     });
     this.folders.push(folder);
 
@@ -109,7 +109,7 @@ export default class BalancingDebug {
     const folder = ui.addFolder({
       title: "Senses & Reserves",
       expanded: true,
-      index: 3,
+      index: 4,
     });
     this.folders.push(folder);
 
