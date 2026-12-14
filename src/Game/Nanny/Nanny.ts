@@ -15,7 +15,7 @@ import NannyBody, { type NannyClip } from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
 import NannyDebugHud from "./NannyDebugHud";
 
-export type NannyState = "patrol" | "investigate" | "listen" | "search";
+export type NannyState = "patrol" | "investigate" | "listen";
 
 const FEET_CLEARANCE = 0.05;
 const SOUND_RAY_HEIGHT = 1.5;
@@ -23,12 +23,10 @@ const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
 const WALKING_SPEED = 0.05;
-const DOOR_LANE_ARRIVAL = 0.08;
 const DEBUG_COLORS: Record<NannyState, string> = {
   patrol: "#2a8a3a",
   investigate: "#c07010",
   listen: "#c01010",
-  search: "#9970cf",
 };
 
 export default class Nanny extends EventEmitter<{
@@ -58,9 +56,7 @@ export default class Nanny extends EventEmitter<{
     stepLoudness: 0.8,
     listenDuration: 3,
     listenDistance: 1.2,
-    searchRadius: 6,
-    searchRooms: 2,
-    searchDuration: 15,
+    leaveRadius: 6,
     maxPause: 1.5,
     // 0: any other room at random; higher: mostly the rooms she hasn't been to for longest
     roomMemory: 2,
@@ -122,9 +118,6 @@ export default class Nanny extends EventEmitter<{
   private patrolClock = 0;
   private roomVisitedAt: Float64Array;
   private roomWeights: Float64Array;
-  private searchedRooms: Uint8Array;
-  private searchRemaining = 0;
-  private searchRoomsRemaining = 0;
 
   private pauseTime = 0;
   private listenTime = 0;
@@ -161,7 +154,6 @@ export default class Nanny extends EventEmitter<{
     });
     this.roomVisitedAt = new Float64Array(this.graph.rooms.length);
     this.roomWeights = new Float64Array(this.graph.rooms.length);
-    this.searchedRooms = new Uint8Array(this.graph.rooms.length);
     this.body = new NannyBody();
     this.object = this.body.instance;
     this.voice = new SoundEmitter(this.object);
@@ -208,9 +200,7 @@ export default class Nanny extends EventEmitter<{
     hearing.addBinding(s, "stepLoudness", { min: 0, max: 2 });
     hearing.addBinding(s, "listenDuration", { min: 0, max: 10 });
     hearing.addBinding(s, "listenDistance", { min: 0.3, max: 3 });
-    hearing.addBinding(s, "searchRadius", { min: 0, max: 15 });
-    hearing.addBinding(s, "searchRooms", { min: 0, max: 5, step: 1 });
-    hearing.addBinding(s, "searchDuration", { min: 0, max: 30 });
+    hearing.addBinding(s, "leaveRadius", { min: 0, max: 15 });
 
     const movement = this.debugFolder.addFolder({ title: "Movement" });
     movement.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
@@ -351,51 +341,22 @@ export default class Nanny extends EventEmitter<{
     this.startPath();
   }
 
-  private startSearch(): void {
-    this.searchedRooms.fill(0);
-    const nearNoise = this.graph.nearest(this.destination);
-    const noiseRoom = this.graph.waypoints[nearNoise]?.room ?? -1;
-    if (noiseRoom !== -1) this.searchedRooms[noiseRoom] = 1;
-    this.searchRemaining = this.settings.searchDuration;
-    this.searchRoomsRemaining = this.settings.searchRooms;
-    this.hasDestination = false;
-    this.lastWaypoint = -1;
-    this.previousWaypoint = -1;
-    this.searchNextRoom();
-  }
-
-  private searchNextRoom(): void {
-    this.pauseTime = 0;
-    const radius = this.settings.searchRadius;
-    if (
-      this.searchRoomsRemaining <= 0 ||
-      this.searchRemaining <= 0 ||
-      radius <= 0 ||
-      !this.graph.findNearbyRoomPath(
-        this.position,
-        this.destination,
-        radius,
-        this.searchedRooms,
-        this.path
-      )
-    ) {
-      this.resumePatrol();
+  // After a silent listen the nearest waypoint is often behind the doll: leave on the far side of the noise
+  private walkAwayFrom(noise: THREE.Vector3): void {
+    const away = this.graph.farthestReachable(
+      this.position,
+      noise,
+      this.settings.leaveRadius
+    );
+    if (away === -1) {
+      this.walkToNearestWaypoint();
       return;
     }
 
-    const room = this.graph.waypoints[this.path[this.path.length - 1]].room;
-    this.searchedRooms[room] = 1;
-    this.searchRoomsRemaining--;
-    this.setState("search");
+    this.hasDestination = false;
+    this.path.length = 0;
+    this.path.push(away);
     this.startPath();
-  }
-
-  private resumePatrol(): void {
-    this.setState("patrol");
-    this.pauseTime = 0;
-    this.lastWaypoint = -1;
-    this.previousWaypoint = -1;
-    this.startPatrolLeg();
   }
 
   private startPatrolLeg(): void {
@@ -458,13 +419,11 @@ export default class Nanny extends EventEmitter<{
   private aimAtCurrentPoint(): boolean {
     if (this.pathIndex < this.path.length) {
       const waypoint = this.graph.waypoints[this.path[this.pathIndex]];
+      const angle = Math.random() * Math.PI * 2;
+      const offset = this.settings.waypointJitter * Math.sqrt(Math.random());
       this.target.copy(waypoint.position);
-      if (this.state !== "search" && !waypoint.doorLane) {
-        const angle = Math.random() * Math.PI * 2;
-        const offset = this.settings.waypointJitter * Math.sqrt(Math.random());
-        this.target.x += Math.cos(angle) * offset;
-        this.target.z += Math.sin(angle) * offset;
-      }
+      this.target.x += Math.cos(angle) * offset;
+      this.target.z += Math.sin(angle) * offset;
       return true;
     }
 
@@ -493,12 +452,6 @@ export default class Nanny extends EventEmitter<{
     if (this.state === "investigate") {
       this.listenTime = 0;
       this.setState("listen");
-      return;
-    }
-
-    if (this.state === "search") {
-      this.pauseTime = this.settings.listenDuration;
-      if (this.pauseTime === 0) this.searchNextRoom();
       return;
     }
 
@@ -553,26 +506,21 @@ export default class Nanny extends EventEmitter<{
       return;
     }
 
-    if (this.state === "search") {
-      this.searchRemaining -= delta;
-      if (this.searchRemaining <= 0) this.resumePatrol();
-    }
-
     this.openDoorsAhead();
 
     if (this.state === "listen") {
       this.stand();
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
-        this.startSearch();
+        this.setState("patrol");
+        this.lastWaypoint = -1;
+        this.previousWaypoint = -1;
+        this.walkAwayFrom(this.destination);
       }
     } else if (this.pauseTime > 0) {
       this.stand();
       this.pauseTime -= delta;
-      if (this.pauseTime <= 0) {
-        if (this.state === "search") this.searchNextRoom();
-        else this.startPatrolLeg();
-      }
+      if (this.pauseTime <= 0) this.startPatrolLeg();
     } else {
       this.move(delta);
     }
@@ -618,12 +566,8 @@ export default class Nanny extends EventEmitter<{
     const stepping = this.speed + Math.abs(this.yawVelocity) * s.pivotStride;
 
     let clip: NannyClip = "idle";
-    if (
-      this.state === "listen" ||
-      (this.state === "search" && this.pauseTime > 0)
-    ) {
-      clip = "listen";
-    } else if (stepping > WALKING_SPEED) clip = "walk";
+    if (this.state === "listen") clip = "listen";
+    else if (stepping > WALKING_SPEED) clip = "walk";
     this.body.animate(clip, stepping, delta);
     this.body.setPose(
       this.position,
@@ -636,12 +580,7 @@ export default class Nanny extends EventEmitter<{
   private move(delta: number): void {
     const s = this.settings;
     const finalLeg = this.hasDestination && this.pathIndex === this.path.length;
-    const waypoint = this.graph.waypoints[this.path[this.pathIndex]];
-    const arriveDistance = finalLeg
-      ? s.listenDistance
-      : waypoint?.doorLane
-        ? Math.min(s.arriveDistance, DOOR_LANE_ARRIVAL)
-        : s.arriveDistance;
+    const arriveDistance = finalLeg ? s.listenDistance : s.arriveDistance;
     if (
       Math.hypot(
         this.target.x - this.position.x,
@@ -735,11 +674,6 @@ export default class Nanny extends EventEmitter<{
       // Cut off from the noise itself (e.g. furniture): listen from here rather than repath forever
       if (this.pathIndex >= this.path.length) this.arrive();
       else this.repathTo(this.destination);
-      return;
-    }
-
-    if (this.state === "search") {
-      this.searchNextRoom();
       return;
     }
 
