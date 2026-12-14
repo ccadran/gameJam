@@ -81,6 +81,12 @@ export default class BalancingDebug {
     this.folders.push(folder);
 
     const s = this.nanny.settings;
+    folder.addBinding(s, "radius", {
+      label: "Collision radius (m)",
+      min: 0.05,
+      max: 0.6,
+      step: 0.01,
+    });
     folder.addBinding(s, "hearingRadius", { min: 0, max: 20 });
     folder.addBinding(s, "killRadius", { min: 0, max: 10 });
     folder.addBinding(s, "contactRadius", { min: 0.1, max: 2 });
@@ -153,6 +159,7 @@ export default class BalancingDebug {
 
     const payload = {
       nanny: {
+        radius: n.radius,
         hearingRadius: n.hearingRadius,
         killRadius: n.killRadius,
         contactRadius: n.contactRadius,
