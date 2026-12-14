@@ -91,7 +91,9 @@ export default class BalancingDebug {
     folder.addBinding(s, "killRadius", { min: 0, max: 10 });
     folder.addBinding(s, "contactRadius", { min: 0.1, max: 2 });
     folder.addBinding(s, "listenDistance", { min: 0.3, max: 3 });
-    folder.addBinding(s, "leaveRadius", { min: 0, max: 15 });
+    folder.addBinding(s, "searchRadius", { min: 0, max: 15 });
+    folder.addBinding(s, "searchRooms", { min: 0, max: 5, step: 1 });
+    folder.addBinding(s, "searchDuration", { min: 0, max: 30 });
 
     const speeds = folder.addFolder({
       title: "Speeds & Timings",
@@ -164,7 +166,9 @@ export default class BalancingDebug {
         killRadius: n.killRadius,
         contactRadius: n.contactRadius,
         listenDistance: n.listenDistance,
-        leaveRadius: n.leaveRadius,
+        searchRadius: n.searchRadius,
+        searchRooms: n.searchRooms,
+        searchDuration: n.searchDuration,
         patrolSpeed: n.patrolSpeed,
         investigateSpeed: n.investigateSpeed,
         listenDuration: n.listenDuration,
