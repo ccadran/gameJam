@@ -15,6 +15,7 @@ import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
 import BalancingDebug from "./BalancingDebug";
+import MadnessDebug from "./MadnessDebug";
 
 export default class World {
   experience: Experience;
@@ -33,6 +34,7 @@ export default class World {
   gameAudio: GameAudio;
   sensesOverlay: SensesOverlay;
   private balancingDebug: BalancingDebug;
+  private madnessDebug: MadnessDebug;
   private acousticsFolder: FolderApi | null = null;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
@@ -88,6 +90,7 @@ export default class World {
       this.doors
     );
     this.setAcousticsDebug();
+    this.madnessDebug = new MadnessDebug(this.experience, this);
   }
 
   private setAcousticsDebug(): void {
@@ -173,6 +176,7 @@ export default class World {
   }
 
   public destroy(): void {
+    this.madnessDebug.destroy();
     this.balancingDebug.destroy();
     this.acousticsFolder?.dispose();
     this.unsubscribeUsed();
