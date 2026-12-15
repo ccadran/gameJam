@@ -74,7 +74,7 @@ export default class Nanny extends EventEmitter<{
     listenCaptureGrace: 0.3,
     listenDistance: 1.2,
     searchRadius: 6,
-    searchRooms: 2,
+    searchRooms: 0,
     searchDuration: 15,
     maxPause: 1.5,
     // Within this distance of a waypoint she starts bending towards the next one
@@ -617,7 +617,8 @@ export default class Nanny extends EventEmitter<{
       this.stand();
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
-        this.startSearch();
+        if (s.searchRooms > 0) this.startSearch();
+        else this.resumePatrol();
       }
     } else if (this.pauseTime > 0) {
       this.stand();
