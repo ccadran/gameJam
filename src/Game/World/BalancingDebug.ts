@@ -101,6 +101,12 @@ export default class BalancingDebug {
     speeds.addBinding(s, "patrolSpeed", { min: 0, max: 4 });
     speeds.addBinding(s, "investigateSpeed", { min: 0, max: 4 });
     speeds.addBinding(s, "listenDuration", { min: 0, max: 10 });
+    speeds.addBinding(s, "listenCaptureGrace", {
+      label: "Listen grace (s)",
+      min: 0,
+      max: 2,
+      step: 0.05,
+    });
     speeds.addBinding(s, "stepLoudness", { min: 0, max: 2 });
     speeds.addBinding(s, "screamMinInterval", { min: 1, max: 120 });
     speeds.addBinding(s, "screamMaxInterval", { min: 1, max: 120 });
@@ -168,6 +174,7 @@ export default class BalancingDebug {
         patrolSpeed: n.patrolSpeed,
         investigateSpeed: n.investigateSpeed,
         listenDuration: n.listenDuration,
+        listenCaptureGrace: n.listenCaptureGrace,
         stepLoudness: n.stepLoudness,
         screamMinInterval: n.screamMinInterval,
         screamMaxInterval: n.screamMaxInterval,
