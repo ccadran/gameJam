@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HUSH — Test des sens</title>
+  </head>
+  <body>
+    <canvas id="house-view"></canvas>
+    <div id="mouth-effect" class="mouth-cover" aria-hidden="true"></div>
+    <div id="ears-effect" class="ears-cover" aria-hidden="true"></div>
+    <div id="cloth" class="eye-wrap" aria-hidden="true">
+      <div class="eye-wrap__side">
+        <div class="eye-wrap__fabric"></div>
+      </div>
+      <div class="eye-wrap__side eye-wrap__side--right">
+        <div class="eye-wrap__fabric"></div>
+      </div>
+    </div>
+    <section id="controls" aria-label="Prévisualisation des sens">
+      <button id="css" type="button" aria-pressed="true">CSS</button>
+      <button id="mesh" type="button" aria-pressed="false">3D</button>
+      <button id="cover" type="button" aria-pressed="false" disabled>
+        Couvrir les yeux
+      </button>
+      <button id="cover-mouth" type="button" aria-pressed="false" disabled>
+        Bouche
+      </button>
+      <button id="cover-ears" type="button" aria-pressed="false" disabled>
+        Oreilles
+      </button>
+      <details id="eyes-debug" class="preview-debug">
+        <summary>Réglages yeux</summary>
+        <label for="holes"
+          >Ouverture des mailles <output id="holes-value">30 %</output></label
+        >
+        <input id="holes" type="range" min="0" max="100" value="30" />
+        <label for="proximity"
+          >Proximité des yeux <output id="proximity-value">100 %</output></label
+        >
+        <input id="proximity" type="range" min="0" max="100" value="100" />
+        <label for="closing-time"
+          >Fermeture <output id="closing-time-value">350 ms</output></label
+        >
+        <input
+          id="closing-time"
+          type="range"
+          min="150"
+          max="1800"
+          step="10"
+          value="350"
+          data-unit="ms"
+        />
+        <label for="opening-time"
+          >Retrait <output id="opening-time-value">390 ms</output></label
+        >
+        <input
+          id="opening-time"
+          type="range"
+          min="150"
+          max="1800"
+          step="10"
+          value="390"
+          data-unit="ms"
+        />
+        <label for="entry-height"
+          >Amplitude de la remontée
+          <output id="entry-height-value">72 %</output></label
+        >
+        <input
+          id="entry-height"
+          type="range"
+          min="48"
+          max="110"
+          step="1"
+          value="72"
+          data-unit="%"
+        />
+        <label for="entry-angle"
+          >Inclinaison au départ
+          <output id="entry-angle-value">37 °</output></label
+        >
+        <input
+          id="entry-angle"
+          type="range"
+          min="0"
+          max="65"
+          step="1"
+          value="37"
+          data-unit="°"
+        />
+        <label for="contact-start"
+          >Début du pivot <output id="contact-start-value">46 %</output></label
+        >
+        <input
+          id="contact-start"
+          type="range"
+          min="20"
+          max="65"
+          step="1"
+          value="46"
+          data-unit="%"
+        />
+        <label for="arm-opacity"
+          >Visibilité à l’approche
+          <output id="arm-opacity-value">100 %</output></label
+        >
+        <input
+          id="arm-opacity"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="100"
+          data-unit="%"
+        />
+        <label for="gesture-progress"
+          >Position du geste
+          <output id="gesture-progress-value">0 %</output></label
+        >
+        <input
+          id="gesture-progress"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="0"
+          data-unit="%"
+        />
+      </details>
+      <details class="preview-debug">
+        <summary>Réglages bouche et oreilles</summary>
+        <fieldset>
+          <legend>Bouche</legend>
+          <label for="mouth-blur"
+            >Flou <output for="mouth-blur">12 px</output></label
+          >
+          <input
+            id="mouth-blur"
+            type="range"
+            min="0"
+            max="48"
+            value="12"
+            data-overlay-unit="px"
+          />
+          <label for="mouth-rise"
+            >Remontée <output for="mouth-rise">16 %</output></label
+          >
+          <input
+            id="mouth-rise"
+            type="range"
+            min="0"
+            max="45"
+            value="16"
+            data-overlay-unit="vh"
+          />
+        </fieldset>
+        <fieldset>
+          <legend>Oreilles</legend>
+          <label for="ears-blur"
+            >Flou <output for="ears-blur">12 px</output></label
+          >
+          <input
+            id="ears-blur"
+            type="range"
+            min="0"
+            max="48"
+            value="12"
+            data-overlay-unit="px"
+          />
+          <label for="ears-inset"
+            >Avancée <output for="ears-inset">64 %</output></label
+          >
+          <input
+            id="ears-inset"
+            type="range"
+            min="0"
+            max="100"
+            value="64"
+            data-overlay-unit="%"
+          />
+          <label for="ears-height"
+            >Hauteur <output for="ears-height">65 %</output></label
+          >
+          <input
+            id="ears-height"
+            type="range"
+            min="25"
+            max="110"
+            value="65"
+            data-overlay-unit="%"
+          />
+        </fieldset>
+      </details>
+      <span id="status" role="status">Chargement de la maison…</span>
+    </section>
+    <script type="module" src="/src/Viewer/EyesPreview.ts"></script>
+  </body>
+</html>
