@@ -362,6 +362,15 @@ export default class Nanny extends EventEmitter<{
     );
   }
 
+  public get playerOnDifferentFloor(): boolean {
+    return (
+      this.acoustics.getStairSeparation(
+        this.player.position.y,
+        this.position.y
+      ) === 1
+    );
+  }
+
   public hear(position: THREE.Vector3, loudness: number): void {
     if (loudness <= 0 || this.frozen || this.captureTime >= 0) return;
 
@@ -646,6 +655,15 @@ export default class Nanny extends EventEmitter<{
       return;
     }
 
+    const playerOnDifferentFloor = this.playerOnDifferentFloor;
+    if (playerOnDifferentFloor) {
+      this.captureTime = -1;
+      if (this.state !== "patrol") {
+        this.lockedInvestigationDoor = null;
+        this.resumePatrol();
+      }
+    }
+
     if (this.captureTime >= 0) {
       this.updateListenCapture(delta);
       return;
@@ -692,8 +710,8 @@ export default class Nanny extends EventEmitter<{
       this.hear(this.player.position, this.senses.mouth.breathing);
     }
     if (this.captureTime < 0 && !this.experience.debug.acousticsUi)
-      this.checkPlayer();
-    this.updateScream(delta);
+      this.checkPlayer(playerOnDifferentFloor);
+    this.updateScream(delta, playerOnDifferentFloor);
 
     this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
     this.debugHud?.update(
@@ -701,7 +719,8 @@ export default class Nanny extends EventEmitter<{
       this.playerDistance,
       s.hearingRadius,
       s.killRadius,
-      this.nextScreamIn
+      this.nextScreamIn,
+      playerOnDifferentFloor
     );
   }
 
@@ -1007,11 +1026,13 @@ export default class Nanny extends EventEmitter<{
     }
   }
 
-  private checkPlayer(): void {
+  private checkPlayer(playerOnDifferentFloor: boolean): void {
     const s = this.settings;
     const player = this.player.position;
     this.playerDistance = player.distanceTo(this.position);
-    this.senses.nannyNear = this.playerDistance <= s.killRadius;
+    this.senses.nannyNear =
+      !playerOnDifferentFloor && this.playerDistance <= s.killRadius;
+    if (playerOnDifferentFloor) return;
 
     const horizontal = Math.hypot(
       player.x - this.position.x,
@@ -1026,11 +1047,15 @@ export default class Nanny extends EventEmitter<{
     }
   }
 
-  private updateScream(delta: number): void {
+  private updateScream(delta: number, playerOnDifferentFloor: boolean): void {
     if (this.state !== "patrol" || !this.abilities.screams) return;
 
     this.nextScreamIn = Math.max(0, this.nextScreamIn - delta);
-    if (this.nextScreamIn > 0 || !this.isPlayerOutsideHearingRadius()) return;
+    if (
+      this.nextScreamIn > 0 ||
+      (!playerOnDifferentFloor && !this.isPlayerOutsideHearingRadius())
+    )
+      return;
 
     this.senses.ears.triggerScream();
     this.scheduleScream();

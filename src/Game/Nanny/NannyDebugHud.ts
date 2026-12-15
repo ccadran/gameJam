@@ -1,9 +1,10 @@
 import type Debug from "../../Utils/Debug";
 import type { NannyState } from "./Nanny";
 
-type Zone = "far" | "hearing" | "kill";
+type Zone = "otherFloor" | "far" | "hearing" | "kill";
 
 const ZONE_LABELS: Record<Zone, string> = {
+  otherFloor: "different floor",
   far: "out of reach",
   hearing: "hearing radius",
   kill: "KILL RADIUS",
@@ -55,7 +56,8 @@ export default class NannyDebugHud {
     distance: number,
     hearingRadius: number,
     killRadius: number,
-    screamIn: number
+    screamIn: number,
+    playerOnDifferentFloor: boolean
   ): void {
     if (state !== this.shownState) {
       this.shownState = state;
@@ -63,8 +65,9 @@ export default class NannyDebugHud {
       this.stateElement.dataset.state = state;
     }
 
-    const zone: Zone =
-      distance <= killRadius
+    const zone: Zone = playerOnDifferentFloor
+      ? "otherFloor"
+      : distance <= killRadius
         ? "kill"
         : distance <= hearingRadius
           ? "hearing"
@@ -74,7 +77,7 @@ export default class NannyDebugHud {
       this.shownDistance = roundedDistance;
       this.shownZone = zone;
       this.distanceElement.textContent = `${roundedDistance.toFixed(1)} m · ${ZONE_LABELS[zone]}`;
-      this.distanceElement.dataset.zone = zone;
+      this.distanceElement.dataset.zone = zone === "otherFloor" ? "far" : zone;
     }
 
     const roundedScream =

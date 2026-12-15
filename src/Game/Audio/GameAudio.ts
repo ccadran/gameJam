@@ -31,6 +31,7 @@ export interface NannyAudio {
   voice: SoundEmitter;
   object: THREE.Object3D;
   readonly state: NannyState;
+  readonly playerOnDifferentFloor: boolean;
   getVoicePose(position: THREE.Vector3, forward: THREE.Vector3): void;
 }
 
@@ -541,6 +542,7 @@ export default class GameAudio {
 
   private nannyProximity(): number {
     if (!this.nanny) return this.senses.nannyNear ? 1 : 0;
+    if (this.nanny.playerOnDifferentFloor) return 0;
 
     const { heartbeatNear, heartbeatFar } = this.settings;
     const distance = this.nanny.position.distanceTo(this.player.position);
