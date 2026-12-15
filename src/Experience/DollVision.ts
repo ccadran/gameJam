@@ -242,7 +242,8 @@ export default class DollVision {
   public enabled = true;
   // Ghost trails, the screamer's afterimage, driven by gameplay: `trailLevel` (0–1) sets how much
   // of the previous view lingers, up to `maxDamp`, along level^curve (under 1: strong early); at 0
-  // the pass is off
+  // the pass is off. The damp is tuned for 60 fps and rescaled to the frame's length, so the
+  // trails last as long whatever the framerate
   public trailLevel = 0;
   public trailSettings = { maxDamp: 0.993, curve: 0.35 };
   public look = {
@@ -423,7 +424,7 @@ export default class DollVision {
   }
 
   // Off at level 0, so the trails cost nothing between screamers
-  private updateTrails(): void {
+  private updateTrails(delta: number): void {
     if (this.trailLevel <= 0.001) {
       this.trails.enabled = false;
       return;
@@ -440,7 +441,8 @@ export default class DollVision {
       return;
     }
     const { maxDamp, curve } = this.trailSettings;
-    this.trails.damp = maxDamp * Math.pow(this.trailLevel, curve);
+    const dampAt60 = maxDamp * Math.pow(this.trailLevel, curve);
+    this.trails.damp = Math.pow(dampAt60, delta * 60);
   }
 
   private updateFinal(delta: number): void {
@@ -475,7 +477,7 @@ export default class DollVision {
       this.eyes.uniforms.uTime.value = elapsed;
       read = this.runPass(this.eyes, this.eyesTarget, read, delta);
     }
-    this.updateTrails();
+    this.updateTrails(delta);
     if (this.trails.enabled) {
       read = this.runPass(this.trails, this.trailsTarget, read, delta);
     }
