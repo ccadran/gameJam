@@ -19,6 +19,7 @@ export default class Senses extends EventEmitter<{ madness: void }> {
   private time: Time;
   private unsubscribers: (() => void)[] = [];
   private debugFolder: FolderApi | null = null;
+  public eyesDebugFolder: FolderApi | null = null;
 
   constructor() {
     super();
@@ -74,6 +75,7 @@ export default class Senses extends EventEmitter<{ madness: void }> {
     mouth.addBinding(this.mouth, "gaspDuration", { min: 0, max: 5 });
 
     const eyes = this.debugFolder.addFolder({ title: "Eyes" });
+    this.eyesDebugFolder = eyes;
     this.addCoverDebug(eyes, this.eyes.cover);
     eyes.addBinding(this.eyes, "madness", {
       readonly: true,
@@ -83,10 +85,34 @@ export default class Senses extends EventEmitter<{ madness: void }> {
     });
     eyes.addBinding(this.eyes, "mad", { readonly: true });
     eyes.addBinding(this.eyes, "nextScreamerIn", { readonly: true });
-    eyes.addBinding(this.eyes, "baseGrowth", { min: 0, max: 0.05 });
-    eyes.addBinding(this.eyes, "growthRamp", { min: 0, max: 0.001 });
+    eyes.addBinding(this.eyes, "haunt", {
+      label: "haunt (thought)",
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 1,
+    });
+    eyes.addBinding(this.eyes, "hauntDuration", { min: 1, max: 15 });
+    eyes.addBinding(this.eyes, "hauntPenalty", { min: 0, max: 1 });
+    eyes.addBinding(this.eyes, "growthStage", {
+      label: "growth phase",
+      readonly: true,
+      format: (v: number) => v.toFixed(0),
+    });
+    this.eyes.growthRates.forEach((_, i) =>
+      eyes.addBinding(this.eyes.growthRates, i, {
+        label: `growth ${i + 1}`,
+        min: 0,
+        max: 0.1,
+      })
+    );
+    eyes.addBinding(this.eyes, "growthPhaseLength", {
+      label: "growth phase length (s)",
+      min: 10,
+      max: 600,
+      step: 10,
+    });
     eyes.addBinding(this.eyes, "recoverySpeed", { min: 0, max: 0.5 });
-    eyes.addBinding(this.eyes, "screamerBump", { min: 0, max: 0.5 });
     eyes.addBinding(this.eyes, "coveredAttenuation", { min: 0, max: 1 });
     eyes.addBinding(this.eyes, "maxInterval", { min: 1, max: 120 });
     eyes.addBinding(this.eyes, "minInterval", { min: 1, max: 60 });

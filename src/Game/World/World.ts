@@ -113,6 +113,10 @@ export default class World {
     }
     if (!ui) return;
 
+    if (this.senses.eyesDebugFolder) {
+      this.player.addSwayDebug(this.senses.eyesDebugFolder);
+    }
+
     this.acousticsFolder = ui.addFolder({
       title: "Acoustics",
       expanded: false,
@@ -139,6 +143,7 @@ export default class World {
     this.player.reset();
     this.nanny.reset();
     this.senses.reset();
+    this.experience.renderer.dollVision.clearTrails();
     this.acoustics.reset();
     this.gameAudio.reset();
     this.sensesOverlay.reset();
@@ -157,6 +162,8 @@ export default class World {
     this.player.update();
     this.nanny.update();
     this.senses.update();
+    this.experience.renderer.dollVision.trailLevel = this.senses.eyes.madness;
+    this.player.madnessLevel = this.senses.eyes.madness;
     this.gameAudio.update();
     this.sensesOverlay.update();
 
