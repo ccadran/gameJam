@@ -12,6 +12,9 @@ export interface SoundDefinition {
   // Linear falloff from refDistance down to silence at maxDistance (rolloff then ignored)
   maxDistance?: number;
   pitchVariation?: number;
+  // 3D sounds: equal-power panning keeps a sound in both ears unless it is exactly abeam, so its
+  // azimuth around the listener is multiplied by this (1 = physical) to leave the far ear sooner
+  panWidth?: number;
 }
 
 const sounds = [
@@ -26,6 +29,7 @@ const sounds = [
     volume: 0.6,
     rolloff: 0,
     pitchVariation: 0.08,
+    panWidth: 1.8,
   },
   {
     name: "nannyApproach",
@@ -48,6 +52,7 @@ const sounds = [
     volume: 0.72,
     loop: true,
     rolloff: 0,
+    panWidth: 1.8,
   },
   {
     name: "screamCue",
@@ -119,7 +124,7 @@ const sounds = [
       "/sounds/doll/step_03.ogg",
     ],
     bus: "sfx",
-    volume: 0.336,
+    volume: 0.235,
     pitchVariation: 0.1,
   },
   {

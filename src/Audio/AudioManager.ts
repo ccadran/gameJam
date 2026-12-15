@@ -17,6 +17,7 @@ const BUSES: readonly AudioBus[] = [
 const OPEN_FREQUENCY = 20000;
 const VOICE_COUNT = 12;
 const SPATIAL_VOICE_COUNT = 8;
+const HALF_PI = Math.PI / 2;
 const UNLOCK_EVENTS = ["keydown", "pointerdown", "touchstart"] as const;
 
 interface Bus {
@@ -33,6 +34,8 @@ export default class AudioManager {
     rearMuffle: true,
     rearFrequency: 1500,
   };
+  // Sounds with a panWidth, by name, tunable in debug
+  public readonly panWidths: Record<string, number> = {};
   public readonly listener = new THREE.AudioListener();
   public readonly context: AudioContext;
   public debugFolder: FolderApi | null = null;
@@ -56,6 +59,7 @@ export default class AudioManager {
   private muteButton: ButtonApi | null = null;
   private listenerPosition = new THREE.Vector3();
   private forward = new THREE.Vector3();
+  private listenerInverse = new THREE.Matrix4();
 
   constructor(sounds: readonly SoundDefinition[]) {
     const experience = new Experience();
@@ -65,7 +69,10 @@ export default class AudioManager {
     this.context = this.listener.context;
     this.camera.add(this.listener);
 
-    for (const sound of sounds) this.definitions.set(sound.name, sound);
+    for (const sound of sounds) {
+      this.definitions.set(sound.name, sound);
+      if (sound.panWidth) this.panWidths[sound.name] = sound.panWidth;
+    }
 
     this.setBuses();
     this.setVoices();
@@ -148,6 +155,11 @@ export default class AudioManager {
       max: 8000,
     });
 
+    const widths = this.debugFolder.addFolder({ title: "Pan width" });
+    for (const name of Object.keys(this.panWidths)) {
+      widths.addBinding(this.panWidths, name, { min: 1, max: 3 });
+    }
+
     const buses = this.debugFolder.addFolder({ title: "Buses" });
     for (const name of BUSES) {
       buses
@@ -218,6 +230,30 @@ export default class AudioManager {
 
   public removeEmitter(emitter: SoundEmitter): void {
     this.emitters.delete(emitter);
+  }
+
+  public getPanWidth(name: SoundName): number {
+    return this.panWidths[name] ?? 1;
+  }
+
+  // Moves a world position around the listener (same distance and height) so the panner hears its
+  // azimuth multiplied by width
+  public widenPan(position: THREE.Vector3, width: number): void {
+    if (width === 1) return;
+    const listener = this.listener.matrixWorld;
+    position.applyMatrix4(this.listenerInverse.copy(listener).invert());
+    const horizontal = Math.hypot(position.x, position.z);
+    if (horizontal > 1e-4) {
+      const azimuth = Math.atan2(position.x, -position.z);
+      const behind = Math.abs(azimuth) > HALF_PI;
+      // The panner mirrors rear sources to the front: widen the angle from the side axis
+      const lateral = behind ? Math.PI - Math.abs(azimuth) : Math.abs(azimuth);
+      const widened = Math.min(HALF_PI, lateral * width);
+      const angle = Math.sign(azimuth) * (behind ? Math.PI - widened : widened);
+      position.x = Math.sin(angle) * horizontal;
+      position.z = -Math.cos(angle) * horizontal;
+    }
+    position.applyMatrix4(listener);
   }
 
   private applyPanningModel(): void {

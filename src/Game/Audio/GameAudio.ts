@@ -124,6 +124,8 @@ export default class GameAudio {
   private songTransmission: GainNode | null = null;
   private songTransmissionLevel = 1;
   private songOffset = new THREE.Vector3();
+  private songSmoothed = new THREE.Vector3();
+  private songPanned = new THREE.Vector3();
   private mouthPosition = new THREE.Vector3();
   private headForward = new THREE.Vector3();
   private songAim = new THREE.Vector3();
@@ -484,10 +486,13 @@ export default class GameAudio {
 
     this.acoustics.getLocalPanningOffset(this.nanny.object, this.songOffset);
     this.songOffset.add(this.nanny.object.worldToLocal(this.mouthPosition));
-    this.song.instance.position.lerp(
-      this.songOffset,
-      Math.min(1, this.time.delta * 12)
+    this.songSmoothed.lerp(this.songOffset, Math.min(1, this.time.delta * 12));
+    const nanny = this.nanny.object;
+    const position = nanny.localToWorld(
+      this.songPanned.copy(this.songSmoothed)
     );
+    this.audio.widenPan(position, this.audio.getPanWidth("nannySing"));
+    this.song.instance.position.copy(nanny.worldToLocal(position));
     this.song.setLevel(
       singing ? 1 : 0,
       singing ? s.songResumeFade : s.songStopFade
