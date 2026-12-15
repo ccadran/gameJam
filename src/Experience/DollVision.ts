@@ -5,7 +5,6 @@ import {
   type Pass,
 } from "three/examples/jsm/postprocessing/Pass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { AfterimagePass } from "three/examples/jsm/postprocessing/AfterimagePass.js";
 import Experience from "./Experience";
 
 // The doll's vision, the whole post-process, kept to as few full-screen passes as possible (it
@@ -133,8 +132,8 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-// Ghost trails, replacing the stock afterimage blend (max of old and new, which only trails bright
-// spots: almost nothing in a dark house) with a plain mix, so the whole previous view lingers
+// Ghost trails: a plain mix of the current view with the previous result (the stock afterimage
+// blend keeps the max of both, which only trails bright spots: almost nothing in a dark house)
 const trailFragmentShader = /* glsl */ `
   uniform float damp;
   uniform sampler2D tOld;
@@ -231,9 +230,14 @@ export default class DollVision {
   private renderer: THREE.WebGLRenderer;
   private sceneTarget: THREE.WebGLRenderTarget;
   private eyesTarget: THREE.WebGLRenderTarget;
-  private trailsTarget: THREE.WebGLRenderTarget;
+  // Two history targets swapped every frame: the blend reads one and writes the other, which the
+  // final pass then reads directly (no copy, unlike three.js' AfterimagePass)
+  private trailTargets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
+  private trailHistory = 0;
   private eyes: ShaderPass;
-  private trails: AfterimagePass;
+  private trailMaterial: THREE.ShaderMaterial;
+  private trailQuad: FullScreenQuad;
+  private trailsOn = false;
   private trailFresh = false;
   private finalMaterial: THREE.RawShaderMaterial;
   private finalQuad: FullScreenQuad;
@@ -246,6 +250,8 @@ export default class DollVision {
   // trails last as long whatever the framerate
   public trailLevel = 0;
   public trailSettings = { maxDamp: 0.993, curve: 0.35 };
+  // Debug only: forces the level over whatever gameplay sets, to test the trails at will
+  private trailOverride = { enabled: false, level: 0.5 };
   public look = {
     film: true,
     filmIntensity: 0.15,
@@ -268,7 +274,10 @@ export default class DollVision {
     });
     const passTarget = { type: THREE.HalfFloatType, depthBuffer: false };
     this.eyesTarget = new THREE.WebGLRenderTarget(1, 1, passTarget);
-    this.trailsTarget = new THREE.WebGLRenderTarget(1, 1, passTarget);
+    this.trailTargets = [
+      new THREE.WebGLRenderTarget(1, 1, passTarget),
+      new THREE.WebGLRenderTarget(1, 1, passTarget),
+    ];
 
     this.eyes = new ShaderPass({
       vertexShader,
@@ -289,9 +298,19 @@ export default class DollVision {
       },
     });
 
-    this.trails = new AfterimagePass(0);
-    this.trails.compFsMaterial.fragmentShader = trailFragmentShader;
-    this.trails.enabled = false;
+    this.trailMaterial = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader: trailFragmentShader,
+      uniforms: {
+        damp: { value: 0 },
+        tOld: { value: null },
+        tNew: { value: null },
+      },
+      blending: THREE.NoBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.trailQuad = new FullScreenQuad(this.trailMaterial);
 
     this.finalMaterial = new THREE.RawShaderMaterial({
       vertexShader: finalVertexShader,
@@ -399,6 +418,12 @@ export default class DollVision {
       min: 0,
       max: 1,
     });
+    trails.addBinding(this.trailOverride, "enabled", { label: "override" });
+    trails.addBinding(this.trailOverride, "level", {
+      label: "override level",
+      min: 0,
+      max: 1,
+    });
     trails.addBinding(this.trailSettings, "maxDamp", {
       label: "max damp",
       min: 0,
@@ -413,36 +438,41 @@ export default class DollVision {
     const h = Math.floor(height * pixelRatio);
     this.sceneTarget.setSize(w, h);
     this.eyesTarget.setSize(w, h);
-    this.trailsTarget.setSize(w, h);
-    this.trails.setSize(w, h);
+    for (const target of this.trailTargets) target.setSize(w, h);
+    // Resizing reallocates the history: start again from the current view
+    this.trailFresh = true;
     this.eyes.uniforms.uAspect.value = width / height;
   }
 
   public clearTrails(): void {
     this.trailLevel = 0;
-    this.trails.enabled = false;
+    this.trailsOn = false;
   }
 
   // Off at level 0, so the trails cost nothing between screamers
   private updateTrails(delta: number): void {
-    if (this.trailLevel <= 0.001) {
-      this.trails.enabled = false;
+    const level = this.trailOverride.enabled
+      ? this.trailOverride.level
+      : this.trailLevel;
+    if (level <= 0.001) {
+      this.trailsOn = false;
       return;
     }
     // Its history buffer still holds the view from the last time: the first frame copies the
     // current one in instead of blending with that stale image
-    if (!this.trails.enabled) {
-      this.trails.enabled = true;
+    if (!this.trailsOn) {
+      this.trailsOn = true;
       this.trailFresh = true;
     }
+    const damp = this.trailMaterial.uniforms.damp;
     if (this.trailFresh) {
       this.trailFresh = false;
-      this.trails.damp = 0;
+      damp.value = 0;
       return;
     }
     const { maxDamp, curve } = this.trailSettings;
-    const dampAt60 = maxDamp * Math.pow(this.trailLevel, curve);
-    this.trails.damp = Math.pow(dampAt60, delta * 60);
+    const dampAt60 = maxDamp * Math.pow(level, curve);
+    damp.value = Math.pow(dampAt60, delta * 60);
   }
 
   private updateFinal(delta: number): void {
@@ -465,6 +495,18 @@ export default class DollVision {
     return write;
   }
 
+  private blendTrails(read: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
+    const history = this.trailTargets[this.trailHistory];
+    const write = this.trailTargets[1 - this.trailHistory];
+    const u = this.trailMaterial.uniforms;
+    u.tOld.value = history.texture;
+    u.tNew.value = read.texture;
+    this.renderer.setRenderTarget(write);
+    this.trailQuad.render(this.renderer);
+    this.trailHistory = 1 - this.trailHistory;
+    return write;
+  }
+
   public render(camera: THREE.Camera): void {
     const { delta, elapsed } = this.experience.time;
     const renderer = this.renderer;
@@ -478,9 +520,7 @@ export default class DollVision {
       read = this.runPass(this.eyes, this.eyesTarget, read, delta);
     }
     this.updateTrails(delta);
-    if (this.trails.enabled) {
-      read = this.runPass(this.trails, this.trailsTarget, read, delta);
-    }
+    if (this.trailsOn) read = this.blendTrails(read);
 
     this.updateFinal(delta);
     this.finalMaterial.uniforms.tDiffuse.value = read.texture;
@@ -491,11 +531,12 @@ export default class DollVision {
   public destroy(): void {
     this.debugFolder?.dispose();
     this.eyes.dispose();
-    this.trails.dispose();
+    this.trailQuad.dispose();
+    this.trailMaterial.dispose();
     this.finalQuad.dispose();
     this.finalMaterial.dispose();
     this.sceneTarget.dispose();
     this.eyesTarget.dispose();
-    this.trailsTarget.dispose();
+    for (const target of this.trailTargets) target.dispose();
   }
 }
