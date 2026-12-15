@@ -42,9 +42,10 @@ export default class SensesOverlay extends EventEmitter<{
     madnessFlickerFrom: 0.7,
     shake: 6,
     // Thoughts: the screamer images coming back while the doll is haunted, more often and more
-    // opaque as the haunt grows; when the haunt ends no new one comes and the last one fades out
+    // opaque as the haunt grows; when the haunt ends no new one comes and the last one fades out.
+    // They reuse the flash images, so their timer only runs once the flash is over
     thoughtOpacity: 0.55,
-    thoughtIntervalStart: 1.3,
+    thoughtIntervalStart: 0.8,
     thoughtIntervalEnd: 0.5,
     thoughtDuration: 1.2,
   };
@@ -267,7 +268,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.wasHaunted = eyes.haunted;
     if (eyes.haunted) this.thoughtHaunt = eyes.haunt;
 
-    if (eyes.haunted && !eyes.cover.covered) {
+    if (eyes.haunted && !eyes.cover.covered && !this.screamerTimeline) {
       this.thoughtTimer -= delta;
       if (this.thoughtTimer <= 0) {
         this.showThought();

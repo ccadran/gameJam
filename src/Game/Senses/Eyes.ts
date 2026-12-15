@@ -38,6 +38,9 @@ export default class Eyes extends EventEmitter<{
   }
 
   public triggerScreamer(): void {
+    // One reaction window per haunt: a new flash would look like a fresh 4 s
+    if (this.haunted) return;
+
     const attenuation = this.cover.covered ? this.coveredAttenuation : 1;
     const intensity = (0.5 + 0.5 * this.madness) * attenuation;
 
@@ -73,8 +76,11 @@ export default class Eyes extends EventEmitter<{
 
     this.updateHaunt(delta);
 
-    this.nextScreamerIn -= delta;
-    if (this.nextScreamerIn <= 0) this.triggerScreamer();
+    // The countdown to the next screamer waits for the haunt to end
+    if (!this.haunted) {
+      this.nextScreamerIn -= delta;
+      if (this.nextScreamerIn <= 0) this.triggerScreamer();
+    }
 
     if (this.madness >= 1) {
       this.mad = true;
