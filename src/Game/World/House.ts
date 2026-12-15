@@ -5,7 +5,7 @@ import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
 const DEBUG_VIEW_HEIGHT_RATIO = 0.6;
-const FLOOR_LAYERS = { ground: 1, upper: 2 } as const;
+const FLOOR_LAYERS = { ground: 1, upper: 2, cellar: 3 } as const;
 type DebugFloor = keyof typeof FLOOR_LAYERS | "all";
 
 export default class House {
@@ -85,12 +85,13 @@ export default class House {
     const { camera, debug } = this.experience;
     this.instance.traverse((object) => {
       const floor: unknown = object.userData.debugFloor;
-      if (floor === "ground" || floor === "upper") {
+      if (floor === "ground" || floor === "upper" || floor === "cellar") {
         object.layers.set(FLOOR_LAYERS[floor]);
       }
     });
     camera.instance.layers.enable(FLOOR_LAYERS.ground);
     camera.instance.layers.enable(FLOOR_LAYERS.upper);
+    camera.instance.layers.enable(FLOOR_LAYERS.cellar);
 
     this.debugFolder = (debug.acousticsUi ?? debug.ui)?.addFolder({
       title: "House view",
@@ -98,7 +99,12 @@ export default class House {
     this.debugFolder
       ?.addBinding(this.debugView, "floor", {
         label: "floor",
-        options: { "Ground floor": "ground", Upstairs: "upper", All: "all" },
+        options: {
+          "Ground floor": "ground",
+          Upstairs: "upper",
+          Cellar: "cellar",
+          All: "all",
+        },
       })
       .on("change", () => this.applyDebugView());
     this.debugFolder
@@ -116,8 +122,11 @@ export default class House {
     const layers = camera.debugInstance?.layers;
     if (!layers) return;
     layers.set(0);
-    if (this.debugView.floor !== "upper") layers.enable(FLOOR_LAYERS.ground);
-    if (this.debugView.floor !== "ground") layers.enable(FLOOR_LAYERS.upper);
+    if (this.debugView.floor === "all") {
+      for (const layer of Object.values(FLOOR_LAYERS)) layers.enable(layer);
+    } else {
+      layers.enable(FLOOR_LAYERS[this.debugView.floor]);
+    }
   }
 
   private frameDebugCamera(): void {

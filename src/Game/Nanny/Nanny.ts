@@ -364,6 +364,7 @@ export default class Nanny extends EventEmitter<{
 
   public get playerOnDifferentFloor(): boolean {
     return (
+      this.player.isBelowCellarHatch(this.player.position.y) ||
       this.acoustics.getStairSeparation(
         this.player.position.y,
         this.position.y
@@ -372,7 +373,13 @@ export default class Nanny extends EventEmitter<{
   }
 
   public hear(position: THREE.Vector3, loudness: number): void {
-    if (loudness <= 0 || this.frozen || this.captureTime >= 0) return;
+    if (
+      loudness <= 0 ||
+      this.frozen ||
+      this.captureTime >= 0 ||
+      this.player.isBelowCellarHatch(position.y)
+    )
+      return;
 
     const stairHearing =
       1 - this.acoustics.getStairSeparation(position.y, this.position.y);
