@@ -54,8 +54,8 @@ export default class GameAudio {
     tinnitusVolume: 0.45,
     thoughtsCoverFade: 0.5,
     // While haunted the thoughts loop, from this share of their volume up to the full volume as
-    // eyes.haunt rises, along haunt^curve (quiet for a long while, swelling towards the faint);
-    // covering the eyes brings them down to 0 together with the haunt
+    // eyes.haunt rises, along haunt^curve (quiet at first, swelling towards the penalty); they
+    // fade out over thoughtsCoverFade when the haunt ends (eyes covered or time up)
     thoughtsStartVolume: 0.05,
     thoughtsCurve: 2.5,
     earsCoverMuffle: 600,
@@ -95,8 +95,6 @@ export default class GameAudio {
   private eyesCovered = false;
   private thoughtsHaunted = false;
   private thoughtsLevel = 0;
-  private thoughtsCoverLevel = 0;
-  private thoughtsCoverHaunt = 1;
   private earsCovered = false;
   private tinnitusActive = false;
   private running = false;
@@ -450,20 +448,19 @@ export default class GameAudio {
     for (const bus of WORLD_BUSES) this.audio.setBusMuffle(bus, world);
   }
 
-  // Haunted: the thoughts loop and swell with eyes.haunt while the eyes stay open; once covered
-  // they fade with the haunt, reaching 0 when it does (eyes.calmDuration), then stop
+  // Haunted: the thoughts loop and swell with eyes.haunt; when the haunt ends they fade out
   private updateThoughts(): void {
     const eyes = this.senses.eyes;
+    const s = this.settings;
     if (!eyes.haunted) {
       if (this.thoughtsHaunted) {
         this.thoughtsHaunted = false;
         this.thoughtsLevel = 0;
-        this.audio.stopVoice(this.thoughts);
+        this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
       }
       return;
     }
 
-    const s = this.settings;
     if (!this.thoughtsHaunted) {
       this.thoughtsHaunted = true;
       this.thoughtsLevel = s.thoughtsStartVolume;
@@ -471,10 +468,9 @@ export default class GameAudio {
     if (!this.thoughts.isPlaying) return;
     if (!this.thoughts.getLoop()) this.thoughts.setLoop(true);
 
-    const target = this.eyesCovered
-      ? (this.thoughtsCoverLevel * eyes.haunt) / this.thoughtsCoverHaunt
-      : s.thoughtsStartVolume +
-        (1 - s.thoughtsStartVolume) * Math.pow(eyes.haunt, s.thoughtsCurve);
+    const target =
+      s.thoughtsStartVolume +
+      (1 - s.thoughtsStartVolume) * Math.pow(eyes.haunt, s.thoughtsCurve);
     this.thoughtsLevel +=
       (target - this.thoughtsLevel) * Math.min(1, this.time.delta * 6);
     this.thoughts.setVolume(
@@ -515,13 +511,9 @@ export default class GameAudio {
       0.15
     );
 
-    const eyes = this.senses.eyes;
-    const eyesCovered = eyes.cover.covered;
+    const eyesCovered = this.senses.eyes.cover.covered;
     if (eyesCovered && !this.eyesCovered) {
-      if (eyes.haunted) {
-        this.thoughtsCoverLevel = this.thoughtsLevel;
-        this.thoughtsCoverHaunt = Math.max(eyes.haunt, 0.001);
-      } else this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
+      this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
     }
     this.eyesCovered = eyesCovered;
     this.updateThoughts();

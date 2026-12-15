@@ -12,7 +12,7 @@ import Experience from "./Experience";
 // runs on an arcade cabinet). The scene renders into a multisampled target with mipmaps, then:
 // - the glass eyes, on linear colours: along every edge, slow organic waves distort and blur the
 //   image; the centre stays sharp (and costs a single texture read);
-// - the ghost trails, the screamer's afterimage, only while the doll is haunted;
+// - the ghost trails, the screamers' afterimage, only while the doll has some madness;
 // - one final pass to the canvas: tone mapping and sRGB, then the look of three.js'
 //   "postprocessing / advanced" example (top-right view, without its bloom and vignette): film
 //   grain and bleach bypass. Same maths as the stock OutputPass, FilmShader and
@@ -240,7 +240,7 @@ export default class DollVision {
   private debugFolder: FolderApi | null = null;
 
   public enabled = true;
-  // Ghost trails, the screamer's afterimage, driven by gameplay: `trailLevel` (0–1) sets how much
+  // Ghost trails, the screamers' afterimage, driven by gameplay (the madness): `trailLevel` (0–1) sets how much
   // of the previous view lingers, up to `maxDamp`, along level^curve (under 1: strong early); at 0
   // the pass is off. The damp is tuned for 60 fps and rescaled to the frame's length, so the
   // trails last as long whatever the framerate

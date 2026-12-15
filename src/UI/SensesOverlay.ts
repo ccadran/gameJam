@@ -42,10 +42,10 @@ export default class SensesOverlay extends EventEmitter<{
     madnessFlickerFrom: 0.7,
     shake: 6,
     // Thoughts: the screamer images coming back while the doll is haunted, more often and more
-    // opaque as the haunt grows; covering the eyes stops new ones and fades them with the haunt
+    // opaque as the haunt grows; when the haunt ends no new one comes and the last one fades out
     thoughtOpacity: 0.55,
-    thoughtIntervalStart: 2.5,
-    thoughtIntervalEnd: 0.8,
+    thoughtIntervalStart: 1.3,
+    thoughtIntervalEnd: 0.5,
     thoughtDuration: 1.2,
   };
 
@@ -70,6 +70,8 @@ export default class SensesOverlay extends EventEmitter<{
   private thoughtPulse = 0;
   private thoughtOpacity = -1;
   private wasHaunted = false;
+  // The haunt level of the running thought, kept when the haunt ends so its image fades out
+  private thoughtHaunt = 0;
 
   private unsubscribers: (() => void)[] = [];
   private debugFolder: FolderApi | null = null;
@@ -263,6 +265,7 @@ export default class SensesOverlay extends EventEmitter<{
     if (eyes.haunted && !this.wasHaunted)
       this.thoughtTimer = s.thoughtIntervalStart;
     this.wasHaunted = eyes.haunted;
+    if (eyes.haunted) this.thoughtHaunt = eyes.haunt;
 
     if (eyes.haunted && !eyes.cover.covered) {
       this.thoughtTimer -= delta;
@@ -281,7 +284,7 @@ export default class SensesOverlay extends EventEmitter<{
     );
     this.thoughtOpacity = this.writeOpacity(
       this.flashes[this.thoughtIndex],
-      this.thoughtPulse * eyes.haunt * s.thoughtOpacity,
+      this.thoughtPulse * this.thoughtHaunt * s.thoughtOpacity,
       this.thoughtOpacity
     );
   }
@@ -303,6 +306,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.thoughtPulse = 0;
     this.thoughtOpacity = -1;
     this.wasHaunted = false;
+    this.thoughtHaunt = 0;
   }
 
   private updateSense(view: SenseView): void {

@@ -32,7 +32,6 @@ export default class World {
   private difficultyFolder: FolderApi | null = null;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
-  private unsubscribeFainted: () => void;
 
   constructor() {
     this.experience = new Experience();
@@ -70,11 +69,6 @@ export default class World {
     this.unsubscribeMadness = this.senses.on("madness", () =>
       this.experience.game.kill("madness")
     );
-    // Haunted by a screamer for too long without covering the eyes: the doll faints, as if
-    // the nanny caught it
-    this.unsubscribeFainted = this.senses.eyes.on("fainted", () =>
-      this.experience.game.kill("caught")
-    );
     this.setDebug();
   }
 
@@ -82,6 +76,10 @@ export default class World {
   private setDebug(): void {
     const ui = this.experience.debug.ui;
     if (!ui) return;
+
+    if (this.senses.eyesDebugFolder) {
+      this.player.addSwayDebug(this.senses.eyesDebugFolder);
+    }
 
     this.difficultyFolder = ui.addFolder({
       title: "Difficulty",
@@ -133,8 +131,8 @@ export default class World {
     this.player.update();
     this.nanny.update();
     this.senses.update();
-    this.experience.renderer.dollVision.trailLevel = this.senses.eyes.haunt;
-    this.player.hauntLevel = this.senses.eyes.haunt;
+    this.experience.renderer.dollVision.trailLevel = this.senses.eyes.madness;
+    this.player.madnessLevel = this.senses.eyes.madness;
     this.gameAudio.update();
     this.sensesOverlay.update();
 
@@ -147,7 +145,6 @@ export default class World {
     this.difficultyFolder?.dispose();
     this.unsubscribeUsed();
     this.unsubscribeMadness();
-    this.unsubscribeFainted();
     this.doors.destroy();
     this.player.destroy();
     this.nanny.destroy();

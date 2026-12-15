@@ -42,11 +42,11 @@ export default class Player extends EventEmitter<{
     bobSway: 0.01,
     bobRoll: 0.35,
     bobSmoothing: 8,
-    // Haunted head sway: a slow, uneven wobble of the view (degrees at full haunt), so the ghost
+    // Madness head sway: a slow, uneven wobble of the view (degrees at full madness), so the ghost
     // trails show even while standing still. Camera only: aiming keeps the steady gaze
-    hauntSwayYaw: 8,
-    hauntSwayPitch: 5,
-    hauntSwayRoll: 9,
+    hauntSwayYaw: 3,
+    hauntSwayPitch: 1.8,
+    hauntSwayRoll: 3.2,
     hauntSwaySpeed: 0.7,
   };
 
@@ -57,8 +57,8 @@ export default class Player extends EventEmitter<{
   public enabled = true;
   public sneaking = false;
   public stepLoudness = 1;
-  // 0–1, set by World from eyes.haunt
-  public hauntLevel = 0;
+  // 0–1, set by World from eyes.madness
+  public madnessLevel = 0;
 
   private input: InputState;
   private time: Time;
@@ -139,9 +139,13 @@ export default class Player extends EventEmitter<{
     bob.addBinding(s, "bobSway", { min: 0, max: 0.1, step: 0.001 });
     bob.addBinding(s, "bobRoll", { min: 0, max: 5, step: 0.1 });
     bob.addBinding(s, "bobSmoothing", { min: 1, max: 30, step: 0.5 });
+  }
 
-    const sway = this.debugFolder.addFolder({ title: "Haunt sway" });
-    sway.addBinding(this, "hauntLevel", {
+  // Shown in "Senses → Eyes" next to the madness, not in the "Player" folder
+  public addSwayDebug(parent: FolderApi): void {
+    const s = this.settings;
+    const sway = parent.addFolder({ title: "Madness sway" });
+    sway.addBinding(this, "madnessLevel", {
       label: "level",
       readonly: true,
       view: "graph",
@@ -174,7 +178,7 @@ export default class Player extends EventEmitter<{
     this.heldItem = null;
     this.sneaking = false;
     this.stepLoudness = 1;
-    this.hauntLevel = 0;
+    this.madnessLevel = 0;
     this.stepDistance = 0;
     this.bobPhase = 0;
     this.bobWeight = 0;
@@ -325,10 +329,10 @@ export default class Player extends EventEmitter<{
     let swayYaw = 0;
     let swayPitch = 0;
     let swayRoll = 0;
-    if (this.hauntLevel > 0) {
+    if (this.madnessLevel > 0) {
       // Two sines per axis at unrelated frequencies: a drift that never visibly repeats
       const t = this.time.elapsed * s.hauntSwaySpeed * Math.PI * 2;
-      const k = (this.hauntLevel * THREE.MathUtils.DEG2RAD) / 1.5;
+      const k = (this.madnessLevel * THREE.MathUtils.DEG2RAD) / 1.5;
       swayYaw =
         (Math.sin(t) + 0.5 * Math.sin(t * 2.3 + 1.7)) * s.hauntSwayYaw * k;
       swayPitch =

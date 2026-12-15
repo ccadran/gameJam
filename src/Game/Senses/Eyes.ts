@@ -4,28 +4,30 @@ import SenseCover from "./SenseCover";
 export default class Eyes extends EventEmitter<{
   screamer: { intensity: number };
   madness: void;
-  fainted: void;
   exhausted: void;
 }> {
   public readonly cover = new SenseCover(10, 6);
-  public baseGrowth = 0.004;
-  public growthRamp = 0.00005;
-  public recoverySpeed = 0.05;
-  public screamerBump = 0.08;
+  // While the eyes are open the madness also creeps up, faster as the run goes on: one rate
+  // (per second) per phase of `growthPhaseLength` seconds of run time, the last one then stays
+  public readonly growthRates = [0.006, 0.012, 0.018, 0.024, 0.03];
+  public growthPhaseLength = 120;
+  public recoverySpeed = 0.1;
   public coveredAttenuation = 0.3;
   public maxInterval = 40;
   public minInterval = 4;
   public intervalJitter = 0.3;
-  // After a screamer seen with open eyes, the thought haunts the doll: `haunt` rises 0 → 1 over
-  // `hauntDuration` seconds while the eyes stay open (the doll faints at 1) and calms back to 0
-  // over `calmDuration` while they are covered
-  public hauntDuration = 10;
-  public calmDuration = 3;
+  // A screamer seen with open eyes haunts the doll with the thought for `hauntDuration` seconds
+  // (`haunt` rises 0 → 1), adding `hauntPenalty` to the madness along the way: covering the eyes
+  // ends it at once and stops the rise, letting it run to the end adds the whole penalty
+  public hauntDuration = 4;
+  public hauntPenalty = 0.3;
 
   public enabled = true;
   public madness = 0;
   public mad = false;
   public runTime = 0;
+  // 1-based, for the debug panel
+  public growthStage = 1;
   public nextScreamerIn = 0;
   public haunted = false;
   public haunt = 0;
@@ -39,7 +41,6 @@ export default class Eyes extends EventEmitter<{
     const attenuation = this.cover.covered ? this.coveredAttenuation : 1;
     const intensity = (0.5 + 0.5 * this.madness) * attenuation;
 
-    this.madness = Math.min(1, this.madness + this.screamerBump * attenuation);
     this.nextScreamerIn = this.rollInterval();
     if (!this.cover.covered) this.haunted = true;
     this.trigger("screamer", { intensity });
@@ -61,8 +62,13 @@ export default class Eyes extends EventEmitter<{
     if (this.cover.covered) {
       this.madness = Math.max(0, this.madness - this.recoverySpeed * delta);
     } else {
-      const growth = this.baseGrowth + this.growthRamp * this.runTime;
-      this.madness = Math.min(1, this.madness + growth * delta);
+      const rates = this.growthRates;
+      const stage = Math.min(
+        rates.length - 1,
+        Math.floor(this.runTime / this.growthPhaseLength)
+      );
+      this.growthStage = stage + 1;
+      this.madness = Math.min(1, this.madness + rates[stage] * delta);
     }
 
     this.updateHaunt(delta);
@@ -79,19 +85,18 @@ export default class Eyes extends EventEmitter<{
   private updateHaunt(delta: number): void {
     if (!this.haunted) return;
     if (this.cover.covered) {
-      this.haunt -= delta / this.calmDuration;
-      if (this.haunt <= 0) {
-        this.haunt = 0;
-        this.haunted = false;
-      }
+      this.endHaunt();
       return;
     }
-    this.haunt += delta / this.hauntDuration;
-    if (this.haunt >= 1) {
-      this.haunt = 1;
-      this.haunted = false;
-      this.trigger("fainted");
-    }
+    const step = Math.min(delta / this.hauntDuration, 1 - this.haunt);
+    this.haunt += step;
+    this.madness = Math.min(1, this.madness + this.hauntPenalty * step);
+    if (this.haunt >= 1) this.endHaunt();
+  }
+
+  private endHaunt(): void {
+    this.haunted = false;
+    this.haunt = 0;
   }
 
   private rollInterval(): number {
@@ -106,6 +111,7 @@ export default class Eyes extends EventEmitter<{
     this.madness = 0;
     this.mad = false;
     this.runTime = 0;
+    this.growthStage = 1;
     this.haunted = false;
     this.haunt = 0;
     this.nextScreamerIn = this.rollInterval();
