@@ -242,14 +242,13 @@ def set_cellar():
         ("North", (-.82, 5.95), (5.62, 6.07)),
     ):
         box(f"COL_cellarWall{name}", (*lo, CELLAR_Z), (*hi, -.28))
-    # Walking cannot enter the shaft. Only the player can use the ladder.
+    # Keep ordinary movement and the nanny out of the shaft. The player ladder
+    # follows the authored route through the opening.
     box("COL_cellarHatch", (x0, y0, -.18), (x1, y1, .10))["acousticMaterial"] = "none"
     marker("LADDER_cellarTop", (3.34, 4.70, 0))
     marker("LADDER_cellarUpperRung", (4.43, 4.72, 0))
     marker("LADDER_cellarLowerRung", (3.49, 4.72, CELLAR_Z))
     marker("LADDER_cellarBottom", (2.95, 4.72, CELLAR_Z))
-    marker("LADDER_cellarTopAim", (3.80, 4.70, .48))
-    marker("LADDER_cellarBottomAim", (3.62, 4.72, -1.89))
 
     remove("KEY_exit")
     key = OBJECTS["KEY"]
@@ -257,6 +256,14 @@ def set_cellar():
     center = sum((Vector(v) for v in key.bound_box), Vector()) / 8
     key.data.transform(Matrix.Translation(-center))
     key.location = key.matrix_world @ center
+    key.scale *= 1.4
+    key.location.z += .01
+    brass = key.data.materials[0].copy()
+    brass.name = "Exit key brass"
+    key.data.materials[0] = brass
+    shader = next(node for node in brass.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    shader.inputs["Emission Color"].default_value = (1, .61, .19, 1)
+    shader.inputs["Emission Strength"].default_value = .38
 
 
 def prepare_furniture():

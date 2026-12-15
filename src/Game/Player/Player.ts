@@ -86,7 +86,6 @@ export default class Player extends EventEmitter<{
     this.spawn = house.getMarker("SPAWN_player");
     this.grabbables = this.findGrabbables(house);
     this.cellarLadder = CellarLadder.fromHouse(house);
-    if (this.cellarLadder) this.usables.push(...this.cellarLadder.entries);
 
     this.setDebug();
     this.reset();
@@ -218,14 +217,20 @@ export default class Player extends EventEmitter<{
     if (this.enabled) {
       const delta = this.time.delta;
       this.updateLook(delta);
-      if (this.cellarLadder?.active) {
-        this.cellarLadder.update(this.position, delta);
-        this.syncCamera();
+      const climbing = this.cellarLadder?.update(
+        this.position,
+        this.input.move,
+        this.yaw,
+        delta
+      );
+      if (climbing) {
+        this.bobWeight = 0;
+        this.stepDistance = 0;
       } else {
         this.updateBody(delta);
-        this.syncCamera();
-        this.updateInteractions();
       }
+      this.syncCamera();
+      if (!climbing) this.updateInteractions();
     }
     this.updateDebugMarker();
   }
@@ -342,11 +347,6 @@ export default class Player extends EventEmitter<{
     if (this.input.use.justPressed) {
       const target = this.findAimed(this.usables);
       if (target) {
-        if (this.cellarLadder?.start(target.id, this.position)) {
-          this.bobWeight = 0;
-          this.stepDistance = 0;
-          return;
-        }
         this.trigger("used", { targetId: target.id, itemId: this.heldItem });
       }
     }
