@@ -24,6 +24,7 @@ const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
 const WALKING_SPEED = 0.05;
+const INVESTIGATE_APPROACH_RATE = 1.25;
 const CAPTURE_MAX_TURN_TIME = 0.3;
 const CAPTURE_TURN_THRESHOLD = 8 * THREE.MathUtils.DEG2RAD;
 const CAPTURE_LEAN_TIME = 0.22;
@@ -754,7 +755,13 @@ export default class Nanny extends EventEmitter<{
     );
     const speed =
       this.state === "investigate" ? s.investigateSpeed : s.patrolSpeed;
-    const step = speed * alignment * delta;
+    const distance = Math.hypot(dx, dz);
+    // Slow down near the steering point so she can turn tightly enough to reach it.
+    const approachSpeed =
+      this.state === "investigate"
+        ? Math.min(speed, distance * INVESTIGATE_APPROACH_RATE)
+        : speed;
+    const step = approachSpeed * alignment * delta;
     this.position.x -= Math.sin(this.yaw) * step;
     this.position.z -= Math.cos(this.yaw) * step;
 
@@ -774,7 +781,6 @@ export default class Nanny extends EventEmitter<{
     const moveX = this.position.x - this.previousPosition.x;
     const moveZ = this.position.z - this.previousPosition.z;
     const moved = Math.hypot(moveX, moveZ);
-    const distance = Math.hypot(dx, dz);
     const progress = distance > 0 ? (moveX * dx + moveZ * dz) / distance : 0;
     this.previousPosition.copy(this.position);
     this.speed = delta > 0 ? moved / delta : 0;

@@ -43,8 +43,8 @@ export default class AcousticOcclusion {
   private readonly nannyMix = {
     stepVolume: 1,
     stepHalfDistance: 4,
-    songVolume: 1,
-    songHalfDistance: 4,
+    songVolume: 2,
+    songHalfDistance: 8,
   };
   private transmission = 1;
   private readonly route = new THREE.Vector3();
