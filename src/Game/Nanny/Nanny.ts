@@ -787,7 +787,8 @@ export default class Nanny extends EventEmitter<{
       this.position,
       s.radius,
       this.position.y + FEET_CLEARANCE,
-      this.position.y + s.height
+      this.position.y + s.height,
+      true
     );
     const floor = this.collisions.getFloorHeight(
       this.position.x,

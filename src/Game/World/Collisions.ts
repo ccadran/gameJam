@@ -20,6 +20,7 @@ interface Footprint {
   minY: number;
   maxY: number;
   dynamic: boolean;
+  nannyOnly: boolean;
 }
 
 export default class Collisions {
@@ -61,6 +62,7 @@ export default class Collisions {
         minY: 0,
         maxY: 0,
         dynamic: object.name.startsWith(DYNAMIC_PREFIX),
+        nannyOnly: object.userData.nannyOnly === true,
       };
       this.computeFootprint(footprint);
 
@@ -132,11 +134,13 @@ export default class Collisions {
     position: THREE.Vector3,
     radius: number,
     minY: number,
-    maxY: number
+    maxY: number,
+    includeNannyOnly = false
   ): void {
     for (let pass = 0; pass < RESOLVE_PASSES; pass++) {
       let pushed = false;
       for (const footprint of this.footprints) {
+        if (footprint.nannyOnly && !includeNannyOnly) continue;
         if (footprint.maxY <= minY || footprint.minY >= maxY) continue;
         if (this.pushOut(footprint, position, radius)) pushed = true;
       }
@@ -197,9 +201,11 @@ export default class Collisions {
     minY: number,
     maxY: number,
     includeDynamic = true,
-    roundCorners = false
+    roundCorners = false,
+    includeNannyOnly = false
   ): boolean {
     for (const footprint of this.footprints) {
+      if (footprint.nannyOnly && !includeNannyOnly) continue;
       if (footprint.maxY <= minY || footprint.minY >= maxY) continue;
       if (footprint.dynamic && !includeDynamic) continue;
       if (!this.segmentHits(footprint, from, to, radius)) continue;
@@ -273,6 +279,7 @@ export default class Collisions {
     const minY = Math.min(from.y, to.y);
     const maxY = Math.max(from.y, to.y);
     for (const footprint of this.footprints) {
+      if (footprint.nannyOnly) continue;
       if (footprint.maxY < minY || footprint.minY > maxY) continue;
       if (this.segmentHits(footprint, from, to, 0, true)) hit(footprint.object);
     }
