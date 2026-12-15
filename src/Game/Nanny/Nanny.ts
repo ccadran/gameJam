@@ -627,9 +627,12 @@ export default class Nanny extends EventEmitter<{
       if (this.searchRemaining <= 0) this.resumePatrol();
     }
 
-    this.openDoorsAhead();
+    const screaming = this.senses.ears.phase === "scream";
+    if (!screaming) this.openDoorsAhead();
 
-    if (this.state === "listen") {
+    if (screaming) {
+      this.stand();
+    } else if (this.state === "listen") {
       this.stand();
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
@@ -980,13 +983,16 @@ export default class Nanny extends EventEmitter<{
     this.nextScreamIn = Math.max(0, this.nextScreamIn - delta);
     if (this.nextScreamIn > 0 || !this.isPlayerOutsideHearingRadius()) return;
 
-    this.senses.ears.triggerScream(this.isPlayerOutsideHearingRadius);
+    this.senses.ears.triggerScream();
     this.scheduleScream();
   }
 
-  private isPlayerOutsideHearingRadius = (): boolean =>
-    this.position.distanceToSquared(this.player.position) >
-    this.settings.hearingRadius ** 2;
+  private isPlayerOutsideHearingRadius(): boolean {
+    return (
+      this.position.distanceToSquared(this.player.position) >
+      this.settings.hearingRadius ** 2
+    );
+  }
 
   public destroy(): void {
     this.unsubscribeFootstep();
