@@ -742,8 +742,12 @@ export default class Nanny extends EventEmitter<{
       Math.abs(turn)
     );
 
+    // Tight doorway waypoints can be orbited indefinitely if she keeps moving through wide turns.
+    const arcTurn = this.graph.waypoints[this.path[this.pathIndex]]?.doorLane
+      ? 0
+      : s.arcTurn;
     const alignment = THREE.MathUtils.clamp(
-      (Math.cos(turn) + s.arcTurn) / (1 + s.arcTurn),
+      (Math.cos(turn) + arcTurn) / (1 + arcTurn),
       0,
       1
     );
