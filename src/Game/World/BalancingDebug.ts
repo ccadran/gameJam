@@ -136,10 +136,21 @@ export default class BalancingDebug {
 
     const eyes = folder.addFolder({ title: "Eyes", expanded: false });
     this.addCoverBindings(eyes, this.senses.eyes.cover);
-    eyes.addBinding(this.senses.eyes, "baseGrowth", { min: 0, max: 0.05 });
-    eyes.addBinding(this.senses.eyes, "growthRamp", { min: 0, max: 0.001 });
+    this.senses.eyes.growthRates.forEach((_, i) =>
+      eyes.addBinding(this.senses.eyes.growthRates, i, {
+        label: `growth ${i + 1}`,
+        min: 0,
+        max: 0.1,
+      })
+    );
+    eyes.addBinding(this.senses.eyes, "growthPhaseLength", {
+      min: 10,
+      max: 600,
+      step: 10,
+    });
     eyes.addBinding(this.senses.eyes, "recoverySpeed", { min: 0, max: 0.5 });
-    eyes.addBinding(this.senses.eyes, "screamerBump", { min: 0, max: 0.5 });
+    eyes.addBinding(this.senses.eyes, "hauntDuration", { min: 1, max: 15 });
+    eyes.addBinding(this.senses.eyes, "hauntPenalty", { min: 0, max: 1 });
     eyes.addBinding(this.senses.eyes, "coveredAttenuation", { min: 0, max: 1 });
     eyes.addBinding(this.senses.eyes, "maxInterval", { min: 1, max: 120 });
     eyes.addBinding(this.senses.eyes, "minInterval", { min: 1, max: 60 });
@@ -210,10 +221,11 @@ export default class BalancingDebug {
           maxDuration: eyes.cover.maxDuration,
           rechargeDuration: eyes.cover.rechargeDuration,
           unlockReserve: eyes.cover.unlockReserve,
-          baseGrowth: eyes.baseGrowth,
-          growthRamp: eyes.growthRamp,
+          growthRates: [...eyes.growthRates],
+          growthPhaseLength: eyes.growthPhaseLength,
           recoverySpeed: eyes.recoverySpeed,
-          screamerBump: eyes.screamerBump,
+          hauntDuration: eyes.hauntDuration,
+          hauntPenalty: eyes.hauntPenalty,
           coveredAttenuation: eyes.coveredAttenuation,
           maxInterval: eyes.maxInterval,
           minInterval: eyes.minInterval,
