@@ -379,20 +379,21 @@ export default class AcousticOcclusion {
     }
   }
 
+  public getStairSeparation(playerY: number, nannyY: number): number {
+    if (!this.stairs || nannyY >= this.stairs.lower.y) return 0;
+    const { lower, upper } = this.stairs;
+    return THREE.MathUtils.smoothstep(playerY, lower.y + 0.4, upper.y - 0.75);
+  }
+
   private tryStairs(
     playerY: number,
     nannyY: number,
     directDistance: number
   ): void {
     if (!this.stairs) return;
-    const { lower, upper } = this.stairs;
-    if (nannyY >= lower.y) return;
-    const upstairs = THREE.MathUtils.smoothstep(
-      playerY,
-      lower.y + 0.4,
-      upper.y - 0.7
-    );
+    const upstairs = this.getStairSeparation(playerY, nannyY);
     if (upstairs === 0) return;
+    const { lower, upper } = this.stairs;
     this.floorBlend = upstairs;
 
     this.clearTrace();

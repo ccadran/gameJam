@@ -365,6 +365,10 @@ export default class Nanny extends EventEmitter<{
   public hear(position: THREE.Vector3, loudness: number): void {
     if (loudness <= 0 || this.frozen || this.captureTime >= 0) return;
 
+    const stairHearing =
+      1 - this.acoustics.getStairSeparation(position.y, this.position.y);
+    if (stairHearing === 0) return;
+
     const distance = position.distanceTo(this.position);
     if (
       this.state === "listen" &&
@@ -387,7 +391,10 @@ export default class Nanny extends EventEmitter<{
     const transmission = this.acoustics.settings.hearing
       ? this.acoustics.result.hearing
       : 1;
-    if (distance <= this.settings.hearingRadius * loudness * transmission) {
+    if (
+      distance <=
+      this.settings.hearingRadius * loudness * transmission * stairHearing
+    ) {
       this.investigate(position);
     }
   }
