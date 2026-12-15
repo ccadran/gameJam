@@ -9,8 +9,8 @@ import Experience from "./Experience";
 
 // The doll's vision, the whole post-process, kept to as few full-screen passes as possible (it
 // runs on an arcade cabinet). The scene renders into a multisampled target with mipmaps, then:
-// - the glass eyes, on linear colours: along every edge, slow organic waves distort and blur the
-//   image; the centre stays sharp (and costs a single texture read);
+// - the glass eyes, on linear colours: madness brings in waves that distort and blur the edges;
+//   the centre stays sharp (and costs a single texture read);
 // - the ghost trails, the screamers' afterimage, only while the doll has some madness;
 // - one final pass to the canvas: tone mapping and sRGB, then the look of three.js'
 //   "postprocessing / advanced" example (top-right view, without its bloom and vignette): film
@@ -250,6 +250,7 @@ export default class DollVision {
   // trails last as long whatever the framerate
   public trailLevel = 0;
   public trailSettings = { maxDamp: 0.993, curve: 0.35 };
+  public edgeIntensity = 1.2;
   // Debug only: forces the level over whatever gameplay sets, to test the trails at will
   private trailOverride = { enabled: false, level: 0.5 };
   public look = {
@@ -286,7 +287,7 @@ export default class DollVision {
         tDiffuse: { value: null },
         uTime: { value: 0 },
         uAspect: { value: 1 },
-        uIntensity: { value: 1.2 },
+        uIntensity: { value: 0 },
         uBlur: { value: 8.5 },
         uWaveAmplitude: { value: 0.05 },
         uWaveFrequency: { value: 10 },
@@ -370,7 +371,7 @@ export default class DollVision {
     const u = this.eyes.uniforms;
     const eyes = folder.addFolder({ title: "Glass eyes" });
     eyes.addBinding(this.eyes, "enabled");
-    eyes.addBinding(u.uIntensity, "value", {
+    eyes.addBinding(this, "edgeIntensity", {
       label: "intensity",
       min: 0,
       max: 2,
@@ -515,7 +516,9 @@ export default class DollVision {
     renderer.render(this.experience.scene, camera);
     let read = this.sceneTarget;
 
-    if (this.eyes.enabled) {
+    const edgeIntensity = this.edgeIntensity * this.trailLevel;
+    if (this.eyes.enabled && edgeIntensity > 0.001) {
+      this.eyes.uniforms.uIntensity.value = edgeIntensity;
       this.eyes.uniforms.uTime.value = elapsed;
       read = this.runPass(this.eyes, this.eyesTarget, read, delta);
     }

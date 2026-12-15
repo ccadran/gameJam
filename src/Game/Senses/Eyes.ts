@@ -11,7 +11,7 @@ export default class Eyes extends EventEmitter<{
   // (per second) per phase of `growthPhaseLength` seconds of run time, the last one then stays
   public readonly growthRates = [0.006, 0.012, 0.018, 0.024, 0.03];
   public growthPhaseLength = 120;
-  public recoverySpeed = 0.1;
+  public recoveryDuration = 5;
   public coveredAttenuation = 0.3;
   public maxInterval = 40;
   public minInterval = 4;
@@ -31,6 +31,8 @@ export default class Eyes extends EventEmitter<{
   public nextScreamerIn = 0;
   public haunted = false;
   public haunt = 0;
+  public recoveryElapsed = 0;
+  private recoveryStart = 0;
 
   constructor() {
     super();
@@ -56,6 +58,7 @@ export default class Eyes extends EventEmitter<{
       this.madness = 0;
       this.haunted = false;
       this.haunt = 0;
+      this.recoveryElapsed = 0;
       return;
     }
     if (this.mad) return;
@@ -63,8 +66,12 @@ export default class Eyes extends EventEmitter<{
     this.runTime += delta;
 
     if (this.cover.covered) {
-      this.madness = Math.max(0, this.madness - this.recoverySpeed * delta);
+      if (this.recoveryElapsed === 0) this.recoveryStart = this.madness;
+      this.recoveryElapsed += delta;
+      const progress = (this.recoveryElapsed + 1e-8) / this.recoveryDuration;
+      this.madness = this.recoveryStart * Math.max(0, 1 - progress);
     } else {
+      this.recoveryElapsed = 0;
       const rates = this.growthRates;
       const stage = Math.min(
         rates.length - 1,
@@ -114,6 +121,8 @@ export default class Eyes extends EventEmitter<{
 
   public reset(): void {
     this.cover.reset();
+    this.recoveryElapsed = 0;
+    this.recoveryStart = 0;
     this.madness = 0;
     this.mad = false;
     this.runTime = 0;
