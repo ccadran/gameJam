@@ -6,6 +6,7 @@ import type Senses from "../Game/Senses/Senses";
 import type SenseCover from "../Game/Senses/SenseCover";
 import EventEmitter from "../Utils/EventEmitter";
 import type Time from "../Utils/Time";
+import EyeCoverOverlay from "./EyeCoverOverlay";
 
 type SenseName = "ears" | "mouth" | "eyes";
 
@@ -55,6 +56,7 @@ export default class SensesOverlay extends EventEmitter<{
   private screamersContainer: HTMLElement;
   private flashes: HTMLImageElement[] = [];
   private afterimages: HTMLImageElement[] = [];
+  private eyeCover: EyeCoverOverlay;
   private views: Record<SenseName, SenseView>;
 
   private screamerTimeline: gsap.core.Timeline | null = null;
@@ -84,6 +86,7 @@ export default class SensesOverlay extends EventEmitter<{
       eyes: this.createView("eyes", senses.eyes.cover),
     };
 
+    this.eyeCover = new EyeCoverOverlay(this.views.eyes.hands);
     this.setScreamers();
     this.setListeners(experience);
     this.setDebug();
@@ -273,6 +276,9 @@ export default class SensesOverlay extends EventEmitter<{
 
     if (view.covered !== cover.covered) {
       view.covered = cover.covered;
+      if (view === this.views.eyes) {
+        this.eyeCover.setCovered(cover.covered, cover.exhausted);
+      }
       view.hands.classList.toggle("is-covered", cover.covered);
       view.icon.classList.toggle("is-covered", cover.covered);
     }
@@ -345,6 +351,7 @@ export default class SensesOverlay extends EventEmitter<{
   }
 
   public reset(): void {
+    this.eyeCover.reset();
     this.clearScreamers();
     this.setShaking(false);
 
@@ -365,6 +372,7 @@ export default class SensesOverlay extends EventEmitter<{
   }
 
   public destroy(): void {
+    this.eyeCover.destroy();
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.clearScreamers();
     this.setShaking(false);
