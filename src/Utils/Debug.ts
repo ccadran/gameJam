@@ -1,12 +1,14 @@
 import { Pane } from "tweakpane";
+import EventEmitter from "./EventEmitter";
 
-export default class Debug {
+export default class Debug extends EventEmitter<{ visibilityChange: boolean }> {
   active: boolean;
   ui: Pane | null = null;
   acousticsUi: Pane | null = null;
   private readonly pane: Pane;
 
   constructor() {
+    super();
     const mode = window.location.hash;
     this.active = mode === "#debug";
     const acousticsOnly = mode === "#acoustics";
@@ -26,6 +28,7 @@ export default class Debug {
 
     if (event.key.toLowerCase() === "h") {
       this.pane.hidden = !this.pane.hidden;
+      this.trigger("visibilityChange", !this.pane.hidden);
     }
   };
 

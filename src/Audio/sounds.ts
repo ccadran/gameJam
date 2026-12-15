@@ -30,7 +30,7 @@ const sounds = [
     name: "nannyApproach",
     files: ["/sounds/nanny/approach.ogg"],
     bus: "nanny",
-    volume: 0.8,
+    volume: 0.48,
   },
   {
     name: "nannyScream",
@@ -118,7 +118,7 @@ const sounds = [
       "/sounds/doll/step_03.ogg",
     ],
     bus: "sfx",
-    volume: 0.6,
+    volume: 0.336,
     pitchVariation: 0.1,
   },
   {

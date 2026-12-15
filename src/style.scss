@@ -312,6 +312,10 @@ body {
   font: 13px/1.3 monospace;
   pointer-events: none;
 }
+.nanny-hud[hidden],
+.nanny-hud__alert[hidden] {
+  display: none;
+}
 .nanny-hud__state {
   font-size: 18px;
   font-weight: bold;

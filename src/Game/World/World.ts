@@ -1,3 +1,4 @@
+import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
 import * as THREE from "three";
 import Environment from "./Environment";
@@ -13,7 +14,7 @@ import AcousticOcclusion from "../Audio/AcousticOcclusion";
 import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
-import type { FolderApi } from "tweakpane";
+import BalancingDebug from "./BalancingDebug";
 
 export default class World {
   experience: Experience;
@@ -31,7 +32,7 @@ export default class World {
   nanny: Nanny;
   gameAudio: GameAudio;
   sensesOverlay: SensesOverlay;
-  private difficultyFolder: FolderApi | null = null;
+  private balancingDebug: BalancingDebug;
   private acousticsFolder: FolderApi | null = null;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
@@ -79,11 +80,17 @@ export default class World {
     this.unsubscribeMadness = this.senses.on("madness", () =>
       this.experience.game.kill("madness")
     );
-    this.setDebug();
+    this.balancingDebug = new BalancingDebug(
+      this.experience,
+      this.player,
+      this.nanny,
+      this.senses,
+      this.doors
+    );
+    this.setAcousticsDebug();
   }
 
-  // First folder of the panel: switches to make solo playtests easier
-  private setDebug(): void {
+  private setAcousticsDebug(): void {
     const { acousticsUi, ui } = this.experience.debug;
     const playNannyStep = () => this.nanny.playFootstepSound();
     if (acousticsUi) {
@@ -106,36 +113,13 @@ export default class World {
     }
     if (!ui) return;
 
-    this.difficultyFolder = ui.addFolder({
-      title: "Difficulty",
-      expanded: true,
-      index: 0,
-    });
-    const abilities = this.nanny.abilities;
-    for (const ability of Object.keys(
-      abilities
-    ) as (keyof typeof abilities)[]) {
-      this.difficultyFolder.addBinding(abilities, ability);
-    }
-    this.difficultyFolder.addBinding(this.senses.eyes, "enabled", {
-      label: "nightTerror",
-    });
-
-    const doors = { openAll: this.experience.debug.active };
-    this.doors.setOpenAll(doors.openAll);
-    const openAll = this.difficultyFolder
-      .addBinding(doors, "openAll", { label: "openAllDoors" })
-      .on("change", ({ value }) => this.doors.setOpenAll(value));
     this.acousticsFolder = ui.addFolder({
       title: "Acoustics",
       expanded: false,
     });
-    this.acoustics.setDebug(this.acousticsFolder, playNannyStep, () => {
-      if (!doors.openAll) return;
-      doors.openAll = false;
-      this.doors.setOpenAll(false);
-      openAll.refresh();
-    });
+    this.acoustics.setDebug(this.acousticsFolder, playNannyStep, () =>
+      this.balancingDebug.disableOpenAllDoors()
+    );
   }
 
   private connectDoors(): () => void {
@@ -182,7 +166,7 @@ export default class World {
   }
 
   public destroy(): void {
-    this.difficultyFolder?.dispose();
+    this.balancingDebug.destroy();
     this.acousticsFolder?.dispose();
     this.unsubscribeUsed();
     this.unsubscribeMadness();
