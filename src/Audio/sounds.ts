@@ -30,7 +30,7 @@ const sounds = [
     name: "nannyApproach",
     files: ["/sounds/nanny/approach.ogg"],
     bus: "nanny",
-    volume: 0.8,
+    volume: 0.48,
   },
   {
     name: "nannyScream",

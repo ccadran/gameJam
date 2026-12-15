@@ -55,7 +55,7 @@ export default class Nanny extends EventEmitter<{
     height: 1.9,
     radius: 0.2,
     patrolSpeed: 0.7,
-    investigateSpeed: 1.6,
+    investigateSpeed: 1.4,
     turnSpeed: 160,
     // How fast her turning speed builds up and dies down, instead of snapping
     turnAcceleration: 5,
@@ -977,12 +977,16 @@ export default class Nanny extends EventEmitter<{
   private updateScream(delta: number): void {
     if (this.state !== "patrol" || !this.abilities.screams) return;
 
-    this.nextScreamIn -= delta;
-    if (this.nextScreamIn > 0) return;
+    this.nextScreamIn = Math.max(0, this.nextScreamIn - delta);
+    if (this.nextScreamIn > 0 || !this.isPlayerOutsideHearingRadius()) return;
 
-    this.senses.ears.triggerScream();
+    this.senses.ears.triggerScream(this.isPlayerOutsideHearingRadius);
     this.scheduleScream();
   }
+
+  private isPlayerOutsideHearingRadius = (): boolean =>
+    this.position.distanceToSquared(this.player.position) >
+    this.settings.hearingRadius ** 2;
 
   public destroy(): void {
     this.unsubscribeFootstep();
