@@ -118,7 +118,7 @@ const sounds = [
       "/sounds/doll/step_03.ogg",
     ],
     bus: "sfx",
-    volume: 0.6,
+    volume: 0.42,
     pitchVariation: 0.1,
   },
   {
