@@ -72,7 +72,7 @@ export default class Nanny extends EventEmitter<{
     killRadius: 1.4,
     contactRadius: 0.5,
     stepLoudness: 0.8,
-    listenDuration: 3,
+    listenDuration: 2.1,
     listenCaptureGrace: 0.8,
     listenDistance: 1.2,
     searchRadius: 6,
