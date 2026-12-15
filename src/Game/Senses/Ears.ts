@@ -14,19 +14,27 @@ export default class Ears extends EventEmitter<{
   public cueDuration = 1.5;
   public screamDuration = 2.5;
 
+  public enabled = true;
   public phase: ScreamPhase = "idle";
   public tinnitus = false;
 
   private phaseTime = 0;
+  private exposedDuringScream = false;
 
   public triggerScream(): void {
-    if (this.phase !== "idle") return;
+    if (!this.enabled || this.phase !== "idle") return;
 
     this.setPhase("cue");
     this.trigger("cue");
   }
 
   public update(value: number, delta: number): void {
+    if (!this.enabled) {
+      if (this.phase !== "idle") this.setPhase("idle");
+      this.tinnitus = false;
+      return;
+    }
+
     if (this.cover.update(value, delta)) this.trigger("exhausted");
 
     if (this.phase === "idle") return;
@@ -36,25 +44,29 @@ export default class Ears extends EventEmitter<{
     if (this.phase === "cue") {
       if (this.phaseTime >= this.cueDuration) {
         this.setPhase("scream");
+        this.exposedDuringScream = !this.cover.covered;
         this.trigger("screamStart");
       }
       return;
     }
 
-    if (!this.cover.covered && !this.tinnitus) {
-      this.tinnitus = true;
-      this.trigger("tinnitus");
-    }
+    this.exposedDuringScream ||= !this.cover.covered;
 
     if (this.phaseTime >= this.screamDuration) {
+      const startsTinnitus = this.exposedDuringScream && !this.tinnitus;
       this.setPhase("idle");
       this.trigger("screamEnd");
+      if (startsTinnitus) {
+        this.tinnitus = true;
+        this.trigger("tinnitus");
+      }
     }
   }
 
   private setPhase(phase: ScreamPhase): void {
     this.phase = phase;
     this.phaseTime = 0;
+    this.exposedDuringScream = false;
   }
 
   public reset(): void {

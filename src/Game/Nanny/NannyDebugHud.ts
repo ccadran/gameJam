@@ -1,3 +1,4 @@
+import type Debug from "../../Utils/Debug";
 import type { NannyState } from "./Nanny";
 
 type Zone = "far" | "hearing" | "kill";
@@ -21,8 +22,9 @@ export default class NannyDebugHud {
   private shownZone = "";
   private shownScream = -1;
   private shownAlert = false;
+  private unsubscribeVisibility: () => void;
 
-  constructor() {
+  constructor(debug: Debug) {
     this.root.className = "nanny-hud";
     this.stateElement.className = "nanny-hud__state";
     this.stepElement.className = "nanny-hud__step";
@@ -36,7 +38,16 @@ export default class NannyDebugHud {
       this.screamElement,
       this.stepElement
     );
+    this.setVisible(debug.ui?.hidden === false);
+    this.unsubscribeVisibility = debug.on("visibilityChange", (visible) =>
+      this.setVisible(visible)
+    );
     document.body.append(this.root, this.alertElement);
+  }
+
+  private setVisible(visible: boolean): void {
+    this.root.hidden = !visible;
+    this.alertElement.hidden = !visible;
   }
 
   public update(
@@ -83,12 +94,14 @@ export default class NannyDebugHud {
 
   // Restarting a CSS animation needs a reflow between removing and adding the class
   public step(): void {
+    if (this.root.hidden) return;
     this.stepElement.classList.remove("is-on");
     void this.stepElement.offsetWidth;
     this.stepElement.classList.add("is-on");
   }
 
   public destroy(): void {
+    this.unsubscribeVisibility();
     this.root.remove();
     this.alertElement.remove();
   }

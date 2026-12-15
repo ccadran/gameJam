@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { FolderApi } from "tweakpane";
+import type { ButtonApi, FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type Resources from "../Utils/Resources";
 import type SoundEmitter from "./SoundEmitter";
@@ -45,6 +45,8 @@ export default class AudioManager {
   private emitters = new Set<SoundEmitter>();
   private unlocked = false;
   private paused = false;
+  private muted = false;
+  private muteButton: ButtonApi | null = null;
   private listenerPosition = new THREE.Vector3();
   private forward = new THREE.Vector3();
 
@@ -108,6 +110,14 @@ export default class AudioManager {
     const ui = new Experience().debug.ui;
     if (!ui) return;
 
+    const muteButton = ui.addButton({ title: "Mute", index: 0 });
+    this.muteButton = muteButton;
+    muteButton.on("click", () => {
+      this.muted = !this.muted;
+      muteButton.title = this.muted ? "Unmute" : "Mute";
+      this.applyMasterVolume();
+    });
+
     const context = this.context;
     const status = {
       get state() {
@@ -119,7 +129,7 @@ export default class AudioManager {
     this.debugFolder.addBinding(status, "state", { readonly: true });
     this.debugFolder
       .addBinding(this.settings, "masterVolume", { min: 0, max: 1 })
-      .on("change", ({ value }) => this.listener.setMasterVolume(value));
+      .on("change", () => this.applyMasterVolume());
     this.debugFolder
       .addBinding(this.settings, "panningModel", {
         options: { equalpower: "equalpower", HRTF: "HRTF" },
@@ -147,6 +157,10 @@ export default class AudioManager {
         .addButton({ title: name })
         .on("click", () => this.play(name as SoundName));
     }
+  }
+
+  private applyMasterVolume(): void {
+    this.listener.setMasterVolume(this.muted ? 0 : this.settings.masterVolume);
   }
 
   public has(name: string): name is SoundName {
@@ -376,6 +390,7 @@ export default class AudioManager {
   }
 
   public destroy(): void {
+    this.muteButton?.dispose();
     for (const event of UNLOCK_EVENTS) {
       window.removeEventListener(event, this.unlock);
     }

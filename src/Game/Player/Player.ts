@@ -28,7 +28,7 @@ export default class Player extends EventEmitter<{
     backwardSpeed: 0.6,
     sneakSpeed: 0.5,
     sneakThreshold: 0.7,
-    sneakLoudness: 0.375,
+    sneakLoudness: 0.278,
     turnSpeed: 120,
     pitchSpeed: 90,
     pitchLimit: 45,
