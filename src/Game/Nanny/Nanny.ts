@@ -53,7 +53,7 @@ export default class Nanny extends EventEmitter<{
     height: 1.9,
     radius: 0.2,
     patrolSpeed: 0.7,
-    investigateSpeed: 0.9,
+    investigateSpeed: 1.6,
     turnSpeed: 160,
     // How fast her turning speed builds up and dies down, instead of snapping
     turnAcceleration: 5,
@@ -66,7 +66,7 @@ export default class Nanny extends EventEmitter<{
     twistAmount: 0.6,
     twistMax: 50,
     twistSpeed: 5,
-    hearingRadius: 3.5,
+    hearingRadius: 4.5,
     killRadius: 1.4,
     contactRadius: 0.5,
     stepLoudness: 0.8,
