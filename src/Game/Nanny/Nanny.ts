@@ -640,6 +640,14 @@ export default class Nanny extends EventEmitter<{
     if (!next) return this.target;
 
     this.steer.lerpVectors(this.target, next, 0.5 * (1 - distance / radius));
+    const towardX = this.target.x - this.position.x;
+    const towardZ = this.target.z - this.position.z;
+    const steerProgress =
+      (this.steer.x - this.position.x) * towardX +
+      (this.steer.z - this.position.z) * towardZ;
+    // A sharp return can bring the steering point back under her feet.
+    if (steerProgress < 0.5 * distance * distance) return this.target;
+
     return this.graph.isWalkable(this.position, this.steer)
       ? this.steer
       : this.target;
