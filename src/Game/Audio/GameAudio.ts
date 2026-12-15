@@ -421,7 +421,10 @@ export default class GameAudio {
         THREE.MathUtils.smoothstep(distance, 1, 20);
     const { audible, result, settings } = this.acoustics;
     const cutoff = settings.mix
-      ? Math.min(distanceCutoff, Math.max(SCREAM_WALL_CUTOFF, audible.cutoff))
+      ? Math.min(
+          distanceCutoff,
+          Math.max(SCREAM_WALL_CUTOFF, audible.screamCutoff)
+        )
       : distanceCutoff;
     const volume = settings.mix
       ? THREE.MathUtils.lerp(SCREAM_WALL_GAIN, 1, result.volume)
