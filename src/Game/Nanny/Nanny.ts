@@ -121,6 +121,7 @@ export default class Nanny extends EventEmitter<{
   private debugView: NannyDebugView | null = null;
   private debugHud: NannyDebugHud | null = null;
   private debugFolder: FolderApi | null = null;
+  private freezeBinding: ReturnType<FolderApi["addBinding"]> | null = null;
   private unsubscribeFootstep: () => void;
 
   private spawnPosition = new THREE.Vector3();
@@ -225,6 +226,14 @@ export default class Nanny extends EventEmitter<{
     const ui = debug.ui;
     if (!ui) return;
 
+    this.freezeBinding = ui
+      .addBinding(this, "frozen", { label: "Freeze nanny", index: 0 })
+      .on("change", ({ value }) => {
+        if (!value) return;
+        this.captureTime = -1;
+        this.senses.nannyNear = false;
+        this.stand();
+      });
     this.debugHud = new NannyDebugHud(debug);
     this.debugFolder = ui.addFolder({ title: "Nanny", expanded: false });
     const s = this.settings;
@@ -271,7 +280,6 @@ export default class Nanny extends EventEmitter<{
       .on("click", () => (this.nextScreamIn = 0));
 
     const animation = this.debugFolder.addFolder({ title: "Animation" });
-    animation.addBinding(this, "frozen", { label: "freeze AI" });
     this.body.setDebug(animation);
 
     this.debugFolder
@@ -1030,6 +1038,7 @@ export default class Nanny extends EventEmitter<{
 
   public destroy(): void {
     this.unsubscribeFootstep();
+    this.freezeBinding?.dispose();
     this.debugFolder?.dispose();
     this.debugView?.destroy();
     this.debugHud?.destroy();
