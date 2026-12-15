@@ -23,6 +23,7 @@ const SOUND_RAY_HEIGHT = 1.5;
 const MAX_STEP = 1.5;
 const REPATH_DISTANCE = 1;
 const STUCK_RATIO = 0.25;
+const INVESTIGATE_PROGRESS_DISTANCE = 0.02;
 const WALKING_SPEED = 0.05;
 const INVESTIGATE_APPROACH_RATE = 1.25;
 const CAPTURE_MAX_TURN_TIME = 0.3;
@@ -146,6 +147,9 @@ export default class Nanny extends EventEmitter<{
   private captureTurn = 0;
   private captureTurnTime = 0;
   private stuckTime = 0;
+  private bestInvestigateDistance = Infinity;
+  private retriedInvestigation = false;
+  private listeningAfterBlockedInvestigation = false;
   private stepDistance = 0;
   private lean = 0;
   private speed = 0;
@@ -313,6 +317,7 @@ export default class Nanny extends EventEmitter<{
     this.body.reset();
     this.stepDistance = 0;
     this.stuckTime = 0;
+    this.listeningAfterBlockedInvestigation = false;
     this.listenTime = 0;
     this.captureTime = -1;
     this.pauseTime = 0;
@@ -361,6 +366,13 @@ export default class Nanny extends EventEmitter<{
         this.startListenCapture(position);
       return;
     }
+
+    if (
+      this.state === "listen" &&
+      this.listeningAfterBlockedInvestigation &&
+      this.destination.distanceTo(position) < REPATH_DISTANCE
+    )
+      return;
 
     const transmission = this.acoustics.settings.hearing
       ? this.acoustics.result.hearing
@@ -421,6 +433,8 @@ export default class Nanny extends EventEmitter<{
     }
 
     this.setState("investigate");
+    this.retriedInvestigation = false;
+    this.listeningAfterBlockedInvestigation = false;
     this.pauseTime = 0;
     this.destination.copy(noise);
     this.hasDestination = true;
@@ -514,6 +528,7 @@ export default class Nanny extends EventEmitter<{
   }
 
   private aimAtCurrentPoint(): boolean {
+    this.bestInvestigateDistance = Infinity;
     if (this.pathIndex < this.path.length) {
       const waypoint = this.graph.waypoints[this.path[this.pathIndex]];
       this.target.copy(waypoint.position);
@@ -784,8 +799,27 @@ export default class Nanny extends EventEmitter<{
     const progress = distance > 0 ? (moveX * dx + moveZ * dz) / distance : 0;
     this.previousPosition.copy(this.position);
     this.speed = delta > 0 ? moved / delta : 0;
-    this.updateStuck(this.state === "patrol" ? progress : moved, step, delta);
+    if (this.state === "investigate") this.trackInvestigationProgress(delta);
+    else
+      this.updateStuck(this.state === "patrol" ? progress : moved, step, delta);
     this.updateFootsteps(moved);
+  }
+
+  private trackInvestigationProgress(delta: number): void {
+    const distance = Math.hypot(
+      this.target.x - this.position.x,
+      this.target.z - this.position.z
+    );
+    if (
+      distance <=
+      this.bestInvestigateDistance - INVESTIGATE_PROGRESS_DISTANCE
+    ) {
+      this.bestInvestigateDistance = distance;
+      this.stuckTime = 0;
+      return;
+    }
+    this.stuckTime += delta;
+    if (this.stuckTime >= this.settings.stuckDuration) this.unstick();
   }
 
   // Blocked by a wall or a door she can't open: give up on the current point instead of pushing forever
@@ -803,9 +837,27 @@ export default class Nanny extends EventEmitter<{
     if (this.closeBlockingDoor()) return;
 
     if (this.state === "investigate") {
-      // Cut off from the noise itself (e.g. furniture): listen from here rather than repath forever
-      if (this.pathIndex >= this.path.length) this.arrive();
-      else this.repathTo(this.destination);
+      const blockedTo = this.path[this.pathIndex];
+      if (!this.retriedInvestigation && blockedTo !== undefined) {
+        this.retriedInvestigation = true;
+        const blockedFrom = this.path[this.pathIndex - 1] ?? -1;
+        const goal = this.graph.nearest(this.destination);
+        if (
+          goal !== -1 &&
+          this.graph.findPath(
+            this.position,
+            goal,
+            this.path,
+            blockedFrom,
+            blockedTo
+          )
+        ) {
+          this.startPath();
+          return;
+        }
+      }
+      this.listeningAfterBlockedInvestigation = true;
+      this.arrive();
       return;
     }
 
@@ -859,14 +911,6 @@ export default class Nanny extends EventEmitter<{
         this.settings.radius
       )
     );
-  }
-
-  private repathTo(destination: THREE.Vector3): void {
-    this.path.length = 0;
-    const from = this.graph.nearest(this.position);
-    const to = this.graph.nearest(destination);
-    if (from !== -1 && to !== -1) this.graph.findPath(from, to, this.path);
-    this.startPath();
   }
 
   private updateFootsteps(moved: number): void {
