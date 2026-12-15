@@ -149,9 +149,8 @@ export default class Game extends EventEmitter<{
     this.setPhase("dying");
     this.trigger("death", { cause });
 
-    // Caught: stay in the dark until the capture sound is over, so it is heard alone
-    const hold =
-      cause === "caught" ? (this.audio.getDuration("capture") ?? 0) : 0;
+    // Stay in the dark until the capture sound is over, so it is heard alone
+    const hold = this.audio.getDuration("capture") ?? 0;
     this.death.play(() => this.playWakeUp(), hold);
   }
 

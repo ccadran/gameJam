@@ -6,7 +6,14 @@ import type SoundEmitter from "./SoundEmitter";
 import SoundLoop from "./SoundLoop";
 import type { AudioBus, SoundDefinition, SoundName } from "./sounds";
 
-const BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny", "scream", "ui"];
+const BUSES: readonly AudioBus[] = [
+  "ambience",
+  "sfx",
+  "body",
+  "nanny",
+  "scream",
+  "ui",
+];
 const OPEN_FREQUENCY = 20000;
 const VOICE_COUNT = 12;
 const SPATIAL_VOICE_COUNT = 8;

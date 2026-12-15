@@ -1,4 +1,5 @@
-export type AudioBus = "ambience" | "sfx" | "nanny" | "scream" | "ui";
+// body: the doll's own sounds (breath, heart, crying, thoughts), heard from inside, never muffled
+export type AudioBus = "ambience" | "sfx" | "body" | "nanny" | "scream" | "ui";
 
 export interface SoundDefinition {
   name: string;
@@ -124,34 +125,51 @@ const sounds = [
   {
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 0.3,
     loop: true,
   },
   {
-    name: "gasp",
-    files: ["/sounds/doll/gasp.ogg"],
-    bus: "sfx",
-    volume: 0.9,
+    // Replaces the normal breathing for a while after an apnea runs out and while the nanny is
+    // within her kill radius
+    name: "panicBreathing",
+    files: ["/sounds/doll/panic_breathing.ogg"],
+    bus: "body",
+    volume: 0.25,
+    loop: true,
   },
   {
     name: "heartbeat",
     files: ["/sounds/doll/heartbeat.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 1.5,
     loop: true,
   },
   {
     name: "anxiousThoughts",
     files: ["/sounds/doll/anxious_thoughts.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 0.8,
     pitchVariation: 0.15,
   },
   {
+    // P2's hand covering a sense (ears, eyes or mouth)
+    name: "coverWhoosh",
+    files: ["/sounds/doll/whoosh.ogg"],
+    bus: "body",
+    volume: 0.35,
+    pitchVariation: 0.08,
+  },
+  {
+    name: "dollScream",
+    files: ["/sounds/doll/scream.ogg"],
+    bus: "body",
+    volume: 1,
+  },
+  {
     name: "crying",
     files: ["/sounds/doll/crying.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 1,
     loop: true,
   },
@@ -161,6 +179,13 @@ const sounds = [
     bus: "ui",
     volume: 0.15,
     loop: true,
+  },
+  {
+    // grab or use pressed with nothing to act on
+    name: "clickUi",
+    files: ["/sounds/game/clickui.ogg"],
+    bus: "ui",
+    volume: 0.2,
   },
   {
     name: "keyPickup",
