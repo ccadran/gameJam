@@ -150,6 +150,7 @@ export default class Nanny extends EventEmitter<{
   private bestInvestigateDistance = Infinity;
   private retriedInvestigation = false;
   private listeningAfterBlockedInvestigation = false;
+  private lockedInvestigationDoor: Door | null = null;
   private stepDistance = 0;
   private lean = 0;
   private speed = 0;
@@ -318,6 +319,7 @@ export default class Nanny extends EventEmitter<{
     this.stepDistance = 0;
     this.stuckTime = 0;
     this.listeningAfterBlockedInvestigation = false;
+    this.lockedInvestigationDoor = null;
     this.listenTime = 0;
     this.captureTime = -1;
     this.pauseTime = 0;
@@ -368,8 +370,8 @@ export default class Nanny extends EventEmitter<{
     }
 
     if (
-      this.state === "listen" &&
-      this.listeningAfterBlockedInvestigation &&
+      ((this.state === "listen" && this.listeningAfterBlockedInvestigation) ||
+        this.lockedInvestigationDoor?.isLocked) &&
       this.destination.distanceTo(position) < REPATH_DISTANCE
     )
       return;
@@ -422,8 +424,9 @@ export default class Nanny extends EventEmitter<{
     return this.collisions.isSegmentClear(this.position, noise, 0, y, y + 0.1);
   }
 
-  private investigate(noise: THREE.Vector3): void {
+  private investigate(noise: THREE.Vector3, replan = false): void {
     if (
+      !replan &&
       this.state === "investigate" &&
       this.destination.distanceTo(noise) < REPATH_DISTANCE
     ) {
@@ -435,6 +438,7 @@ export default class Nanny extends EventEmitter<{
     this.setState("investigate");
     this.retriedInvestigation = false;
     this.listeningAfterBlockedInvestigation = false;
+    this.lockedInvestigationDoor = null;
     this.pauseTime = 0;
     this.destination.copy(noise);
     this.hasDestination = true;
@@ -558,6 +562,16 @@ export default class Nanny extends EventEmitter<{
 
   private arrive(): void {
     if (this.state === "investigate") {
+      for (const door of this.doors.doors) {
+        if (
+          door.isLocked &&
+          this.isDoorWithinReach(door) &&
+          this.crossesLeaf(door, this.destination)
+        ) {
+          this.lockedInvestigationDoor = door;
+          break;
+        }
+      }
       this.listenTime = 0;
       this.setState("listen");
       return;
@@ -632,11 +646,18 @@ export default class Nanny extends EventEmitter<{
 
     if (screaming) {
       this.stand();
+    } else if (
+      (this.state === "investigate" || this.state === "listen") &&
+      this.closeBlockingDoor(this.destination, true)
+    ) {
+      this.investigate(this.destination, true);
+      this.stand();
     } else if (this.state === "listen") {
       this.stand();
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
-        if (s.searchRooms > 0) this.startSearch();
+        if (s.searchRooms > 0 && !this.lockedInvestigationDoor?.isLocked)
+          this.startSearch();
         else this.resumePatrol();
       }
     } else if (this.pauseTime > 0) {
@@ -892,28 +913,46 @@ export default class Nanny extends EventEmitter<{
   }
 
   // An open leaf lying across her way: she pushes it shut, as she isn't walking through that doorway
-  private closeBlockingDoor(): boolean {
+  private closeBlockingDoor(
+    toward = this.target,
+    requireDirectRoute = false
+  ): boolean {
     for (const door of this.doors.doors) {
       if (!door.isOpen || door.holdOpen) continue;
-      if (door.isCrossedBy(this.position, this.target)) continue;
-      if (this.crossesLeaf(door)) {
-        door.close();
-        return true;
-      }
+      if (!this.isDoorWithinReach(door)) continue;
+      if (door.isCrossedBy(this.position, toward)) continue;
+      if (!this.crossesLeaf(door, toward)) continue;
+      // Ignore moving leaves while ruling out walls or stairs between her and the noise.
+      if (
+        requireDirectRoute &&
+        !this.graph.isWalkable(this.position, toward, false, true)
+      )
+        continue;
+      door.close();
+      return true;
     }
     return false;
   }
 
-  private crossesLeaf(door: Door): boolean {
+  private crossesLeaf(door: Door, toward: THREE.Vector3): boolean {
     return (
       door.collider !== null &&
-      Math.abs(door.aimPoint.y - this.position.y) <= this.settings.height &&
       this.collisions.segmentCrosses(
         door.collider,
         this.position,
-        this.target,
+        toward,
         this.settings.radius
       )
+    );
+  }
+
+  private isDoorWithinReach(door: Door): boolean {
+    const dx = door.aimPoint.x - this.position.x;
+    const dz = door.aimPoint.z - this.position.z;
+    const reach = this.settings.doorReach;
+    return (
+      dx * dx + dz * dz <= reach * reach &&
+      Math.abs(door.aimPoint.y - this.position.y) <= this.settings.height
     );
   }
 
@@ -945,15 +984,9 @@ export default class Nanny extends EventEmitter<{
 
   // Only the doorways her way goes through: a door she pushed shut beside her stays shut
   private openDoorsAhead(): void {
-    const reach = this.settings.doorReach;
     for (const door of this.doors.doors) {
       if (door.isLocked || door.isOpen) continue;
-      const dx = door.aimPoint.x - this.position.x;
-      const dz = door.aimPoint.z - this.position.z;
-      if (dx * dx + dz * dz > reach * reach) continue;
-      if (Math.abs(door.aimPoint.y - this.position.y) > this.settings.height) {
-        continue;
-      }
+      if (!this.isDoorWithinReach(door)) continue;
       if (door.isCrossedBy(this.position, this.target))
         door.open(this.position);
     }
