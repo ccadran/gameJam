@@ -1,16 +1,24 @@
 import { Pane } from "tweakpane";
+import EventEmitter from "./EventEmitter";
 
-export default class Debug {
+export default class Debug extends EventEmitter<{ visibilityChange: boolean }> {
   active: boolean;
   ui: Pane | null = null;
+  acousticsUi: Pane | null = null;
+  private readonly pane: Pane;
 
   constructor() {
-    this.active = window.location.hash === "#debug";
+    super();
+    const mode = window.location.hash;
+    this.active = mode === "#debug";
+    const acousticsOnly = mode === "#acoustics";
 
-    // Always built so H can show it on any build; #debug only opens it at
-    // start and turns on the debug-only helpers (camera, nanny HUD...)
-    this.ui = new Pane({ title: "Debug" });
-    this.ui.hidden = !this.active;
+    this.pane = new Pane({
+      title: acousticsOnly ? "Acoustics" : "Debug",
+    });
+    if (acousticsOnly) this.acousticsUi = this.pane;
+    else this.ui = this.pane;
+    this.pane.hidden = !this.active && !acousticsOnly;
     window.addEventListener("keydown", this.onKeyDown);
   }
 
@@ -18,13 +26,14 @@ export default class Debug {
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, [contenteditable]")) return;
 
-    if (this.ui && event.key.toLowerCase() === "h") {
-      this.ui.hidden = !this.ui.hidden;
+    if (event.key.toLowerCase() === "h") {
+      this.pane.hidden = !this.pane.hidden;
+      this.trigger("visibilityChange", !this.pane.hidden);
     }
   };
 
   destroy(): void {
     window.removeEventListener("keydown", this.onKeyDown);
-    this.ui?.dispose();
+    this.pane.dispose();
   }
 }

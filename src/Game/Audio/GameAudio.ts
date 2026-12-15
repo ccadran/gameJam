@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
 import type AudioManager from "../../Audio/AudioManager";
@@ -12,9 +12,16 @@ import type Doors from "../Interactables/Doors";
 import type Player from "../Player/Player";
 import type Senses from "../Senses/Senses";
 import type House from "../World/House";
+import type AcousticOcclusion from "./AcousticOcclusion";
 import type SensesOverlay from "../../UI/SensesOverlay";
 
 const MARKER_PREFIX = "AUDIO_";
+const OPEN_CUTOFF = 20000;
+const SONG_REAR_CUTOFF = 3600;
+const SONG_REAR_LEVEL = 0.5;
+const SCREAM_FAR_CUTOFF = 3800;
+const SCREAM_WALL_CUTOFF = 2800;
+const SCREAM_WALL_GAIN = 0.8;
 // The ui bus carries the ringing itself and the game's own sounds (death, victory): never dulled
 const WORLD_BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny", "scream"];
 const DUCKED_BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny"];
@@ -24,6 +31,7 @@ export interface NannyAudio {
   voice: SoundEmitter;
   object: THREE.Object3D;
   readonly state: NannyState;
+  getVoicePose(position: THREE.Vector3, forward: THREE.Vector3): void;
 }
 
 interface MarkerLoop {
@@ -78,7 +86,16 @@ export default class GameAudio {
   private house: SoundLoop;
   private cellar: SoundLoop;
   private breathing: SoundLoop;
+  private readonly acoustics: AcousticOcclusion;
   private heartbeat: SoundLoop;
+  private songFilter: BiquadFilterNode | null = null;
+  private songCutoff = OPEN_CUTOFF;
+  private songTransmission: GainNode | null = null;
+  private songTransmissionLevel = 1;
+  private songOffset = new THREE.Vector3();
+  private mouthPosition = new THREE.Vector3();
+  private headForward = new THREE.Vector3();
+  private songAim = new THREE.Vector3();
   private tinnitus: SoundLoop;
   private crying: SoundLoop;
   // Own voice instead of the shared pool, so it can be cut, looped and faded on its own
@@ -108,13 +125,15 @@ export default class GameAudio {
     senses: Senses,
     overlay: SensesOverlay,
     doors: Doors,
-    house: House
+    house: House,
+    acoustics: AcousticOcclusion
   ) {
     this.experience = new Experience();
     this.audio = this.experience.audio;
     this.time = this.experience.time;
     this.player = player;
     this.senses = senses;
+    this.acoustics = acoustics;
 
     this.title = this.audio.createLoop("titleAmbience");
     this.house = this.audio.createLoop("houseAmbience");
@@ -338,6 +357,17 @@ export default class GameAudio {
     if (this.song) this.audio.releaseLoop(this.song);
     this.nanny = nanny;
     this.song = nanny ? this.audio.createLoop("nannySing", nanny.object) : null;
+    this.songFilter = this.song
+      ? this.audio.context.createBiquadFilter()
+      : null;
+    this.songTransmission = this.song ? this.audio.context.createGain() : null;
+    this.songCutoff = OPEN_CUTOFF;
+    this.songTransmissionLevel = 1;
+    if (this.song && this.songFilter && this.songTransmission) {
+      this.songFilter.type = "lowpass";
+      this.songFilter.frequency.value = this.songCutoff;
+      this.song.instance.setFilters([this.songFilter, this.songTransmission]);
+    }
     this.screamVoice?.destroy();
     this.screamVoice = nanny ? new SoundEmitter(nanny.object, 1) : null;
   }
@@ -348,15 +378,80 @@ export default class GameAudio {
 
     const singing = this.nanny.state === "patrol";
     const s = this.settings;
+    const { audible } = this.acoustics;
+    this.nanny.getVoicePose(this.mouthPosition, this.headForward);
+    this.acoustics.getSongAim(
+      this.experience.camera.instance.position,
+      this.songAim
+    );
+    this.songAim.sub(this.mouthPosition);
+    const facing =
+      this.songAim.lengthSq() > 0
+        ? THREE.MathUtils.clamp(
+            this.headForward.dot(this.songAim.normalize()),
+            -1,
+            1
+          )
+        : 1;
+    const rear = (1 - facing) * 0.5;
+    const cutoff = Math.min(
+      audible.cutoff,
+      OPEN_CUTOFF * (SONG_REAR_CUTOFF / OPEN_CUTOFF) ** rear
+    );
+    const transmission =
+      audible.songGain * THREE.MathUtils.lerp(1, SONG_REAR_LEVEL, rear);
+    const now = this.audio.context.currentTime;
+    if (this.songFilter && Math.abs(cutoff - this.songCutoff) >= 50) {
+      this.songCutoff = cutoff;
+      this.songFilter.frequency.setTargetAtTime(cutoff, now, 0.06);
+    }
+    if (
+      this.songTransmission &&
+      Math.abs(transmission - this.songTransmissionLevel) >= 0.0005
+    ) {
+      this.songTransmissionLevel = transmission;
+      this.songTransmission.gain.setTargetAtTime(transmission, now, 0.09);
+    }
+
+    this.acoustics.getLocalPanningOffset(this.nanny.object, this.songOffset);
+    this.songOffset.add(this.nanny.object.worldToLocal(this.mouthPosition));
+    this.song.instance.position.lerp(
+      this.songOffset,
+      Math.min(1, this.time.delta * 12)
+    );
     this.song.setLevel(
       singing ? 1 : 0,
       singing ? s.songResumeFade : s.songStopFade
     );
   }
 
-  private playScream(): void {
-    if (this.screamVoice) this.screamVoice.play("nannyScream");
-    else this.audio.play("nannyScream");
+  public playScream(): void {
+    if (!this.screamVoice || !this.nanny) {
+      this.audio.play("nannyScream");
+      return;
+    }
+
+    this.nanny.getVoicePose(this.mouthPosition, this.headForward);
+    const distance = this.experience.camera.instance.position.distanceTo(
+      this.mouthPosition
+    );
+    const distanceCutoff =
+      OPEN_CUTOFF *
+      (SCREAM_FAR_CUTOFF / OPEN_CUTOFF) **
+        THREE.MathUtils.smoothstep(distance, 1, 20);
+    const { audible, result, settings } = this.acoustics;
+    const cutoff = settings.mix
+      ? Math.min(distanceCutoff, Math.max(SCREAM_WALL_CUTOFF, audible.cutoff))
+      : distanceCutoff;
+    const volume = settings.mix
+      ? THREE.MathUtils.lerp(SCREAM_WALL_GAIN, 1, result.volume)
+      : 1;
+    this.screamVoice.play(
+      "nannyScream",
+      volume,
+      cutoff,
+      this.nanny.object.worldToLocal(this.mouthPosition)
+    );
   }
 
   private setAmbience(
@@ -530,13 +625,17 @@ export default class GameAudio {
       this.setAmbience("game");
     }
 
-    const target = this.nannyProximity();
-    const step = Math.min(1, s.heartbeatResponse * this.time.delta);
-    this.heartbeatLevel += (target - this.heartbeatLevel) * step;
-    this.heartbeat.setLevel(this.heartbeatLevel, 0.1);
-    this.updateApproach();
+    if (!this.experience.debug.acousticsUi) {
+      const target = this.nannyProximity();
+      const step = Math.min(1, s.heartbeatResponse * this.time.delta);
+      this.heartbeatLevel += (target - this.heartbeatLevel) * step;
+      this.heartbeat.setLevel(this.heartbeatLevel, 0.1);
+      this.heartbeat.setRate(
+        1 + (s.heartbeatMaxRate - 1) * this.heartbeatLevel
+      );
+      this.updateApproach();
+    }
     this.updateRingers();
-    this.heartbeat.setRate(1 + (s.heartbeatMaxRate - 1) * this.heartbeatLevel);
 
     this.updateSong();
   }
