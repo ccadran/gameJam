@@ -1,6 +1,7 @@
 import Experience from "../Experience/Experience";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
+import NoiseDissolve from "./NoiseDissolve";
 
 export type TitleAction = "play";
 
@@ -41,6 +42,9 @@ export default class TitleMenu extends EventEmitter<{
   // A click is only recorded here and handled in update(), like a button press
   private clicked = false;
   private views: HTMLElement;
+  private screen: HTMLElement;
+  // On Play the logo and the menu dissolve through noise (dissolve())
+  private noise: NoiseDissolve;
   private marker: HTMLElement;
   private textRange = document.createRange();
   // Placed in update(), once the item is laid out and again when the font has loaded
@@ -56,6 +60,10 @@ export default class TitleMenu extends EventEmitter<{
 
     this.panel = panel;
     this.views = this.query(".title-views");
+    const screen = panel.closest<HTMLElement>(".screen");
+    if (!screen) throw new Error("Title menu: no .screen around #title-panel");
+    this.screen = screen;
+    this.noise = new NoiseDissolve(panel, 1.2);
     this.marker = this.query(".title-marker");
     this.marker.style.width = `${NEEDLE.width}vw`;
     this.marker.style.height = `${NEEDLE.height}vw`;
@@ -112,6 +120,8 @@ export default class TitleMenu extends EventEmitter<{
   };
 
   public reset(): void {
+    this.noise.show();
+    this.screen.classList.remove("is-leaving");
     this.setView("menu", 0);
     this.stickArmed = true;
     this.clicked = false;
@@ -255,7 +265,15 @@ export default class TitleMenu extends EventEmitter<{
     this.panel.classList.toggle("is-quit", view === "quit");
   }
 
+  // Play: the logo and the menu dissolve, the grain fades (.is-leaving) at the same pace
+  public dissolve(duration: number): void {
+    this.screen.style.setProperty("--title-leave", `${duration}s`);
+    this.screen.classList.add("is-leaving");
+    this.noise.to(0, duration);
+  }
+
   public destroy(): void {
+    this.noise.destroy();
     this.tipAnimation?.cancel();
     this.allItems().forEach((item) =>
       item.removeEventListener("pointerenter", this.onPointerEnter)

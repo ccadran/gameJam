@@ -76,12 +76,12 @@ $menu-ink: #d0c4b2;
 $menu-ink-selected: #d03a34;
 $font-menu: "Spectral", serif;
 // The 3D scene is the backdrop: the menu keeps to the left, over a shade that keeps it readable.
-// On Play it fades out (text, shade and grain together) while the intro starts behind it.
+// On Play (.is-leaving) the logo and the menu dissolve through noise (TitleMenu) and the grain
+// fades over --title-leave (set by TitleMenu) while the veil turns black; the shade, black too,
+// needs nothing. Then the screen hides at once: a fade-out would still show the shade over the
+// wake-up, the screen being above the eyelids.
 // Sizes follow the viewport width so the layout keeps its proportions on any screen
 .screen--title {
-  transition:
-    opacity 1.4s ease,
-    visibility 0s linear 1.4s;
   &.is-visible {
     transition:
       opacity 0.6s ease,
@@ -110,6 +110,15 @@ $font-menu: "Spectral", serif;
   pointer-events: none;
   will-change: transform;
   animation: title-grain 0.4s steps(1) infinite;
+}
+.screen--title.is-leaving {
+  &::after {
+    opacity: 0;
+    transition: opacity var(--title-leave) ease;
+  }
+  .title-menu__item {
+    pointer-events: none;
+  }
 }
 // The logo stays; under it the views (menu, credits, quit confirmation) are stacked in the
 // same place and cross-fade
@@ -329,6 +338,49 @@ $font-menu: "Spectral", serif;
   100% {
     transform: scale(1.03) translate(0, 0);
   }
+}
+// "New objective" banner, top centre: the content comes and goes through noise, over a soft
+// dark halo that fades (ObjectiveBanner)
+#objective {
+  position: fixed;
+  top: 6vh;
+  left: 50%;
+  translate: -50% 0;
+  padding: 1.2vw 4vw;
+  color: $menu-ink;
+  font-family: $font-menu;
+  text-shadow: 0 0 0.8vw rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  isolation: isolate;
+}
+.objective__halo {
+  position: absolute;
+  inset: -1vw -3vw;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    rgba(0, 0, 0, 0.75) 0%,
+    rgba(0, 0, 0, 0.45) 50%,
+    transparent 100%
+  );
+}
+.objective__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4vw;
+}
+.objective__label {
+  font-size: 1.1vw;
+  letter-spacing: 0.05em;
+}
+.objective__divider {
+  display: block;
+  width: 13vw;
+  height: auto;
+}
+.objective__text {
+  font-size: 1.9vw;
 }
 #senses-overlay {
   position: fixed;
