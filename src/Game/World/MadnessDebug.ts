@@ -78,7 +78,7 @@ export default class MadnessDebug {
     preflashes.addBinding(timing, "duration", {
       label: "Duration (s)",
       min: 0.04,
-      max: 0.4,
+      max: 1,
       step: 0.01,
     });
     preflashes.addBinding(timing, "betweenMin", {
@@ -105,17 +105,23 @@ export default class MadnessDebug {
       max: 3,
       step: 0.01,
     });
-    preflashes.addBinding(look, "opacity", { min: 0, max: 1 });
+    preflashes.addBinding(look, "opacity", { min: 0, max: 1, step: 0.01 });
+    preflashes.addBinding(look, "fadeIn", {
+      label: "Fade in (s)",
+      min: 0.02,
+      max: 0.5,
+      step: 0.01,
+    });
     preflashes.addBinding(look, "minSize", {
       label: "Min size (% short side)",
       min: 5,
-      max: 45,
+      max: 100,
       step: 1,
     });
     preflashes.addBinding(look, "maxSize", {
       label: "Max size (% short side)",
       min: 5,
-      max: 45,
+      max: 100,
       step: 1,
     });
     preflashes.addBinding(look, "placement", {
@@ -132,7 +138,7 @@ export default class MadnessDebug {
     preflashes.addBinding(look, "edgeDepth", {
       label: "Edge strip depth (%)",
       min: 18,
-      max: 40,
+      max: 80,
       step: 1,
     });
     preflashes.addBinding(look, "margin", {
