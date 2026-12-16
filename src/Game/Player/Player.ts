@@ -43,6 +43,12 @@ export default class Player extends EventEmitter<{
     bobSway: 0.01,
     bobRoll: 0.35,
     bobSmoothing: 8,
+    // Madness head sway: a slow, uneven wobble of the view (degrees at full madness), so the ghost
+    // trails show even while standing still. Camera only: aiming keeps the steady gaze
+    hauntSwayYaw: 3,
+    hauntSwayPitch: 1.8,
+    hauntSwayRoll: 3.2,
+    hauntSwaySpeed: 0.7,
   };
 
   public readonly position = new THREE.Vector3();
@@ -52,6 +58,8 @@ export default class Player extends EventEmitter<{
   public enabled = true;
   public sneaking = false;
   public stepLoudness = 1;
+  // 0–1, set by World from eyes.madness
+  public madnessLevel = 0;
 
   private input: InputState;
   private time: Time;
@@ -136,6 +144,23 @@ export default class Player extends EventEmitter<{
     bob.addBinding(s, "bobSmoothing", { min: 1, max: 30, step: 0.5 });
   }
 
+  // Shown in "Senses → Eyes" next to the madness, not in the "Player" folder
+  public addSwayDebug(parent: FolderApi): void {
+    const s = this.settings;
+    const sway = parent.addFolder({ title: "Madness sway" });
+    sway.addBinding(this, "madnessLevel", {
+      label: "level",
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 1,
+    });
+    sway.addBinding(s, "hauntSwayYaw", { label: "yaw", min: 0, max: 20 });
+    sway.addBinding(s, "hauntSwayPitch", { label: "pitch", min: 0, max: 20 });
+    sway.addBinding(s, "hauntSwayRoll", { label: "roll", min: 0, max: 20 });
+    sway.addBinding(s, "hauntSwaySpeed", { label: "speed", min: 0, max: 2 });
+  }
+
   public registerUsable(usable: Usable): void {
     this.usables.push(usable);
   }
@@ -161,6 +186,7 @@ export default class Player extends EventEmitter<{
     this.heldItem = null;
     this.sneaking = false;
     this.stepLoudness = 1;
+    this.madnessLevel = 0;
     this.stepDistance = 0;
     this.bobPhase = 0;
     this.bobWeight = 0;
@@ -319,10 +345,28 @@ export default class Player extends EventEmitter<{
       this.eye.y + lift,
       this.eye.z - Math.sin(this.yaw) * sway * s.bobSway
     );
+    let swayYaw = 0;
+    let swayPitch = 0;
+    let swayRoll = 0;
+    if (this.madnessLevel > 0) {
+      // Two sines per axis at unrelated frequencies: a drift that never visibly repeats
+      const t = this.time.elapsed * s.hauntSwaySpeed * Math.PI * 2;
+      const k = (this.madnessLevel * THREE.MathUtils.DEG2RAD) / 1.5;
+      swayYaw =
+        (Math.sin(t) + 0.5 * Math.sin(t * 2.3 + 1.7)) * s.hauntSwayYaw * k;
+      swayPitch =
+        (Math.sin(t * 0.8 + 0.6) + 0.5 * Math.sin(t * 1.9 + 2.9)) *
+        s.hauntSwayPitch *
+        k;
+      swayRoll =
+        (Math.sin(t * 0.6 + 2.1) + 0.5 * Math.sin(t * 1.4 + 0.3)) *
+        s.hauntSwayRoll *
+        k;
+    }
     this.camera.rotation.set(
-      this.pitch,
-      this.yaw,
-      -sway * s.bobRoll * THREE.MathUtils.DEG2RAD
+      this.pitch + swayPitch,
+      this.yaw + swayYaw,
+      -sway * s.bobRoll * THREE.MathUtils.DEG2RAD + swayRoll
     );
 
     const cosPitch = Math.cos(this.pitch);

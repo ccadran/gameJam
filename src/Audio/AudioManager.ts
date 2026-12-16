@@ -223,6 +223,11 @@ export default class AudioManager {
     return this.unlocked && !this.paused;
   }
 
+  // The definition's volume, for owners that drive a voice's volume themselves
+  public getVolume(name: SoundName): number {
+    return this.definitions.get(name)?.volume ?? 1;
+  }
+
   // Longest variant, in seconds, at the normal playback rate; null if the sound failed to load
   public getDuration(name: SoundName): number | null {
     const buffers = this.resources.getAudio(name);
