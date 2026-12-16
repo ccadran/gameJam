@@ -42,7 +42,7 @@ export default class SensesOverlay extends EventEmitter<{
   public readonly settings = {
     trembleBelow: 0.3,
     flashFadeIn: 0.1,
-    flashDuration: 0.15,
+    flashDuration: 0.8,
     flashDarkness: 0.78,
     breathingStrength: 0.55,
     breathingCalmRate: 0.25,
@@ -221,6 +221,7 @@ export default class SensesOverlay extends EventEmitter<{
     const opacity = covered ? intensity : 0.7 + 0.3 * intensity;
     const darkness = s.flashDarkness * (covered ? intensity : 1);
     const duration = s.flashFadeIn + s.flashDuration;
+    const moveDuration = Math.min(0.15, s.flashDuration);
     const release = Math.min(0.08, s.flashDuration);
 
     this.clearScreamers();
@@ -251,7 +252,7 @@ export default class SensesOverlay extends EventEmitter<{
         this.flashPose,
         {
           frame: SCREAMER_LAST_FRAME,
-          duration,
+          duration: s.flashFadeIn + moveDuration,
           ease: "power2.out",
           onUpdate: this.updateFlashFrame,
         },
@@ -259,7 +260,7 @@ export default class SensesOverlay extends EventEmitter<{
       )
       .to(
         flash,
-        { scale: 1.82, duration: s.flashDuration, ease: "power2.out" },
+        { scale: 1.82, duration: moveDuration, ease: "power2.out" },
         s.flashFadeIn
       )
       .to(backdrop, { opacity: 0, duration: release }, duration - release)
