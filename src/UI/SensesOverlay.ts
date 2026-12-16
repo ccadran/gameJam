@@ -55,7 +55,7 @@ export default class SensesOverlay extends EventEmitter<{
     trembleBelow: 0.3,
     flashFadeIn: 0.1,
     flashDuration: 0.8,
-    flashFadeOut: 0.07,
+    flashFadeOut: 0.15,
     flashDarkness: 0.2,
     breathingStrength: 0.55,
     breathingCalmRate: 0.25,
