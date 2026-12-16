@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import Experience from "../../Experience/Experience";
 import Lights from "./Lights";
 
