@@ -70,11 +70,12 @@ export default class SensesOverlay extends EventEmitter<{
   };
 
   public readonly preflashLook = {
-    opacity: 0.6,
-    minSize: 16,
-    maxSize: 28,
+    opacity: 0.15,
+    fadeIn: 0.15,
+    minSize: 40,
+    maxSize: 65,
     placement: "all" as keyof typeof PREFLASH_EDGES,
-    edgeDepth: 33,
+    edgeDepth: 60,
     margin: 2.5,
   };
 
@@ -95,6 +96,7 @@ export default class SensesOverlay extends EventEmitter<{
   private views: Record<SenseName, SenseView>;
 
   private screamerTimeline: gsap.core.Timeline | null = null;
+  private preflashTween: gsap.core.Timeline | null = null;
   private breathingPhase = 0;
   private breathingAmplitude = 0;
   private breathingOpacity = -1;
@@ -196,7 +198,7 @@ export default class SensesOverlay extends EventEmitter<{
       ),
       this.senses.ears.on("screamStart", () => this.setShaking(true)),
       this.senses.ears.on("screamEnd", () => this.setShaking(false)),
-      this.sizes.on("resize", () => (this.preflash.hidden = true)),
+      this.sizes.on("resize", () => this.hidePreflash()),
       experience.game.on("phase", ({ to }) => this.onPhase(to))
     );
   }
@@ -238,7 +240,7 @@ export default class SensesOverlay extends EventEmitter<{
       this.clearThoughts();
     }
     if (phase !== "playing" && phase !== "paused") {
-      this.preflash.hidden = true;
+      this.hidePreflash();
       this.setShaking(false);
     }
   }
@@ -282,8 +284,25 @@ export default class SensesOverlay extends EventEmitter<{
     style.width = `${size}px`;
     style.left = `${x}px`;
     style.top = `${y}px`;
-    style.opacity = String(opacity);
+    this.preflashTween?.kill();
+    style.opacity = "0";
     this.preflash.hidden = false;
+    const total = this.senses.eyes.preflashTiming.duration;
+    const fadeIn = Math.min(look.fadeIn, total * 0.5);
+    this.preflashTween = gsap
+      .timeline({ onComplete: () => this.hidePreflash() })
+      .to(this.preflash, { opacity, duration: fadeIn, ease: "sine.out" })
+      .to(this.preflash, {
+        opacity: 0,
+        duration: total - fadeIn,
+        ease: "sine.in",
+      });
+  }
+
+  private hidePreflash(): void {
+    this.preflashTween?.kill();
+    this.preflashTween = null;
+    this.preflash.hidden = true;
   }
 
   private playScreamer(intensity: number): void {
@@ -357,16 +376,13 @@ export default class SensesOverlay extends EventEmitter<{
     this.screamerTimeline = null;
     this.flash.style.opacity = "0";
     this.flashBackdrop.style.opacity = "0";
-    this.preflash.hidden = true;
+    this.hidePreflash();
   }
 
   public update(): void {
     const eyes = this.senses.eyes;
-    if (
-      !this.preflash.hidden &&
-      (eyes.preflashRemaining === 0 || !eyes.preflashTiming.enabled)
-    ) {
-      this.preflash.hidden = true;
+    if (!this.preflash.hidden && !eyes.preflashTiming.enabled) {
+      this.hidePreflash();
     }
     this.updateSense(this.views.ears);
     this.updateSense(this.views.mouth);
