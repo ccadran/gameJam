@@ -8,13 +8,7 @@ import NannyBody, { type NannyClip } from "../Game/Nanny/NannyBody";
 type Step =
   | { kind: "idle"; duration: number }
   | { kind: "walk"; duration: number; speed: number; turn?: number }
-  | {
-      kind: "goto";
-      distance: number;
-      speed: number;
-      turn: number;
-      clip?: NannyClip;
-    }
+  | { kind: "goto"; distance: number; speed: number; turn: number }
   | { kind: "listen"; duration: number }
   | { kind: "scream"; duration: number }
   | { kind: "capture"; turn: number; hold: number };
@@ -23,7 +17,6 @@ export const NANNY_SEQUENCES = {
   patrol: "Patrol (walk, arc turn, pause, pivot)",
   scream: "Scream while patrolling",
   investigate: "Investigate then listen",
-  investigateRun: "Investigate running (run clip, not in game yet)",
   capture: "Listen then capture from behind",
 } as const;
 export type NannySequence = keyof typeof NANNY_SEQUENCES;
@@ -39,9 +32,7 @@ const CAPTURE_LEAN_ANGLE = 35 * DEG;
 export default class NannySequences {
   public readonly settings = {
     patrolSpeed: 0.7,
-    investigateSpeed: 1.4,
-    // Only used by the running sequence: the game doesn't play the run clip yet
-    runSpeed: 2.3,
+    investigateSpeed: 3,
     turnSpeed: 160,
     turnAcceleration: 5,
     arcTurn: 0.35,
@@ -124,19 +115,6 @@ export default class NannySequences {
           { kind: "listen", duration: s.listenDuration },
           { kind: "walk", duration: 3, speed: patrol, turn: 180 },
         ];
-      case "investigateRun":
-        return [
-          { kind: "walk", duration: 2, speed: patrol },
-          {
-            kind: "goto",
-            distance: 6,
-            speed: s.runSpeed,
-            turn: 120,
-            clip: "run",
-          },
-          { kind: "listen", duration: s.listenDuration },
-          { kind: "walk", duration: 3, speed: patrol, turn: 180 },
-        ];
       case "capture":
         return [
           { kind: "walk", duration: 1.5, speed: patrol },
@@ -197,8 +175,6 @@ export default class NannySequences {
           this.stepStartYaw + step.turn * DEG,
           delta
         );
-        // Back to the walk once she slows down for the noise
-        if (step.clip && speed > s.patrolSpeed) clip = step.clip;
         if (this.remaining <= 0) this.next();
         break;
       }
@@ -322,7 +298,10 @@ export default class NannySequences {
     );
     const stepping = this.speed + Math.abs(this.yawVelocity) * s.pivotStride;
     const clip =
-      forcedClip ?? (stepping > WALKING_SPEED ? "walk" : ("idle" as NannyClip));
+      forcedClip ??
+      (stepping > WALKING_SPEED
+        ? this.body.getLocomotionClip(stepping)
+        : ("idle" as NannyClip));
     this.body.animate(clip, stepping, delta);
     if (scream) this.body.applyScream(scream.elapsed, scream.duration);
     this.body.setPose(

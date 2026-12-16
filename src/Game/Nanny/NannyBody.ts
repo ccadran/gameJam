@@ -25,6 +25,8 @@ export default class NannyBody {
     walkSpeed: 0.65,
     // Estimated from the jog's foot travel (Jog Forward), to check on the viewer's moving floor
     runSpeed: 2.3,
+    // Above this speed she runs instead of walking
+    runFrom: 1.5,
     timeScale: 1,
   };
 
@@ -121,10 +123,15 @@ export default class NannyBody {
     folder.addBinding(s, "timeScale", { min: 0, max: 3 });
     folder.addBinding(s, "walkSpeed", { min: 0.1, max: 3 });
     folder.addBinding(s, "runSpeed", { min: 0.5, max: 5 });
+    folder.addBinding(s, "runFrom", { min: 0.5, max: 4 });
     folder.addBinding(s, "fade", { min: 0, max: 2 });
     folder
       .addButton({ title: "Replay clip" })
       .on("click", () => this.current?.reset());
+  }
+
+  public getLocomotionClip(speed: number): NannyClip {
+    return speed > this.settings.runFrom ? "run" : "walk";
   }
 
   // speed: metres per second actually walked, drives the walk cycle rate
