@@ -334,10 +334,17 @@ export default class HouseLights {
       pooled++;
       const center = this.clusterCenter(c);
       // Lamps on hidden floors stay candidates: without shadows their light goes through floors
+      // Every lamp of the camera's floor gets a slot (no floor has more than 14 clusters), however
+      // far: guessing which ones light the view made lamps pop on in plain sight. The other floors
+      // on screen (seen up or down the stairs) share the slots left
+      const sameFloor = this.floorOf(center.y) === this.floorOf(this.viewer.y);
       const range = distance + s.poolReach;
       this.toLamp.subVectors(center, this.viewer);
       const d = this.toLamp.length();
-      if (d >= range) continue;
+      if (d >= range) {
+        if (sameFloor) this.scores[c] = 2 * TIER;
+        continue;
+      }
       const x = d / range;
       // Mostly distance: a score that followed the gaze would swap lamps whenever the head turns
       const facing =
@@ -350,15 +357,7 @@ export default class HouseLights {
           (1 + s.poolViewBias * facing) *
           hold) /
         Math.max(1, d * d);
-      // Every lamp of the camera's floor gets a slot (no floor has more than 14 clusters):
-      // guessing which ones light the view made lamps pop on in plain sight. The other floors on
-      // screen (seen up or down the stairs) share the slots left
-      const tier =
-        this.floorOf(center.y) === this.floorOf(this.viewer.y)
-          ? 2
-          : this.isVisibleAt(center.y)
-            ? 1
-            : 0;
+      const tier = sameFloor ? 2 : this.isVisibleAt(center.y) ? 1 : 0;
       this.scores[c] = tier * TIER + score;
     }
 
