@@ -65,12 +65,13 @@ export default class GameAudio {
     tinnitusVolume: 0.45,
     thoughtsCoverFade: 0.5,
     // The thoughts start with the first preflash, fading in to a low `warningPeak` over
-    // `warningRamp` seconds and staying there; the screamer then jumps them to `thoughtsStartVolume`. While haunted
+    // `warningRamp` seconds, `warningDelay` seconds after it and staying there; the screamer then jumps them to `thoughtsStartVolume`. While haunted
     // they loop, from that share of their volume up to the full volume as eyes.haunt rises, along
     // haunt^curve; they fade out over thoughtsCoverFade when the haunt ends (eyes covered or
     // time up)
     warningStartVolume: 0,
-    warningPeak: 0.12,
+    warningPeak: 0.05,
+    warningDelay: 0,
     warningRamp: 0.15,
     thoughtsStartVolume: 1,
     thoughtsCurve: 2.5,
@@ -122,6 +123,7 @@ export default class GameAudio {
   private thoughtsLevel = 0;
   // Seconds since the first preflash, -1 when there is no warning under way
   private warningTime = -1;
+  private warningStarted = false;
   private earsCovered = false;
   private tinnitusActive = false;
   private running = false;
@@ -336,10 +338,23 @@ export default class GameAudio {
     this.debugFolder
       .addBinding(s, "tinnitusVolume", { min: 0, max: 1 })
       .on("change", () => this.applyBusLevels(0.1));
-    this.debugFolder.addBinding(s, "thoughtsCoverFade", { min: 0, max: 5 });
+    this.debugFolder.addBinding(s, "thoughtsCoverFade", {
+      label: "thoughts fade out (s)",
+      min: 0,
+      max: 5,
+    });
     this.debugFolder.addBinding(s, "warningStartVolume", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "warningPeak", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "warningRamp", { min: 0.05, max: 2 });
+    this.debugFolder.addBinding(s, "warningDelay", {
+      label: "warning delay after preflash (s)",
+      min: 0,
+      max: 2,
+    });
+    this.debugFolder.addBinding(s, "warningRamp", {
+      label: "warning fade in (s)",
+      min: 0.05,
+      max: 2,
+    });
     this.debugFolder.addBinding(s, "thoughtsStartVolume", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "thoughtsCurve", { min: 1, max: 5 });
     this.debugFolder
@@ -553,9 +568,9 @@ export default class GameAudio {
   private startWarning(): void {
     if (this.warningTime >= 0 || this.senses.eyes.cover.covered) return;
     this.warningTime = 0;
+    this.warningStarted = false;
     this.thoughtsLevel = this.settings.warningStartVolume;
-    this.audio.playOn(this.thoughts, "anxiousThoughts", this.thoughtsLevel);
-    this.thoughts.setLoop(true);
+    this.updateWarning(0);
   }
 
   // The screamer jumps the warning to full level without restarting the sound
@@ -565,7 +580,8 @@ export default class GameAudio {
     const level = eyes.haunted
       ? Math.max(this.thoughtsLevel, s.thoughtsStartVolume)
       : intensity;
-    const warned = this.warningTime >= 0 && this.thoughts.isPlaying;
+    const warned =
+      this.warningTime >= 0 && this.warningStarted && this.thoughts.isPlaying;
     this.warningTime = -1;
     if (warned) {
       this.thoughtsLevel = level;
@@ -575,10 +591,16 @@ export default class GameAudio {
     }
   }
 
-  private updateWarning(): void {
+  private updateWarning(delta = this.time.delta): void {
     if (this.warningTime < 0) return;
     const s = this.settings;
-    this.warningTime += this.time.delta;
+    this.warningTime += delta;
+    if (this.warningTime < s.warningDelay) return;
+    if (!this.warningStarted) {
+      this.warningStarted = true;
+      this.audio.playOn(this.thoughts, "anxiousThoughts", this.thoughtsLevel);
+      this.thoughts.setLoop(true);
+    }
     // No screamer followed (night terror switched off, covered eyes): let it fade out
     if (this.warningTime > WARNING_TIMEOUT || !this.thoughts.isPlaying) {
       this.warningTime = -1;
@@ -589,7 +611,7 @@ export default class GameAudio {
     this.thoughtsLevel = THREE.MathUtils.lerp(
       s.warningStartVolume,
       s.warningPeak,
-      Math.min(1, this.warningTime / s.warningRamp)
+      Math.min(1, (this.warningTime - s.warningDelay) / s.warningRamp)
     );
     this.thoughts.setVolume(
       this.audio.getVolume("anxiousThoughts") * this.thoughtsLevel
@@ -709,6 +731,7 @@ export default class GameAudio {
     this.thoughtsHaunted = false;
     this.thoughtsLevel = 0;
     this.warningTime = -1;
+    this.warningStarted = false;
     for (const ringer of this.markerRingers) {
       ringer.emitter.stop();
       this.rollRinger(ringer);
