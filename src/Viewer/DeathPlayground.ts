@@ -34,6 +34,9 @@ class DeathPlayground {
 
   private readonly handPosition = new THREE.Vector3();
   private readonly leftHandPosition = new THREE.Vector3();
+  private readonly view = new THREE.Vector3();
+  private readonly up = new THREE.Vector3();
+  private readonly back = new THREE.Vector3();
   private readonly modelQuaternion = new THREE.Quaternion();
   private readonly headPosition = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
@@ -57,10 +60,10 @@ class DeathPlayground {
     grabTime: 1.75,
     // Camera between her two hands, in her frame (x right, y up, z forward)
     holdX: 0,
-    holdY: 0.3,
-    holdZ: 0.55,
+    holdY: 0,
+    holdZ: 0,
     lookHeadX: 0,
-    lookHeadY: -0.3,
+    lookHeadY: 0.15,
     lookHeadZ: 0,
     pullDuration: 0.2,
     timeScale: 1,
@@ -184,11 +187,17 @@ class DeathPlayground {
     this.lookTarget
       .set(p.lookHeadX, p.lookHeadY, p.lookHeadZ)
       .add(this.headPosition);
-    this.matrix.lookAt(
-      this.toPosition,
-      this.lookTarget,
-      THREE.Object3D.DEFAULT_UP
-    );
+    // Looking steeply up at her, world up is unstable: tilt it away from her
+    this.view.subVectors(this.lookTarget, this.toPosition).normalize();
+    const steep = THREE.MathUtils.smoothstep(this.view.y, 0.5, 0.95);
+    this.up
+      .set(0, 1, 0)
+      .addScaledVector(
+        this.back.set(0, 0, -1).applyQuaternion(this.modelQuaternion),
+        steep * 4
+      )
+      .normalize();
+    this.matrix.lookAt(this.toPosition, this.lookTarget, this.up);
     this.toQuaternion.setFromRotationMatrix(this.matrix);
   }
 
