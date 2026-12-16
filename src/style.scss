@@ -148,6 +148,14 @@ body {
     filter: brightness(var(--screamer-brightness, 1));
   }
 }
+.screamer--echo {
+  mix-blend-mode: screen;
+
+  img {
+    filter: sepia(1) hue-rotate(170deg) saturate(1.8)
+      brightness(var(--screamer-brightness, 1));
+  }
+}
 .screamer--preflash {
   grid-area: auto;
   position: absolute;
