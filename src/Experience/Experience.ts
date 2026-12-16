@@ -47,7 +47,9 @@ export default class Experience {
     this.renderer = new Renderer();
     this.resources = new Resources(
       lightsMode
-        ? sources.filter((source) => source.name === "house")
+        ? sources.filter(
+            (source) => source.name === "house" || source.name === "nanny"
+          )
         : sources,
       lightsMode ? [] : sounds,
       this.renderer.instance

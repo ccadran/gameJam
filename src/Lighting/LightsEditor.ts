@@ -7,6 +7,7 @@ import Environment from "../Game/World/Environment";
 import House from "../Game/World/House";
 import HouseLights, { type HouseLight } from "../Game/World/HouseLights";
 import LightRooms from "../Game/World/LightRooms";
+import NannyBody from "../Game/Nanny/NannyBody";
 import FloorVisibility from "../Game/World/FloorVisibility";
 import LightPositionGizmo from "./LightPositionGizmo";
 import {
@@ -24,6 +25,8 @@ import { FLOORS, ROOMS, type LightingRoom } from "./rooms";
 import "./lights.scss";
 
 const STORAGE_KEY = "hush.lights.v1";
+const WALL = /wall/i;
+const NANNY_VIEW_DISTANCE = 2.5;
 // Each shadow re-renders the scene 6 times when it updates and costs every lit pixel
 const SHADOW_BUDGET = 4;
 // Each shadow takes a texture unit: with 4 for the house materials and 1 for LightRooms, GPUs with 16 (Macs) fail past this
@@ -113,6 +116,9 @@ export default class LightsEditor {
   private readonly experience: Experience;
   private fpsLabel!: HTMLElement;
   private fpsTimer = 0;
+  private readonly nanny: NannyBody;
+  private showNanny = true;
+  private readonly nannyPosition = new THREE.Vector3();
 
   constructor(experience: Experience) {
     this.experience = experience;
@@ -134,6 +140,8 @@ export default class LightsEditor {
     this.collisions = new Collisions(this.house);
     this.lightRooms = new LightRooms(this.house, this.collisions);
     this.player = new Player(this.collisions, this.house);
+    this.nanny = new NannyBody();
+    this.houseLights.addDynamicCaster(this.nanny.instance, true);
     this.player.settings.bobHeight = 0;
     this.player.settings.bobSway = 0;
     this.player.settings.bobRoll = 0;
@@ -294,7 +302,8 @@ export default class LightsEditor {
     position.y =
       this.collisions.getFloorHeight(position.x, position.z, position.y) ??
       position.y;
-    this.player.setPose(position, room.yaw);
+    this.placeNanny(room, position);
+    this.player.setPose(position, this.backOff(position, room.yaw));
     this.roomSelect.value = String(this.roomIndex);
     this.ui<HTMLButtonElement>('[data-room-step="-1"]').disabled =
       this.roomIndex === 0;
@@ -303,6 +312,70 @@ export default class LightsEditor {
     this.setIsolation(null);
     this.selectLamp(null);
     this.renderSettings();
+  }
+
+  // Under the ceiling lamp when the room has one, else halfway to the wall in front of the view
+  private placeNanny(room: LightingRoom, view: THREE.Vector3): void {
+    const ceiling = Object.keys(room.lights).find(
+      (id) => /suspendu|lustre/.test(id) && this.lights.has(id)
+    );
+    if (ceiling) {
+      this.lights.get(ceiling)!.instance.getWorldPosition(this.nannyPosition);
+    } else {
+      const dx = -Math.sin(room.yaw);
+      const dz = -Math.cos(room.yaw);
+      const probeY = view.y + 1;
+      let reach = 0;
+      while (
+        reach < 8 &&
+        !this.collisions.blocksPoint(
+          view.x + dx * (reach + 0.1),
+          view.z + dz * (reach + 0.1),
+          probeY,
+          0.3,
+          WALL
+        )
+      )
+        reach += 0.1;
+      const distance = Math.max(reach / 2, 1.2);
+      this.nannyPosition.set(view.x + dx * distance, 0, view.z + dz * distance);
+    }
+    this.nannyPosition.y =
+      this.collisions.getFloorHeight(
+        this.nannyPosition.x,
+        this.nannyPosition.z,
+        view.y + 0.5
+      ) ?? view.y;
+    const yaw = Math.atan2(
+      view.x - this.nannyPosition.x,
+      view.z - this.nannyPosition.z
+    );
+    this.nanny.setPose(this.nannyPosition, yaw + Math.PI, 0);
+    this.nanny.instance.visible = this.showNanny;
+  }
+
+  // A view right next to the nanny shows nothing of her shadows: step back, facing her
+  private backOff(view: THREE.Vector3, yaw: number): number {
+    if (!this.showNanny) return yaw;
+    const dx = view.x - this.nannyPosition.x;
+    const dz = view.z - this.nannyPosition.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= NANNY_VIEW_DISTANCE || distance < 0.01) return yaw;
+    const radius = this.player.settings.radius;
+    let reach = distance;
+    while (
+      reach < NANNY_VIEW_DISTANCE &&
+      !this.collisions.blocksPoint(
+        this.nannyPosition.x + (dx / distance) * (reach + 0.1),
+        this.nannyPosition.z + (dz / distance) * (reach + 0.1),
+        view.y + 0.5,
+        radius
+      )
+    )
+      reach += 0.1;
+    view.x = this.nannyPosition.x + (dx / distance) * reach;
+    view.z = this.nannyPosition.z + (dz / distance) * reach;
+    return Math.atan2(dx, dz);
   }
 
   private setOverview(overview: boolean): void {
@@ -348,7 +421,16 @@ export default class LightsEditor {
     const heading = document.createElement("h2");
     heading.className = "lights-room-heading";
     heading.textContent = room.label;
-    this.content.append(heading);
+    this.content.append(
+      heading,
+      this.field(
+        "Nounou au centre",
+        this.checkbox(this.showNanny, (value) => {
+          this.showNanny = value;
+          this.nanny.instance.visible = value;
+        })
+      )
+    );
     const roomLamps = Object.keys(room.lights).filter((id) =>
       this.lights.has(id)
     );
@@ -863,6 +945,7 @@ export default class LightsEditor {
       const { fps, drawCalls } = this.experience.renderer.stats;
       this.fpsLabel.textContent = `${Math.round(fps)} FPS · ${drawCalls} draw calls`;
     }
+    this.nanny.animate("idle", 0, this.experience.time.delta);
     this.houseLights.update();
     if (!this.gizmo.dragging) this.player.update(false);
     this.floorVisibility.update();
@@ -872,6 +955,7 @@ export default class LightsEditor {
   public destroy(): void {
     this.gizmo.destroy();
     this.player.destroy();
+    this.nanny.destroy();
     this.doors.destroy();
     this.houseLights.destroy();
     this.floorVisibility.destroy();
