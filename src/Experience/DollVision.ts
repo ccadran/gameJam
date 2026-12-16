@@ -132,17 +132,28 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-// Ghost trails: a plain mix of the current view with the previous result (the stock afterimage
-// blend keeps the max of both, which only trails bright spots: almost nothing in a dark house)
 const trailFragmentShader = /* glsl */ `
   uniform float damp;
+  uniform vec3 uLuminanceWeights;
   uniform sampler2D tOld;
   uniform sampler2D tNew;
 
   varying vec2 vUv;
 
   void main() {
-    gl_FragColor = mix(texture2D(tNew, vUv), texture2D(tOld, vUv), damp);
+    vec4 current = texture2D(tNew, vUv);
+    vec4 history = texture2D(tOld, vUv);
+
+    // Keep dark trails and limit how much a bright history can lift the current pixel.
+    // The capped result also becomes the next history, so a light can't linger over a dark wall.
+    float luminanceGain = dot(history.rgb - current.rgb, uLuminanceWeights);
+    float maxGain = dot(current.rgb, uLuminanceWeights) * 0.15;
+    float weight = damp;
+    if (luminanceGain * damp > maxGain) {
+      weight = maxGain / luminanceGain;
+    }
+
+    gl_FragColor = mix(current, history, weight);
   }
 `;
 
@@ -299,11 +310,15 @@ export default class DollVision {
       },
     });
 
+    const luminanceWeights = THREE.ColorManagement.getLuminanceCoefficients(
+      new THREE.Vector3()
+    );
     this.trailMaterial = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader: trailFragmentShader,
       uniforms: {
         damp: { value: 0 },
+        uLuminanceWeights: { value: luminanceWeights },
         tOld: { value: null },
         tNew: { value: null },
       },
@@ -320,11 +335,7 @@ export default class DollVision {
       uniforms: {
         tDiffuse: { value: null },
         toneMappingExposure: { value: 1 },
-        uLuminanceWeights: {
-          value: THREE.ColorManagement.getLuminanceCoefficients(
-            new THREE.Vector3()
-          ),
-        },
+        uLuminanceWeights: { value: luminanceWeights },
         uTime: { value: 0 },
         uFilm: { value: 0 },
         uGrayscale: { value: false },
