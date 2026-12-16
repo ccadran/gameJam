@@ -155,15 +155,17 @@ export default class Game extends EventEmitter<{
     this.setPhase("title");
   }
 
-  // Play: the menu and the living room fade to black, then the usual wake-up
+  // Play: the logo and the menu dissolve while the living room fades to black, then the usual
+  // wake-up
   private startRun(): void {
     this.leavingTitle = true;
     this.objectivePending = true;
     this.audio.play("menuPlay");
-    this.screens.show(null);
-    this.screens
-      .fade(1, TITLE_FADE_OUT)
-      .eventCallback("onComplete", () => this.playWakeUp());
+    this.titleMenu.dissolve(TITLE_FADE_OUT);
+    this.screens.fade(1, TITLE_FADE_OUT).eventCallback("onComplete", () => {
+      this.screens.show(null);
+      this.playWakeUp();
+    });
   }
 
   private playWakeUp(): void {
@@ -179,7 +181,6 @@ export default class Game extends EventEmitter<{
       if (this.objectivePending) {
         this.objectivePending = false;
         this.objective.show();
-        this.audio.play("coverWhoosh");
       }
     });
   }

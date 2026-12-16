@@ -53,17 +53,6 @@
         />
         <p class="objective__text">Find a way to escape</p>
       </div>
-      <!-- Noise blobs revealing and hiding the content; ObjectiveBanner sets its frequency, seed
-           and threshold -->
-      <svg class="objective__filter" aria-hidden="true">
-        <filter id="objective-noise">
-          <feTurbulence type="fractalNoise" numOctaves="1" />
-          <feComponentTransfer>
-            <feFuncA type="linear" />
-          </feComponentTransfer>
-          <feComposite in="SourceGraphic" operator="in" />
-        </filter>
-      </svg>
     </div>
     <div id="eyelids"></div>
     <div id="veil"></div>

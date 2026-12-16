@@ -76,7 +76,8 @@ $menu-ink: #d0c4b2;
 $menu-ink-selected: #d03a34;
 $font-menu: "Spectral", serif;
 // The 3D scene is the backdrop: the menu keeps to the left, over a shade that keeps it readable.
-// On Play it fades out (text, shade and grain together) while the intro starts behind it.
+// On Play (.is-leaving) the logo and the menu dissolve through noise (TitleMenu) and the grain
+// fades while the veil turns black; the shade, black too, needs nothing.
 // Sizes follow the viewport width so the layout keeps its proportions on any screen
 .screen--title {
   transition:
@@ -110,6 +111,15 @@ $font-menu: "Spectral", serif;
   pointer-events: none;
   will-change: transform;
   animation: title-grain 0.4s steps(1) infinite;
+}
+.screen--title.is-leaving {
+  &::after {
+    opacity: 0;
+    transition: opacity 1.4s ease;
+  }
+  .title-menu__item {
+    pointer-events: none;
+  }
 }
 // The logo stays; under it the views (menu, credits, quit confirmation) are stacked in the
 // same place and cross-fade
@@ -372,11 +382,6 @@ $font-menu: "Spectral", serif;
 }
 .objective__text {
   font-size: 1.9vw;
-}
-.objective__filter {
-  position: absolute;
-  width: 0;
-  height: 0;
 }
 #senses-overlay {
   position: fixed;
