@@ -21,6 +21,10 @@ export default class Ears extends EventEmitter<{
   private phaseTime = 0;
   private exposedDuringScream = false;
 
+  public get screamElapsed(): number {
+    return this.phase === "scream" ? this.phaseTime : 0;
+  }
+
   public triggerScream(): void {
     if (!this.enabled || this.phase !== "idle") return;
 

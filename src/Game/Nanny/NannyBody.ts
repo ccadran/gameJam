@@ -38,6 +38,14 @@ export default class NannyBody {
   private voiceForward = new THREE.Vector3(0, 0, -1);
   private twistBones: { bone: THREE.Object3D; share: number }[];
 
+  private screamTracks: {
+    bone: THREE.Object3D;
+    sample: THREE.QuaternionLinearInterpolant;
+    base: THREE.Quaternion;
+  }[] = [];
+  private screamRotation = new THREE.Quaternion();
+  private screamApplied = false;
+
   private leanQuaternion = new THREE.Quaternion();
   private parentQuaternion = new THREE.Quaternion();
   private parentInverse = new THREE.Quaternion();
@@ -81,6 +89,24 @@ export default class NannyBody {
       this.actions.set(name, this.mixer.clipAction(clip));
     }
 
+    // Keep the hips and legs on the locomotion clip while she screams.
+    const scream = this.actions.get("scream")!.getClip();
+    this.leanBone.traverse((bone) => {
+      const track = scream.tracks.find(
+        (t) => t.name === bone.name + ".quaternion"
+      );
+      if (!track) return;
+      this.screamTracks.push({
+        bone,
+        sample: new THREE.QuaternionLinearInterpolant(
+          track.times,
+          track.values,
+          4
+        ),
+        base: new THREE.Quaternion(),
+      });
+    });
+
     this.scene.add(this.instance);
   }
 
@@ -111,7 +137,34 @@ export default class NannyBody {
         ? speed / this.settings.walkSpeed
         : 1;
     action.timeScale = rate * this.settings.timeScale;
+    // The mixer skips writes for unchanged tracks, including stationary bones.
+    if (this.screamApplied) {
+      for (const { bone, base } of this.screamTracks)
+        bone.quaternion.copy(base);
+      this.screamApplied = false;
+    }
     this.mixer.update(delta);
+  }
+
+  public applyScream(elapsed: number, duration: number): void {
+    if (this.override !== "auto" || duration <= 0) return;
+    const time =
+      (this.actions.get("scream")!.getClip().duration * elapsed) / duration;
+    const fade = Math.min(this.settings.fade, duration / 2);
+    const weight =
+      fade > 0
+        ? THREE.MathUtils.smoothstep(
+            Math.min(elapsed, duration - elapsed),
+            0,
+            fade
+          )
+        : 1;
+    for (const { bone, sample, base } of this.screamTracks) {
+      base.copy(bone.quaternion);
+      this.screamRotation.fromArray(sample.evaluate(time));
+      bone.quaternion.slerp(this.screamRotation, weight);
+    }
+    this.screamApplied = true;
   }
 
   private play(action: THREE.AnimationAction): void {
@@ -168,6 +221,7 @@ export default class NannyBody {
   public reset(): void {
     this.mixer.stopAllAction();
     this.current = null;
+    this.screamApplied = false;
   }
 
   public setHighlight(color: THREE.ColorRepresentation | null): void {

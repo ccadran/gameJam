@@ -265,9 +265,15 @@ export default class Nanny extends EventEmitter<{
     const scream = this.debugFolder.addFolder({ title: "Scream" });
     scream.addBinding(s, "screamMinInterval", { min: 1, max: 120 });
     scream.addBinding(s, "screamMaxInterval", { min: 1, max: 120 });
-    scream
-      .addButton({ title: "Scream now" })
-      .on("click", () => (this.nextScreamIn = 0));
+    scream.addButton({ title: "Scream now" }).on("click", () => {
+      if (
+        this.experience.game.phase !== "playing" ||
+        this.senses.ears.phase !== "idle"
+      )
+        return;
+      this.senses.ears.triggerScream();
+      this.scheduleScream();
+    });
 
     const animation = this.debugFolder.addFolder({ title: "Animation" });
     animation.addBinding(this, "frozen", { label: "freeze AI" });
@@ -698,6 +704,10 @@ export default class Nanny extends EventEmitter<{
       clip = "listen";
     } else if (stepping > WALKING_SPEED) clip = "walk";
     this.body.animate(clip, stepping, delta);
+    const ears = this.senses.ears;
+    if (ears.phase === "scream") {
+      this.body.applyScream(ears.screamElapsed, ears.screamDuration);
+    }
     this.body.setPose(
       this.position,
       this.yaw,
