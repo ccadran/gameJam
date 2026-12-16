@@ -152,7 +152,7 @@ export default class ScreamerLayer {
     decay: 0.9,
     softness: 1.5,
     coldShift: 0.2,
-    brightness: 0.3,
+    brightness: 0.2,
   };
 
   private renderer: THREE.WebGLRenderer;
