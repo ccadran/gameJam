@@ -14,10 +14,13 @@ export interface LampSettings extends AmbientSettings {
   flicker: boolean;
 }
 
+export type LampPreset = Omit<LampSettings, "position">;
+
 export interface LightProfile {
   version: 1;
   ambient: AmbientSettings;
   lights: Record<string, LampSettings>;
+  presets: Record<string, LampPreset>;
 }
 
 export const AMBIENT_MAX = 2;
@@ -67,6 +70,37 @@ function readPosition(value: unknown, fallback: LampPosition): LampPosition {
   return value as LampPosition;
 }
 
+function readLampPreset(
+  lamp: unknown,
+  fallback: LampPreset,
+  name: string
+): LampPreset {
+  if (
+    !object(lamp) ||
+    !bounded(lamp.distance, DISTANCE_MAX) ||
+    typeof lamp.flicker !== "boolean" ||
+    typeof lamp.castShadow !== "boolean"
+  ) {
+    throw new Error(`Réglages incorrects pour ${name}.`);
+  }
+  const shadowRadius = lamp.shadowRadius ?? fallback.shadowRadius;
+  const shadowIntensity = lamp.shadowIntensity ?? fallback.shadowIntensity;
+  if (
+    !bounded(shadowRadius, SHADOW_RADIUS_MAX) ||
+    !bounded(shadowIntensity, 1)
+  ) {
+    throw new Error(`Réglages d’ombre incorrects pour ${name}.`);
+  }
+  return {
+    ...readAmbient(lamp, INTENSITY_MAX),
+    distance: lamp.distance,
+    flicker: lamp.flicker,
+    castShadow: lamp.castShadow,
+    shadowRadius,
+    shadowIntensity,
+  };
+}
+
 export function readProfile(
   text: string,
   defaults: LightProfile
@@ -81,36 +115,22 @@ export function readProfile(
   for (const id of Object.keys(defaults.lights)) {
     if (!Object.hasOwn(value.lights, id)) continue;
     const lamp = value.lights[id];
-    if (
-      !object(lamp) ||
-      !bounded(lamp.distance, DISTANCE_MAX) ||
-      typeof lamp.flicker !== "boolean" ||
-      typeof lamp.castShadow !== "boolean"
-    ) {
-      throw new Error(`Réglages incorrects pour ${id}.`);
-    }
-    const shadowRadius = lamp.shadowRadius ?? defaults.lights[id].shadowRadius;
-    const shadowIntensity =
-      lamp.shadowIntensity ?? defaults.lights[id].shadowIntensity;
-    if (
-      !bounded(shadowRadius, SHADOW_RADIUS_MAX) ||
-      !bounded(shadowIntensity, 1)
-    ) {
-      throw new Error(`Réglages d’ombre incorrects pour ${id}.`);
-    }
     lights[id] = {
-      ...readAmbient(lamp, INTENSITY_MAX),
-      position: readPosition(lamp.position, defaults.lights[id].position),
-      distance: lamp.distance,
-      flicker: lamp.flicker,
-      castShadow: lamp.castShadow,
-      shadowRadius,
-      shadowIntensity,
+      ...readLampPreset(lamp, defaults.lights[id], id),
+      position: readPosition(
+        (lamp as Record<string, unknown>).position,
+        defaults.lights[id].position
+      ),
     };
   }
-  return {
-    version: 1,
-    ambient,
-    lights,
-  };
+
+  const presets: Record<string, LampPreset> = {};
+  if (value.presets !== undefined) {
+    if (!object(value.presets)) throw new Error("Types de lumière incorrects.");
+    const fallback = Object.values(defaults.lights)[0];
+    for (const [name, preset] of Object.entries(value.presets)) {
+      presets[name] = readLampPreset(preset, fallback, `le type ${name}`);
+    }
+  }
+  return { version: 1, ambient, lights, presets };
 }

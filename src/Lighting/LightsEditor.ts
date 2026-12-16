@@ -47,6 +47,10 @@ const PANEL = `
           <button type="button" data-room-step="1" aria-label="Pièce suivante">›</button>
         </div>
       </div>
+      <details class="lights-presets">
+        <summary>Types de lumière</summary>
+        <div class="lights-presets-list"></div>
+      </details>
       <section class="lights-position" aria-label="Position de la lampe" hidden>
         <div class="lights-position-header">
           <h2></h2>
@@ -156,6 +160,7 @@ export default class LightsEditor {
           },
         ])
       ),
+      presets: {},
     };
     this.profile = structuredClone(this.defaults);
     const restored = this.restore();
@@ -239,11 +244,14 @@ export default class LightsEditor {
     this.ui("[data-reset]").addEventListener("click", () => {
       if (
         !window.confirm(
-          "Rétablir les réglages d’origine des lampes et du plafond ?"
+          "Rétablir les réglages d’origine des lampes ? Les types enregistrés sont conservés."
         )
       )
         return;
-      this.profile = structuredClone(this.defaults);
+      this.profile = {
+        ...structuredClone(this.defaults),
+        presets: this.profile.presets,
+      };
       this.setIsolation(null);
       this.applyProfile();
       this.renderSettings();
@@ -306,6 +314,7 @@ export default class LightsEditor {
         )
       )
     );
+    this.renderPresets();
     this.content.replaceChildren();
     if (this.overview) this.renderOverview();
     else this.renderRoom(this.rooms[this.roomIndex]);
@@ -318,6 +327,14 @@ export default class LightsEditor {
     heading.className = "lights-room-heading";
     heading.textContent = room.label;
     this.content.append(heading);
+    const roomLamps = Object.keys(room.lights).filter((id) =>
+      this.lights.has(id)
+    );
+    const roomPresets = this.presetSelect(
+      "Appliquer à toute la pièce…",
+      (name) => roomLamps.forEach((id) => this.applyPreset(id, name))
+    );
+    if (roomPresets && roomLamps.length) this.content.append(roomPresets);
     let count = 0;
     for (const [id, label] of Object.entries(room.lights)) {
       if (!this.lights.has(id)) continue;
@@ -518,8 +535,87 @@ export default class LightsEditor {
     move.addEventListener("click", () =>
       this.selectLamp(this.selectedLamp === id ? null : id)
     );
-    actions.append(this.isolateButton(id), move);
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Enregistrer comme type";
+    save.addEventListener("click", () => this.savePreset(id));
+    actions.append(this.isolateButton(id), move, save);
+    const apply = this.presetSelect("Appliquer un type…", (name) =>
+      this.applyPreset(id, name)
+    );
+    if (apply) actions.append(apply);
     return actions;
+  }
+
+  private presetSelect(
+    placeholder: string,
+    onPick: (name: string) => void
+  ): HTMLSelectElement | null {
+    const names = Object.keys(this.profile.presets);
+    if (!names.length) return null;
+    const select = document.createElement("select");
+    select.className = "lights-preset-select";
+    select.setAttribute("aria-label", placeholder);
+    select.append(new Option(placeholder, ""));
+    for (const name of names) select.append(new Option(name, name));
+    select.addEventListener("change", () => {
+      if (select.value) onPick(select.value);
+    });
+    return select;
+  }
+
+  private renderPresets(): void {
+    const names = Object.keys(this.profile.presets);
+    const list = this.ui(".lights-presets-list");
+    if (!names.length) {
+      const empty = document.createElement("p");
+      empty.textContent =
+        "Aucun type. Règle une lampe puis « Enregistrer comme type ».";
+      list.replaceChildren(empty);
+      return;
+    }
+    list.replaceChildren(
+      ...names.map((name) => {
+        const row = document.createElement("div");
+        row.className = "lights-preset";
+        const label = document.createElement("span");
+        label.textContent = name;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Supprimer";
+        remove.addEventListener("click", () => {
+          delete this.profile.presets[name];
+          this.renderSettings();
+          this.save(`Type « ${name} » supprimé.`);
+        });
+        row.append(label, remove);
+        return row;
+      })
+    );
+  }
+
+  private savePreset(id: string): void {
+    const name = window.prompt("Nom du type de lumière :")?.trim();
+    if (!name) return;
+    if (
+      Object.hasOwn(this.profile.presets, name) &&
+      !window.confirm(`Remplacer le type « ${name} » ?`)
+    )
+      return;
+    const { position: _position, ...preset } = this.profile.lights[id];
+    this.profile.presets[name] = preset;
+    this.renderSettings();
+    this.save(`Type « ${name} » enregistré.`);
+  }
+
+  private applyPreset(id: string, name: string): void {
+    const preset = this.profile.presets[name];
+    if (!preset) return;
+    Object.assign(this.profile.lights[id], preset);
+    this.applyLamp(id);
+    this.updateStatusControls();
+    this.renderSettings();
+    this.save(`Type « ${name} » appliqué.`);
   }
 
   private selectLamp(id: string | null): void {
