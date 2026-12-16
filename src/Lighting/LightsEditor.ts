@@ -43,6 +43,7 @@ const PANEL = `
       <h2>Ambiance globale</h2>
       <div class="lights-ambient-fields"></div>
       <p class="lights-shadow-count"></p>
+      <p class="lights-fps" aria-live="off"></p>
     </section>
     <div class="lights-scroll">
       <div class="lights-room-picker">
@@ -109,8 +110,12 @@ export default class LightsEditor {
   private overview = false;
   private isolated: string | null = null;
   private selectedLamp: string | null = null;
+  private readonly experience: Experience;
+  private fpsLabel!: HTMLElement;
+  private fpsTimer = 0;
 
   constructor(experience: Experience) {
+    this.experience = experience;
     experience.renderer.dollVision.eyes.enabled = false;
     this.environment = new Environment();
     this.house = new House();
@@ -196,6 +201,7 @@ export default class LightsEditor {
     experience.canvas.setAttribute("aria-label", "Vue à hauteur du joueur");
     experience.canvas.tabIndex = 0;
 
+    this.fpsLabel = this.ui(".lights-fps");
     this.roomSelect = this.ui("#lights-room");
     this.content = this.ui(".lights-content");
     this.positionInputs = [
@@ -851,6 +857,12 @@ export default class LightsEditor {
   }
 
   public update(): void {
+    this.fpsTimer -= this.experience.time.delta;
+    if (this.fpsTimer <= 0) {
+      this.fpsTimer = 0.25;
+      const { fps, drawCalls } = this.experience.renderer.stats;
+      this.fpsLabel.textContent = `${Math.round(fps)} FPS · ${drawCalls} draw calls`;
+    }
     this.houseLights.update();
     if (!this.gizmo.dragging) this.player.update(false);
     this.floorVisibility.update();

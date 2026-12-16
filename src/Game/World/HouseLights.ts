@@ -2,6 +2,11 @@ import * as THREE from "three";
 import Experience from "../../Experience/Experience";
 import type House from "./House";
 import type { FolderApi } from "tweakpane";
+import type { LightProfile } from "../../Lighting/lightProfile";
+import profileJson from "../../Lighting/profile.json";
+
+// Exported from the lights editor (`#lights`, "Copier le JSON"): overrides the `LIGHT_` custom properties
+const PROFILE = profileJson as unknown as LightProfile;
 
 export type HouseLight = {
   id: string;
@@ -98,6 +103,8 @@ export default class HouseLights {
     this.experience = new Experience();
     this.house = house;
     this.ambientLight = ambientLight;
+    this.ambientLight.color.set(PROFILE.ambient.color);
+    this.ambientLight.intensity = PROFILE.ambient.intensity;
 
     this.setLights();
     this.setPool();
@@ -149,7 +156,9 @@ export default class HouseLights {
   }
   private setLights(): void {
     for (const marker of this.house.findByPrefix("LIGHT_")) {
-      const data = marker.userData;
+      const id = marker.name.slice("LIGHT_".length);
+      const lamp = PROFILE.lights[id];
+      const data = lamp ?? marker.userData;
       const instance = new THREE.PointLight(
         data.color ?? "#ffffff",
         data.intensity ?? 1,
@@ -164,9 +173,14 @@ export default class HouseLights {
         instance.shadow.intensity = THREE.MathUtils.clamp(intensity, 0, 1);
       this.configureShadow(instance);
       marker.add(instance);
+      if (lamp) {
+        marker.updateWorldMatrix(true, false);
+        instance.position.fromArray(lamp.position);
+        marker.worldToLocal(instance.position);
+      }
 
       this.lights.push({
-        id: marker.name.slice("LIGHT_".length),
+        id,
         instance,
         intensity: instance.intensity,
         flicker: Boolean(data.flicker),
