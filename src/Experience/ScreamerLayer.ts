@@ -25,39 +25,23 @@ const layerFragmentShader = /* glsl */ `
   uniform float uScale;
   uniform float uYPercent;
   uniform float uFrame;
-  uniform float uDistort;
+  uniform float uWaveAmplitude;
+  uniform float uWaveFrequency;
+  uniform float uWaveSpeed;
   uniform float uSplit;
+  uniform float uBodyOpacity;
+  uniform float uBreath;
+  uniform float uHalo;
+  uniform float uHaloRadius;
+  uniform float uZoom;
   uniform float uTint;
   uniform float uDecay;
-  uniform vec2 uDrift;
   uniform float uSoftness;
   uniform float uColdShift;
 
   varying vec2 vUv;
 
   const float COLUMNS = 4.0;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-  }
-
-  float valueNoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  vec2 warp(vec2 p, float t) {
-    return vec2(
-      valueNoise(p * 3.0 + vec2(0.0, t)),
-      valueNoise(p * 3.0 + vec2(7.3, -t * 0.8))
-    ) * 2.0 - 1.0;
-  }
 
   vec4 sprite(vec2 screenPx, vec2 shift) {
     float size = min(0.94 * uResolution.y, 0.85 * uResolution.x);
@@ -79,9 +63,14 @@ const layerFragmentShader = /* glsl */ `
 
   void main() {
     vec2 screenPx = vUv * uResolution;
-    vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
-    vec2 w = warp(vUv * aspect, uTime * 0.6);
-    vec2 bend = w * uDistort * uResolution.y;
+    float t = uTime;
+
+    // Slow sine waves: smooth and periodic, they read as a drifting apparition rather than noise
+    vec2 wave = vec2(
+      sin(vUv.y * uWaveFrequency + t * uWaveSpeed),
+      sin(vUv.x * uWaveFrequency * 0.8 + t * uWaveSpeed * 0.9 + 1.7)
+    );
+    vec2 bend = wave * uWaveAmplitude * uResolution.y;
 
     vec2 splitDir = vec2(uSplit * uResolution.y, 0.0);
     vec4 sr = sprite(screenPx, bend + splitDir);
@@ -90,10 +79,27 @@ const layerFragmentShader = /* glsl */ `
     float alpha = max(max(sr.a, sg.a), sb.a);
     vec3 colour = vec3(sr.r, sg.g, sb.b);
     colour = mix(colour, colour * vec3(0.55, 0.85, 1.25), uTint);
-    vec4 current = vec4(colour * alpha, alpha) * uOpacity;
 
+    // Cold halo: the blurred silhouette seen outside the body
+    float halo = 0.0;
+    float radius = uHaloRadius * uResolution.y;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7854;
+      halo += sprite(screenPx, bend + vec2(cos(a), sin(a)) * radius).a;
+    }
+    halo = (halo / 8.0) * (1.0 - alpha) * uHalo;
+
+    // The body is see-through and breathes slowly
+    float body = uBodyOpacity * (1.0 - uBreath * (0.5 + 0.5 * sin(t * 2.2)));
+    vec4 current = vec4(colour * alpha * body, alpha * body);
+    current.rgb += vec3(0.45, 0.75, 1.1) * halo;
+    current.a = min(1.0, current.a + halo);
+    current *= uOpacity;
+
+    // The echo drifts outward from the centre, as if the nanny were giving off her own image
+    vec2 centre = vec2(0.5, 0.5 + uYPercent * -0.01 * min(0.94 * uResolution.y, 0.85 * uResolution.x) / uResolution.y);
+    vec2 historyUv = centre + (vUv - centre) * (1.0 - uZoom);
     vec2 texel = 1.0 / uResolution;
-    vec2 historyUv = vUv + uDrift * texel + w * 0.0015;
     vec4 history = texture2D(tHistory, historyUv) * 0.4
       + texture2D(tHistory, historyUv + vec2(texel.x, 0.0) * uSoftness) * 0.15
       + texture2D(tHistory, historyUv - vec2(texel.x, 0.0) * uSoftness) * 0.15
@@ -131,12 +137,17 @@ export default class ScreamerLayer {
   public readonly backdrop = { opacity: 0 };
   public readonly pose = { frame: 0 };
   public readonly look = {
-    distort: 0.012,
-    split: 0.004,
+    waveAmplitude: 0.006,
+    waveFrequency: 19,
+    waveSpeed: 3.6,
+    split: 0.002,
     tint: 0.7,
-    decay: 0.9,
-    driftX: 3,
-    driftY: -2,
+    bodyOpacity: 0.8,
+    breath: 0.12,
+    halo: 0.35,
+    haloRadius: 0.012,
+    zoom: 0.004,
+    decay: 0.93,
     softness: 1.5,
     coldShift: 1,
     brightness: 0.3,
@@ -184,11 +195,17 @@ export default class ScreamerLayer {
         uScale: { value: 1 },
         uYPercent: { value: 0 },
         uFrame: { value: 0 },
-        uDistort: { value: 0 },
+        uWaveAmplitude: { value: 0 },
+        uWaveFrequency: { value: 0 },
+        uWaveSpeed: { value: 0 },
         uSplit: { value: 0 },
+        uBodyOpacity: { value: 1 },
+        uBreath: { value: 0 },
+        uHalo: { value: 0 },
+        uHaloRadius: { value: 0 },
+        uZoom: { value: 0 },
         uTint: { value: 0 },
         uDecay: { value: 0 },
-        uDrift: { value: new THREE.Vector2() },
         uSoftness: { value: 1 },
         uColdShift: { value: 0 },
       },
@@ -219,12 +236,21 @@ export default class ScreamerLayer {
     const look = this.look;
     const layer = folder.addFolder({ title: "Screamer (WebGL)" });
     layer.addBinding(this, "enabled");
-    layer.addBinding(look, "distort", { min: 0, max: 0.06, step: 0.001 });
+    layer.addBinding(look, "waveAmplitude", {
+      min: 0,
+      max: 0.03,
+      step: 0.0005,
+    });
+    layer.addBinding(look, "waveFrequency", { min: 1, max: 40, step: 0.5 });
+    layer.addBinding(look, "waveSpeed", { min: 0, max: 10, step: 0.1 });
     layer.addBinding(look, "split", { min: 0, max: 0.02, step: 0.0005 });
     layer.addBinding(look, "tint", { min: 0, max: 1 });
+    layer.addBinding(look, "bodyOpacity", { min: 0.2, max: 1 });
+    layer.addBinding(look, "breath", { min: 0, max: 0.5 });
+    layer.addBinding(look, "halo", { min: 0, max: 2 });
+    layer.addBinding(look, "haloRadius", { min: 0, max: 0.05, step: 0.001 });
+    layer.addBinding(look, "zoom", { min: 0, max: 0.02, step: 0.0005 });
     layer.addBinding(look, "decay", { min: 0.5, max: 0.98, step: 0.005 });
-    layer.addBinding(look, "driftX", { min: -15, max: 15, step: 0.5 });
-    layer.addBinding(look, "driftY", { min: -15, max: 15, step: 0.5 });
     layer.addBinding(look, "softness", { min: 0, max: 6, step: 0.1 });
     layer.addBinding(look, "coldShift", { min: 0, max: 1 });
     layer.addBinding(look, "brightness", { min: 0.1, max: 2 });
@@ -300,12 +326,19 @@ export default class ScreamerLayer {
     u.uScale.value = this.flash.scale;
     u.uYPercent.value = this.flash.yPercent;
     u.uFrame.value = this.pose.frame;
-    u.uDistort.value = look.distort;
+    u.uWaveAmplitude.value = look.waveAmplitude;
+    u.uWaveFrequency.value = look.waveFrequency;
+    u.uWaveSpeed.value = look.waveSpeed;
     u.uSplit.value = look.split;
+    u.uBodyOpacity.value = look.bodyOpacity;
+    u.uBreath.value = look.breath;
+    u.uHalo.value = look.halo;
+    u.uHaloRadius.value = look.haloRadius;
+    // Tuned for 60 fps, like the decay
+    u.uZoom.value = 1 - Math.pow(1 - look.zoom, delta * 60);
     u.uTint.value = look.tint;
     // Tuned for 60 fps, rescaled to the frame's length
     u.uDecay.value = Math.pow(look.decay, delta * 60);
-    u.uDrift.value.set(look.driftX, look.driftY);
     u.uSoftness.value = look.softness;
     u.uColdShift.value = look.coldShift;
     this.renderer.setRenderTarget(write);
