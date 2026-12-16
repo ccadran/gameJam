@@ -115,7 +115,10 @@ export default class LightsEditor {
     this.floorVisibility = new FloorVisibility(this.house);
     // Lamps move and change here: their shadows follow every frame
     this.houseLights.settings.staticShadows = false;
-    this.houseLights.setVisibility((y) => this.floorVisibility.isVisibleAt(y));
+    this.houseLights.setVisibility(
+      (y) => this.floorVisibility.isVisibleAt(y),
+      (y) => this.floorVisibility.floorAt(y)
+    );
     this.doors = new Doors(this.house);
     this.collisions = new Collisions(this.house);
     this.player = new Player(this.collisions, this.house);

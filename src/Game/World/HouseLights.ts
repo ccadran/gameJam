@@ -29,10 +29,22 @@ type LampCluster = {
   room: string;
 };
 
-const POOL_SIZE = 16;
+// Ways to pick the pooled lamps, compared in the debug ("Lights > Pool > mode")
+export const POOL_MODES = {
+  floor16: "camera's floor first, 16 lights",
+  floor24: "camera's floor first, 24 lights",
+  visibility: "line of sight, 16 lights",
+} as const;
+type PoolMode = keyof typeof POOL_MODES;
+const POOL_SIZES: Record<PoolMode, number> = {
+  floor16: 16,
+  floor24: 24,
+  visibility: 16,
+};
+const POOL_MAX = 24;
 const CASTER_RADIUS = 1.5;
 const CLUSTER_RADIUS = 0.6;
-const VISIBLE_TIER = 10;
+const TIER = 10;
 const PEEK_OFFSETS = [
   [0, 0],
   [1, 0],
@@ -64,6 +76,7 @@ export default class HouseLights {
     shadowMapSize: 256,
     shadowBias: -0.005,
     pooling: true,
+    poolMode: "floor16" as PoolMode,
     poolReach: 4,
     poolFade: 0.25,
     poolHysteresis: 1.5,
@@ -74,7 +87,9 @@ export default class HouseLights {
   };
   private casters: DynamicCaster[] = [];
   private shadowsDirty = true;
+  private allSlots: PoolSlot[] = [];
   private pool: PoolSlot[] = [];
+  private poolMode: PoolMode | null = null;
   private scores: Float32Array = new Float32Array(0);
   private ranked: number[] = [];
   private wanted: Uint8Array = new Uint8Array(0);
@@ -87,12 +102,13 @@ export default class HouseLights {
   private readonly viewer = new THREE.Vector3();
   private readonly viewDirection = new THREE.Vector3();
   private readonly toLamp = new THREE.Vector3();
-  private readonly peekPoint = new THREE.Vector3();
   private readonly colorSum = new THREE.Color();
-  private isClear: (from: THREE.Vector3, to: THREE.Vector3) => boolean = () =>
-    true;
   private readonly lampPosition = new THREE.Vector3();
   private isVisibleAt: (y: number) => boolean = () => true;
+  private floorOf: (y: number) => string = () => "";
+  private isClear: (from: THREE.Vector3, to: THREE.Vector3) => boolean = () =>
+    true;
+  private readonly peekPoint = new THREE.Vector3();
   public stats = { pooled: 0, rendered: 0, swapsPerSecond: 0 };
   private debugFolder: FolderApi | null = null;
 
@@ -140,12 +156,13 @@ export default class HouseLights {
   // Every point light costs every lit pixel, wherever it is: a fixed number of real lights (the
   // count is part of the shader key) take the settings of the lamps that light the view
   private setPool(): void {
-    for (let i = 0; i < POOL_SIZE; i++) {
+    for (let i = 0; i < POOL_MAX; i++) {
       const light = new THREE.PointLight("#ffffff", 0, 1);
       light.castShadow = false;
       this.house.instance.add(light);
-      this.pool.push({ light, source: -1, weight: 0 });
+      this.allSlots.push({ light, source: -1, weight: 0 });
     }
+    this.applyPoolMode();
     for (let i = 0; i < this.lights.length; i++) {
       const position = this.lights[i].instance.getWorldPosition(
         new THREE.Vector3()
@@ -182,15 +199,36 @@ export default class HouseLights {
     this.shadowsDirty = true;
   }
 
-  public setVisibility(isVisibleAt: (y: number) => boolean): void {
+  public setVisibility(
+    isVisibleAt: (y: number) => boolean,
+    floorOf: (y: number) => string
+  ): void {
     this.isVisibleAt = isVisibleAt;
+    this.floorOf = floorOf;
   }
 
-  // Line of sight through walls and doors, to rank the lamps the view can see above the others
+  // Line of sight through walls and doors, for the "visibility" pool mode
   public setOcclusion(
     isClear: (from: THREE.Vector3, to: THREE.Vector3) => boolean
   ): void {
     this.isClear = isClear;
+  }
+
+  // Unused slots are hidden: the light count changes, so every lit material recompiles once
+  private applyPoolMode(): void {
+    const mode = this.settings.poolMode;
+    if (mode === this.poolMode) return;
+    this.poolMode = mode;
+    const size = POOL_SIZES[mode];
+    this.pool = this.allSlots.slice(0, size);
+    this.allSlots.forEach((slot, index) => {
+      slot.light.visible = index < size;
+      if (index >= size) {
+        slot.source = -1;
+        slot.weight = 0;
+        slot.light.intensity = 0;
+      }
+    });
   }
 
   public setDistance(light: HouseLight, distance: number): void {
@@ -252,6 +290,7 @@ export default class HouseLights {
       ? 1
       : this.experience.time.delta / Math.max(s.poolFade, 0.001);
     let pooled = 0;
+    this.applyPoolMode();
     this.updateCasters();
 
     for (const lamp of this.lights) {
@@ -298,9 +337,20 @@ export default class HouseLights {
           (1 + s.poolViewBias * facing) *
           hold) /
         Math.max(1, d * d);
-      // Lamps whose surroundings the view can see come first, whatever their distance: a lamp
-      // behind a wall must not keep the light of a lamp lighting the room in front
-      this.scores[c] = this.canSee(center) ? VISIBLE_TIER + score : score;
+      // Every lamp of the camera's floor gets a slot (no floor has more than 14 clusters):
+      // guessing which ones light the view made lamps pop on in plain sight. The other floors on
+      // screen (seen up or down the stairs) share the slots left
+      const tier =
+        s.poolMode === "visibility"
+          ? this.canSee(center)
+            ? 2
+            : 0
+          : this.floorOf(center.y) === this.floorOf(this.viewer.y)
+            ? 2
+            : this.isVisibleAt(center.y)
+              ? 1
+              : 0;
+      this.scores[c] = tier * TIER + score;
     }
 
     this.ranked.sort(this.byScore);
@@ -371,14 +421,13 @@ export default class HouseLights {
     return total > 0 ? center.divideScalar(total) : center;
   }
 
-  // The lamp itself, or a point around it: its light reaches the view before the lamp shows
+  // The lamp itself, or a point around it in its own room: its light reaches the view first
   private canSee(center: THREE.Vector3): boolean {
     const peek = this.settings.poolPeek;
     for (const [x, z] of PEEK_OFFSETS) {
       this.peekPoint.set(center.x + x * peek, center.y, center.z + z * peek);
-      // The point must be in the lamp's own room, not behind the wall it hangs on
-      if (x !== 0 || z !== 0)
-        if (!this.isClear(center, this.peekPoint)) continue;
+      if ((x !== 0 || z !== 0) && !this.isClear(center, this.peekPoint))
+        continue;
       if (this.isClear(this.viewer, this.peekPoint)) return true;
     }
     return false;
@@ -494,6 +543,12 @@ export default class HouseLights {
 
     const pool = this.debugFolder.addFolder({ title: "Pool", expanded: false });
     pool.addBinding(this.settings, "pooling");
+    pool.addBinding(this.settings, "poolMode", {
+      label: "mode",
+      options: Object.fromEntries(
+        Object.entries(POOL_MODES).map(([mode, label]) => [label, mode])
+      ),
+    });
     pool.addBinding(this.settings, "poolReach", { min: 0, max: 15 });
     pool.addBinding(this.settings, "poolFade", { min: 0, max: 2 });
     pool.addBinding(this.settings, "poolHysteresis", { min: 1, max: 4 });
@@ -545,11 +600,12 @@ export default class HouseLights {
       light.instance.removeFromParent();
       light.instance.dispose();
     }
-    for (const slot of this.pool) {
+    for (const slot of this.allSlots) {
       slot.light.removeFromParent();
       slot.light.dispose();
     }
     this.lights = [];
+    this.allSlots = [];
     this.pool = [];
   }
 }
