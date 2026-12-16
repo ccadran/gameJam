@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 320">
+  <defs>
+    <radialGradient id="skin" cx="90" cy="190" r="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#070404"/>
+      <stop offset="0.7" stop-color="#140707"/>
+      <stop offset="1" stop-color="#3b0f0b"/>
+    </radialGradient>
+  </defs>
+  <g fill="url(#skin)" stroke="#4a1510" stroke-width="3">
+    <rect x="12" y="72" width="30" height="140" rx="15"/>
+    <rect x="46" y="30" width="36" height="180" rx="18"/>
+    <rect x="86" y="12" width="36" height="200" rx="18"/>
+    <rect x="126" y="30" width="34" height="180" rx="17"/>
+    <rect x="150" y="150" width="34" height="120" rx="17" transform="rotate(-28 167 270)"/>
+    <rect x="12" y="160" width="156" height="170" rx="34"/>
+  </g>
+</svg>

@@ -1,9 +1,18 @@
+@use "./UI/sense-covers";
+@font-face {
+  font-family: "Spectral";
+  src: url("/font/Spectral-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 body {
+  background: #000;
   height: 100vh;
   width: 100vw;
   overflow: hidden;
@@ -11,4 +20,558 @@ body {
 #canvas-3d {
   width: 100%;
   height: 100%;
+}
+// Tweakpane's default wrapper: keeps tall debug panels scrollable
+.tp-dfwv {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+#eyelids,
+#veil,
+.screen {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#veil {
+  background: #000;
+}
+// Black everywhere except inside one soft ellipse, the gap between the lids.
+// The shape lives here (could become a mask image) and Eyelids only sizes it
+#eyelids {
+  --eyelids-rx: 45vw;
+  --eyelids-ry: 0vh;
+  background: #000;
+  mask-image: radial-gradient(
+    var(--eyelids-rx) var(--eyelids-ry) at 50% 50%,
+    transparent 65%,
+    #000 100%
+  );
+}
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  color: #fff;
+  font-family: sans-serif;
+  opacity: 0;
+  visibility: hidden;
+  &.is-visible {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+.screen__text {
+  font-size: 3rem;
+}
+.screen__hint {
+  font-size: 1.4rem;
+  opacity: 0.6;
+}
+$title-ink-dim: #b9ae9b;
+$menu-ink: #d0c4b2;
+// The first H's red, lightened so the selected item reads well
+$menu-ink-selected: #d03a34;
+$font-menu: "Spectral", serif;
+// The 3D scene is the backdrop: the menu keeps to the left, over a shade that keeps it readable.
+// On Play (.is-leaving) the logo and the menu dissolve through noise (TitleMenu) and the grain
+// fades over --title-leave (set by TitleMenu) while the veil turns black; the shade, black too,
+// needs nothing. Then the screen hides at once: a fade-out would still show the shade over the
+// wake-up, the screen being above the eyelids.
+// Sizes follow the viewport width so the layout keeps its proportions on any screen
+.screen--title {
+  &.is-visible {
+    transition:
+      opacity 0.6s ease,
+      visibility 0s;
+  }
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 8vh 0 0 9vw;
+  background:
+    linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.88) 0%,
+      rgba(0, 0, 0, 0.6) 30%,
+      rgba(0, 0, 0, 0.15) 50%,
+      transparent 62%
+    ),
+    radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.7) 100%);
+}
+// Soft film grain: rasterized once, jittered with transform only
+.screen--title::after {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.24;
+  pointer-events: none;
+  will-change: transform;
+  animation: title-grain 0.4s steps(1) infinite;
+}
+.screen--title.is-leaving {
+  &::after {
+    opacity: 0;
+    transition: opacity var(--title-leave) ease;
+  }
+  .title-menu__item {
+    pointer-events: none;
+  }
+}
+// The logo stays; under it the views (menu, credits, quit confirmation) are stacked in the
+// same place and cross-fade
+.title-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 31vw;
+}
+.title-views {
+  position: relative;
+  display: grid;
+}
+.title-menu,
+.title-credits,
+.title-quit {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  width: 24vw;
+  transition:
+    opacity 0.4s ease-out,
+    visibility 0s linear 0.4s;
+}
+.title-credits,
+.title-quit,
+.title-panel.is-credits .title-menu,
+.title-panel.is-quit .title-menu {
+  opacity: 0;
+  visibility: hidden;
+}
+.title-panel.is-credits .title-credits,
+.title-panel.is-quit .title-quit {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.4s ease-out 0.15s,
+    visibility 0s;
+}
+// The game's logo (image, no transparent margin on the left), its left edge on the menu text's
+.title-brand {
+  align-self: flex-start;
+  margin: 0 0 6vh 3.5vw;
+  line-height: 0;
+  img {
+    display: block;
+    width: 25.5vw;
+    height: auto;
+    filter: drop-shadow(0 0 1.2vw rgba(0, 0, 0, 0.85));
+  }
+}
+.title-menu__item {
+  position: relative;
+  padding: 0.55vw 0 0.65vw 3.5vw;
+  color: $menu-ink;
+  font-family: $font-menu;
+  font-size: 1.6vw;
+  line-height: 1.6;
+  text-shadow: 0 0 0.8vw rgba(0, 0, 0, 0.9);
+  // Hover selects (computer); the cabinet only uses the sticks
+  pointer-events: auto;
+  cursor: pointer;
+  isolation: isolate;
+  transition: color 0.3s ease-out;
+  // Selected: the text turns the logo's red over a dark red halo stretched sideways (a
+  // radial gradient), its edges melting away through a radial mask so no rectangle ever
+  // shows; the halo breathes slowly once it is in. The mark beside it is shared by the items
+  // (.title-marker). Opacity / transform only, so nothing is repainted while it runs
+  &::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+    inset: -1.4vw -5vw -1.4vw -0.5vw;
+    z-index: -1;
+    background: radial-gradient(
+      ellipse 55% 50% at 32% 50%,
+      rgba(#5e1510, 0.75) 0%,
+      rgba(#46100c, 0.5) 40%,
+      rgba(#2a0907, 0.2) 70%,
+      transparent 100%
+    );
+    mask-image: radial-gradient(
+      ellipse 50% 46% at 34% 50%,
+      #000 25%,
+      rgba(0, 0, 0, 0.55) 55%,
+      transparent 100%
+    );
+    transform: scaleX(0.85);
+    transform-origin: 20% 50%;
+    // Cut at once on deselect: a fade-out would start from the base opacity, not from where
+    // the pulse was, and flash back up before fading
+    transition: none;
+  }
+  &.is-selected {
+    color: $menu-ink-selected;
+    &::before {
+      opacity: 1;
+      transform: none;
+    }
+    // Starts once the 300 ms fade-in is over; it begins and ends at full opacity, so the
+    // hand-over is seamless
+    &::before {
+      transition:
+        opacity 0.3s ease-out,
+        transform 0.3s ease-out;
+      animation: menu-halo-pulse 3.4s ease-in-out 0.3s infinite;
+    }
+  }
+}
+// The selected item's mark (a needle, see TitleMenu), placed
+// and sized by TitleMenu through --marker-* (vw), over the views. It slides with a slight
+// overshoot, only once the first placement is done (.is-placed), so it doesn't fly in
+.title-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  translate: var(--marker-x) var(--marker-y);
+  span {
+    display: block;
+    // It tips around its point, the eye swinging back
+    transform-origin: 100% 50%;
+    width: 100%;
+    height: 100%;
+    background: url("/images/ui/needle.webp") center / contain no-repeat;
+    filter: drop-shadow(0 0 0.25vw rgba(0, 0, 0, 0.9));
+  }
+}
+.title-views.is-placed .title-marker {
+  transition: translate 0.45s cubic-bezier(0.34, 1.3, 0.5, 1);
+}
+@keyframes menu-halo-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 0.68;
+  }
+  52% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.74;
+  }
+}
+// A view's discreet label, where Play stands on the menu
+.title-label {
+  margin: 0;
+  padding: 0.55vw 0 0.65vw 3.5vw;
+  color: rgba($title-ink-dim, 0.7);
+  font-family: $font-menu;
+  font-size: 1.1vw;
+  font-variant: small-caps;
+  letter-spacing: 0.18em;
+  text-transform: lowercase;
+  line-height: 1.6;
+  text-shadow: 0 0 0.8vw rgba(0, 0, 0, 0.9);
+}
+// Credits: the team's names, then Back as the only item
+.title-credits__names {
+  list-style: none;
+  margin: 0.4vw 0 0.8vw;
+  padding: 0 0 0 3.5vw;
+  color: $title-ink-dim;
+  font-family: $font-menu;
+  font-size: 1.45vw;
+  line-height: 1.55;
+  text-shadow: 0 0 0.8vw rgba(0, 0, 0, 0.9);
+}
+// Quit confirmation: the question, then No (selected first) and Yes
+.title-quit__question {
+  margin: 0.4vw 0 0.8vw;
+  padding: 0 0 0 3.5vw;
+  color: $title-ink-dim;
+  font-family: $font-menu;
+  font-size: 1.45vw;
+  line-height: 1.55;
+  text-shadow: 0 0 0.8vw rgba(0, 0, 0, 0.9);
+}
+@keyframes title-grain {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-6%, 4%);
+  }
+  50% {
+    transform: translate(5%, -5%);
+  }
+  75% {
+    transform: translate(-3%, -8%);
+  }
+}
+#canvas-3d.is-shaking {
+  animation: view-shake 0.09s linear infinite;
+}
+@keyframes view-shake {
+  0% {
+    transform: scale(1.03) translate(0, 0);
+  }
+  25% {
+    transform: scale(1.03) translate(var(--shake), calc(var(--shake) * -0.6));
+  }
+  50% {
+    transform: scale(1.03) translate(calc(var(--shake) * -0.8), var(--shake));
+  }
+  75% {
+    transform: scale(1.03)
+      translate(calc(var(--shake) * 0.5), calc(var(--shake) * 0.4));
+  }
+  100% {
+    transform: scale(1.03) translate(0, 0);
+  }
+}
+// "New objective" banner, top centre: the content comes and goes through noise, over a soft
+// dark halo that fades (ObjectiveBanner)
+#objective {
+  position: fixed;
+  top: 6vh;
+  left: 50%;
+  translate: -50% 0;
+  padding: 1.2vw 4vw;
+  color: $menu-ink;
+  font-family: $font-menu;
+  text-shadow: 0 0 0.8vw rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  isolation: isolate;
+}
+.objective__halo {
+  position: absolute;
+  inset: -1vw -3vw;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    rgba(0, 0, 0, 0.75) 0%,
+    rgba(0, 0, 0, 0.45) 50%,
+    transparent 100%
+  );
+}
+.objective__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4vw;
+}
+.objective__label {
+  font-size: 1.1vw;
+  letter-spacing: 0.05em;
+}
+.objective__divider {
+  display: block;
+  width: 13vw;
+  height: auto;
+}
+.objective__text {
+  font-size: 1.9vw;
+}
+#senses-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  &.is-visible {
+    opacity: 1;
+  }
+}
+.senses-vignette {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+.senses-vignette--madness {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 25%,
+    rgba(0, 0, 0, 0.85) 65%,
+    #000 100%
+  );
+}
+.senses-vignette--breathing {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    rgba(8, 2, 2, 0.9) 100%
+  );
+}
+.senses-screamers {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.screamer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #080605;
+  opacity: 0;
+  will-change: opacity;
+}
+.screamer {
+  grid-area: 1 / 1;
+  position: relative;
+  width: min(94vh, 85vw);
+  aspect-ratio: 1;
+  overflow: hidden;
+  opacity: 0;
+  will-change: opacity;
+
+  img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 400%;
+    height: 400%;
+    filter: brightness(var(--screamer-brightness, 1));
+  }
+}
+.screamer--echo {
+  mix-blend-mode: screen;
+
+  img {
+    filter: sepia(1) hue-rotate(170deg) saturate(1.8)
+      brightness(var(--screamer-brightness, 1));
+  }
+}
+.screamer--preflash {
+  grid-area: auto;
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.sense-icons {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  gap: 24px;
+  transform: translateX(-50%);
+}
+.sense-icon {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.18);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  &.is-exhausted {
+    animation: icon-blink 0.5s steps(2, jump-none) infinite;
+  }
+}
+.sense-icon--ears {
+  mask-image: url("/images/senses/icon-ears.svg");
+}
+.sense-icon--mouth {
+  mask-image: url("/images/senses/icon-mouth.svg");
+}
+.sense-icon--eyes {
+  mask-image: url("/images/senses/icon-eyes.svg");
+}
+.sense-icon__fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(230, 220, 205, 0.75);
+  transform-origin: bottom;
+  will-change: transform;
+  .sense-icon.is-covered & {
+    background: #f4ead8;
+  }
+  .sense-icon.is-exhausted & {
+    background: #7a2a22;
+  }
+}
+@keyframes icon-blink {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+.nanny-hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: 13px/1.3 monospace;
+  pointer-events: none;
+}
+.nanny-hud[hidden],
+.nanny-hud__alert[hidden] {
+  display: none;
+}
+.nanny-hud__state {
+  font-size: 18px;
+  font-weight: bold;
+  &[data-state="patrol"] {
+    color: #4cd964;
+  }
+  &[data-state="investigate"] {
+    color: #ff9f1a;
+  }
+  &[data-state="listen"] {
+    color: #ff3b30;
+  }
+}
+[data-zone="hearing"] {
+  color: #ffd400;
+}
+[data-zone="kill"] {
+  color: #ff3b30;
+  font-weight: bold;
+}
+.nanny-hud__step {
+  opacity: 0;
+  &.is-on {
+    animation: nanny-hud-step 0.35s ease-out;
+  }
+}
+@keyframes nanny-hud-step {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.nanny-hud__alert {
+  position: fixed;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  background: rgba(180, 0, 0, 0.8);
+  color: #fff;
+  font: bold 28px sans-serif;
+  pointer-events: none;
+  visibility: hidden;
+  &.is-visible {
+    visibility: visible;
+  }
 }

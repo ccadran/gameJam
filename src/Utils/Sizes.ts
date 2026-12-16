@@ -1,6 +1,6 @@
 import EventEmitter from "./EventEmitter";
 
-export default class Sizes extends EventEmitter {
+export default class Sizes extends EventEmitter<{ resize: void }> {
   public width: number;
   public height: number;
   public pixelRatio: number;

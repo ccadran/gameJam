@@ -1,0 +1,238 @@
+import * as THREE from "three";
+import type { FolderApi } from "tweakpane";
+import Experience from "../../Experience/Experience";
+
+export const NANNY_CLIPS = ["idle", "walk", "listen", "scream"] as const;
+export type NannyClip = (typeof NANNY_CLIPS)[number];
+
+const LEAN_BONE = "mixamorigSpine";
+const LEAN_AXIS = new THREE.Vector3(1, 0, 0);
+const TWIST_AXIS = new THREE.Vector3(0, 1, 0);
+// Share of the twist each bone takes, from the waist up to the head
+const TWIST_BONES = [
+  ["mixamorigSpine1", 0.25],
+  ["mixamorigSpine2", 0.25],
+  ["mixamorigNeck", 0.2],
+  ["mixamorigHead", 0.3],
+] as const;
+
+export default class NannyBody {
+  public instance: THREE.Object3D;
+
+  public readonly settings = {
+    fade: 0.35,
+    // Speed at which the walk clip's feet don't slide (Injured Walk, stride 0.75)
+    walkSpeed: 0.65,
+    timeScale: 1,
+  };
+
+  public override: NannyClip | "auto" = "auto";
+
+  private scene: THREE.Scene;
+  private mixer: THREE.AnimationMixer;
+  private actions = new Map<NannyClip, THREE.AnimationAction>();
+  private current: THREE.AnimationAction | null = null;
+  private material: THREE.MeshStandardMaterial | null = null;
+  private leanBone: THREE.Object3D;
+  private headBone: THREE.Object3D;
+  private voiceForward = new THREE.Vector3(0, 0, -1);
+  private twistBones: { bone: THREE.Object3D; share: number }[];
+
+  private screamTracks: {
+    bone: THREE.Object3D;
+    sample: THREE.QuaternionLinearInterpolant;
+    base: THREE.Quaternion;
+  }[] = [];
+  private screamRotation = new THREE.Quaternion();
+  private screamApplied = false;
+
+  private leanQuaternion = new THREE.Quaternion();
+  private parentQuaternion = new THREE.Quaternion();
+  private parentInverse = new THREE.Quaternion();
+  private instanceQuaternion = new THREE.Quaternion();
+
+  constructor() {
+    const experience = new Experience();
+    this.scene = experience.scene;
+
+    const gltf = experience.resources.getGLTF("nanny");
+    this.instance = gltf.scene;
+    this.instance.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.castShadow = true;
+      if (child.material instanceof THREE.MeshStandardMaterial) {
+        this.material = child.material;
+      }
+    });
+
+    const leanBone = this.instance.getObjectByName(LEAN_BONE);
+    if (!leanBone) throw new Error(`Nanny model has no ${LEAN_BONE} bone`);
+    this.leanBone = leanBone;
+    this.twistBones = TWIST_BONES.map(([name, share]) => {
+      const bone = this.instance.getObjectByName(name);
+      if (!bone) throw new Error(`Nanny model has no ${name} bone`);
+      return { bone, share };
+    });
+
+    this.headBone = this.twistBones[this.twistBones.length - 1].bone;
+    // The rig's local head axes are not aligned with the model's forward axis.
+    this.instance.getWorldQuaternion(this.instanceQuaternion);
+    this.headBone.getWorldQuaternion(this.parentInverse).invert();
+    this.voiceForward
+      .applyQuaternion(this.instanceQuaternion)
+      .applyQuaternion(this.parentInverse);
+
+    this.mixer = new THREE.AnimationMixer(this.instance);
+    for (const name of NANNY_CLIPS) {
+      const clip = THREE.AnimationClip.findByName(gltf.animations, name);
+      if (!clip) throw new Error(`Nanny model has no "${name}" animation`);
+      this.actions.set(name, this.mixer.clipAction(clip));
+    }
+
+    // Keep the hips and legs on the locomotion clip while she screams.
+    const scream = this.actions.get("scream")!.getClip();
+    this.leanBone.traverse((bone) => {
+      const track = scream.tracks.find(
+        (t) => t.name === bone.name + ".quaternion"
+      );
+      if (!track) return;
+      this.screamTracks.push({
+        bone,
+        sample: new THREE.QuaternionLinearInterpolant(
+          track.times,
+          track.values,
+          4
+        ),
+        base: new THREE.Quaternion(),
+      });
+    });
+
+    this.scene.add(this.instance);
+  }
+
+  public setDebug(folder: FolderApi): void {
+    const s = this.settings;
+    folder.addBinding(this, "override", {
+      label: "clip",
+      options: Object.fromEntries(
+        ["auto", ...NANNY_CLIPS].map((name) => [name, name])
+      ),
+    });
+    folder.addBinding(s, "timeScale", { min: 0, max: 3 });
+    folder.addBinding(s, "walkSpeed", { min: 0.1, max: 3 });
+    folder.addBinding(s, "fade", { min: 0, max: 2 });
+    folder
+      .addButton({ title: "Replay clip" })
+      .on("click", () => this.current?.reset());
+  }
+
+  // speed: metres per second actually walked, drives the walk cycle rate
+  public animate(clip: NannyClip, speed: number, delta: number): void {
+    const name = this.override === "auto" ? clip : this.override;
+    const action = this.actions.get(name)!;
+    if (action !== this.current) this.play(action);
+
+    const rate =
+      name === "walk" && this.override === "auto"
+        ? speed / this.settings.walkSpeed
+        : 1;
+    action.timeScale = rate * this.settings.timeScale;
+    // The mixer skips writes for unchanged tracks, including stationary bones.
+    if (this.screamApplied) {
+      for (const { bone, base } of this.screamTracks)
+        bone.quaternion.copy(base);
+      this.screamApplied = false;
+    }
+    this.mixer.update(delta);
+  }
+
+  public applyScream(elapsed: number, duration: number): void {
+    if (this.override !== "auto" || duration <= 0) return;
+    const time =
+      (this.actions.get("scream")!.getClip().duration * elapsed) / duration;
+    const fade = Math.min(this.settings.fade, duration / 2);
+    const weight =
+      fade > 0
+        ? THREE.MathUtils.smoothstep(
+            Math.min(elapsed, duration - elapsed),
+            0,
+            fade
+          )
+        : 1;
+    for (const { bone, sample, base } of this.screamTracks) {
+      base.copy(bone.quaternion);
+      this.screamRotation.fromArray(sample.evaluate(time));
+      bone.quaternion.slerp(this.screamRotation, weight);
+    }
+    this.screamApplied = true;
+  }
+
+  private play(action: THREE.AnimationAction): void {
+    action.reset().play();
+    if (this.current)
+      action.crossFadeFrom(this.current, this.settings.fade, false);
+    this.current = action;
+  }
+
+  public getVoicePose(position: THREE.Vector3, forward: THREE.Vector3): void {
+    this.headBone.updateWorldMatrix(true, false);
+    const matrix = this.headBone.matrixWorld;
+    forward.copy(this.voiceForward).transformDirection(matrix);
+    position.setFromMatrixPosition(matrix).addScaledVector(forward, 0.12);
+  }
+
+  // lean bends the back forward, twist turns the chest and head (radians)
+  public setPose(
+    position: THREE.Vector3,
+    yaw: number,
+    lean: number,
+    twist = 0
+  ): void {
+    this.instance.position.copy(position);
+    this.instance.rotation.y = yaw;
+    if (lean !== 0) this.rotateInBody(this.leanBone, LEAN_AXIS, -lean);
+    if (twist !== 0) {
+      for (const { bone, share } of this.twistBones) {
+        this.rotateInBody(bone, TWIST_AXIS, twist * share);
+      }
+    }
+  }
+
+  // On top of the clip, around an axis of the body's own frame
+  private rotateInBody(
+    bone: THREE.Object3D,
+    axis: THREE.Vector3,
+    angle: number
+  ): void {
+    const parent = bone.parent!;
+    parent.updateWorldMatrix(true, false);
+    parent.getWorldQuaternion(this.parentQuaternion);
+    this.instance.getWorldQuaternion(this.instanceQuaternion);
+    this.parentQuaternion.premultiply(this.instanceQuaternion.invert());
+    this.parentInverse.copy(this.parentQuaternion).invert();
+
+    this.leanQuaternion
+      .setFromAxisAngle(axis, angle)
+      .premultiply(this.parentInverse)
+      .multiply(this.parentQuaternion);
+    bone.quaternion.premultiply(this.leanQuaternion);
+  }
+
+  public reset(): void {
+    this.mixer.stopAllAction();
+    this.current = null;
+    this.screamApplied = false;
+  }
+
+  public setHighlight(color: THREE.ColorRepresentation | null): void {
+    if (!this.material) return;
+    this.material.emissive.set(color ?? 0x000000);
+    this.material.emissiveIntensity = color === null ? 0 : 0.8;
+  }
+
+  public destroy(): void {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.instance);
+    this.scene.remove(this.instance);
+  }
+}
