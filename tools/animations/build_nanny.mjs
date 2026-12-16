@@ -46,13 +46,6 @@ const ADJUSTMENTS = {
       "mixamorig:RightArm": [0, 0, 16],
     },
   },
-  attack: {
-    // Her hands are bigger than the Mixamo character's and went through each other
-    rotate: {
-      "mixamorig:LeftArm": [0, 0, -25],
-      "mixamorig:RightArm": [0, 0, 25],
-    },
-  },
   walk: {
     // Shorter steps: her leading knee pushed the dress far forward
     stride: 0.75,
