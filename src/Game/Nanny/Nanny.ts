@@ -196,7 +196,10 @@ export default class Nanny extends EventEmitter<{
         );
       });
     this.searchedRooms = new Uint8Array(this.graph.rooms.length);
-    this.body = new NannyBody();
+    this.body = new NannyBody(
+      this.experience.scene,
+      this.experience.resources.getGLTF("nanny")
+    );
     this.object = this.body.instance;
     this.voice = new SoundEmitter(this.object);
     this.setSpawn(house);

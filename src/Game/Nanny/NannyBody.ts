@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { FolderApi } from "tweakpane";
-import Experience from "../../Experience/Experience";
+import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 export const NANNY_CLIPS = ["idle", "walk", "listen", "scream"] as const;
 export type NannyClip = (typeof NANNY_CLIPS)[number];
@@ -51,11 +51,9 @@ export default class NannyBody {
   private parentInverse = new THREE.Quaternion();
   private instanceQuaternion = new THREE.Quaternion();
 
-  constructor() {
-    const experience = new Experience();
-    this.scene = experience.scene;
-
-    const gltf = experience.resources.getGLTF("nanny");
+  // Takes its scene and model from the caller so the clip viewer can run it outside the game
+  constructor(scene: THREE.Scene, gltf: GLTF) {
+    this.scene = scene;
     this.instance = gltf.scene;
     this.instance.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
