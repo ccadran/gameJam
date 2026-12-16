@@ -23,7 +23,6 @@ type PoolSlot = {
 };
 
 const POOL_SIZE = 16;
-const VIEW_DEPTH = 5;
 const CASTER_RADIUS = 1.5;
 
 type DynamicCaster = {
@@ -51,6 +50,8 @@ export default class HouseLights {
     pooling: true,
     poolReach: 4,
     poolFade: 0.25,
+    poolHysteresis: 1.5,
+    poolViewBias: 0.5,
     shadowReach: 4,
     staticShadows: true,
   };
@@ -60,15 +61,17 @@ export default class HouseLights {
   private scores: Float32Array = new Float32Array(0);
   private ranked: number[] = [];
   private wanted: Uint8Array = new Uint8Array(0);
+  private held: Uint8Array = new Uint8Array(0);
+  private swaps = 0;
+  private swapsElapsed = 0;
   private readonly byScore = (a: number, b: number) =>
     this.scores[b] - this.scores[a];
   private readonly viewer = new THREE.Vector3();
   private readonly viewDirection = new THREE.Vector3();
-  private readonly viewSegment = new THREE.Line3();
-  private readonly closest = new THREE.Vector3();
+  private readonly toLamp = new THREE.Vector3();
   private readonly lampPosition = new THREE.Vector3();
   private isVisibleAt: (y: number) => boolean = () => true;
-  public stats = { pooled: 0, rendered: 0 };
+  public stats = { pooled: 0, rendered: 0, swapsPerSecond: 0 };
   private debugFolder: FolderApi | null = null;
 
   constructor(house: House, ambientLight: THREE.AmbientLight) {
@@ -123,6 +126,7 @@ export default class HouseLights {
     }
     this.scores = new Float32Array(this.lights.length);
     this.wanted = new Uint8Array(this.lights.length);
+    this.held = new Uint8Array(this.lights.length);
     this.ranked = this.lights.map((_, index) => index);
   }
 
@@ -201,17 +205,15 @@ export default class HouseLights {
     const camera = this.experience.camera.active;
     camera.getWorldPosition(this.viewer);
     camera.getWorldDirection(this.viewDirection);
-    // What the view sees most: lamps near this segment light it, more than lamps behind the camera
-    this.viewSegment.start.copy(this.viewer);
-    this.viewSegment.end
-      .copy(this.viewer)
-      .addScaledVector(this.viewDirection, VIEW_DEPTH);
     const s = this.settings;
     const step = snap
       ? 1
       : this.experience.time.delta / Math.max(s.poolFade, 0.001);
     let pooled = 0;
     this.updateCasters();
+    this.held.fill(0);
+    for (const slot of this.pool)
+      if (slot.source >= 0) this.held[slot.source] = 1;
 
     for (let i = 0; i < this.lights.length; i++) {
       const lamp = this.lights[i];
@@ -228,16 +230,21 @@ export default class HouseLights {
       if (!pooledLamp || lamp.muted || lamp.intensity <= 0) continue;
       pooled++;
       const range = (instance.distance || 20) + s.poolReach;
-      this.viewSegment.closestPointToPoint(
-        this.lampPosition,
-        true,
-        this.closest
-      );
-      const d = this.lampPosition.distanceTo(this.closest);
+      this.toLamp.subVectors(this.lampPosition, this.viewer);
+      const d = this.toLamp.length();
       if (d >= range) continue;
       const x = d / range;
+      // Mostly distance: a score that followed the gaze would swap lamps whenever the head turns
+      const facing =
+        d > 0 ? Math.max(0, this.toLamp.dot(this.viewDirection) / d) : 1;
+      // A lamp keeps its light until another clearly outranks it, so close scores don't flip-flop
+      const hold = this.held[i] ? s.poolHysteresis : 1;
       this.scores[i] =
-        (lamp.intensity * (1 - x * x * x * x) ** 2) / Math.max(1, d * d);
+        (lamp.intensity *
+          (1 - x * x * x * x) ** 2 *
+          (1 + s.poolViewBias * facing) *
+          hold) /
+        Math.max(1, d * d);
     }
 
     this.ranked.sort(this.byScore);
@@ -262,6 +269,7 @@ export default class HouseLights {
         if (slot.source !== -1) continue;
         slot.source = i;
         slot.weight = step;
+        if (!snap) this.swaps++;
         break;
       }
     }
@@ -283,6 +291,12 @@ export default class HouseLights {
     }
     this.stats.pooled = pooled;
     this.stats.rendered = rendered;
+    this.swapsElapsed += this.experience.time.delta;
+    if (this.swapsElapsed >= 1) {
+      this.stats.swapsPerSecond = this.swaps / this.swapsElapsed;
+      this.swaps = 0;
+      this.swapsElapsed = 0;
+    }
     this.shadowsDirty = false;
   }
 
@@ -371,10 +385,16 @@ export default class HouseLights {
     pool.addBinding(this.settings, "pooling");
     pool.addBinding(this.settings, "poolReach", { min: 0, max: 15 });
     pool.addBinding(this.settings, "poolFade", { min: 0, max: 2 });
+    pool.addBinding(this.settings, "poolHysteresis", { min: 1, max: 4 });
+    pool.addBinding(this.settings, "poolViewBias", { min: 0, max: 3 });
     pool.addBinding(this.settings, "shadowReach", { min: 0, max: 30 });
     pool.addBinding(this.settings, "staticShadows");
     pool.addBinding(this.stats, "pooled", { readonly: true });
     pool.addBinding(this.stats, "rendered", { readonly: true });
+    pool.addBinding(this.stats, "swapsPerSecond", {
+      readonly: true,
+      format: (v: number) => v.toFixed(1),
+    });
 
     const shadows = this.debugFolder.addFolder({ title: "Shadows" });
     shadows
