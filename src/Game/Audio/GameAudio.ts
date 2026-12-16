@@ -69,7 +69,7 @@ export default class GameAudio {
     warningStartVolume: 0,
     warningPeak: 0.12,
     warningRamp: 2.5,
-    thoughtsStartVolume: 0.6,
+    thoughtsStartVolume: 1,
     thoughtsCurve: 2.5,
     earsCoverMuffle: 600,
     deathSilenceFade: 0.15,
