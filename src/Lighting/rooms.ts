@@ -61,6 +61,19 @@ export const ROOMS: readonly LightingRoom[] = [
     lights: {},
   },
   {
+    id: "inter",
+    label: "Couloir du bas",
+    floor: FLOORS[0],
+    position: [1.9, 0, 0.4],
+    yaw: 1.99,
+    lights: {
+      inter_wall: "Applique 1",
+      inter_wall001: "Applique 2",
+      inter_wall002: "Applique 3",
+      inter_wall003: "Applique 4",
+    },
+  },
+  {
     id: "utility",
     label: "Buanderie",
     floor: FLOORS[0],

@@ -1,409 +1,390 @@
 {
   "version": 1,
   "ambient": {
-    "color": "#ffffff",
+    "color": "#c7c7c7",
     "intensity": 0.1
   },
   "lights": {
     "bureau_chevetHigh": {
       "color": "#ffd9a0",
-      "position": [-0.2942609488964081, 1.769963026046753, -5.49739933013916],
-      "intensity": 1,
-      "distance": 6,
+      "intensity": 3.5,
+      "distance": 8,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": true
+      "position": [-0.2942609488964081, 1.769963026046753, -5.49739933013916]
     },
     "cave_chevet": {
       "color": "#ffd9a0",
-      "position": [2.2764508724212646, -1.6380908489227295, -5.475288391113281],
-      "intensity": 1,
-      "distance": 1,
+      "intensity": 2,
+      "distance": 2.5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [2.2764508724212646, -1.6380908489227295, -5.475288391113281]
     },
     "cave_suspendu": {
       "color": "#ffd9a0",
-      "position": [2.385730028152466, -0.850787878036499, -2.978320837020874],
-      "intensity": 5,
+      "intensity": 3,
       "distance": 4,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [2.385730028152466, -0.850787878036499, -2.978320837020874]
     },
     "cuisine_suspendu": {
       "color": "#ffd9a0",
-      "position": [-3.0999999046325684, 2.2726309299468994, -1.600000023841858],
       "intensity": 2,
-      "distance": 6,
+      "distance": 9.05,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": true
+      "position": [-3.0999999046325684, 2.2726309299468994, -1.600000023841858]
     },
     "cuisine_wall": {
       "color": "#ffd9a0",
-      "position": [-5.251235008239746, 1.8475006818771362, -1.846574306488037],
       "intensity": 1,
       "distance": 1.5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-5.251235008239746, 1.8475006818771362, -1.846574306488037]
     },
     "cuisine_wall001": {
       "color": "#ffd9a0",
-      "position": [-5.251235008239746, 1.8475006818771362, -1.427126407623291],
       "intensity": 1,
       "distance": 1.5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-5.251235008239746, 1.8475006818771362, -1.427126407623291]
     },
     "entrance_suspendu": {
       "color": "#ffd9a0",
-      "position": [2.4000000953674316, 2.213547468185425, 4.5],
-      "intensity": 2,
-      "distance": 4,
+      "intensity": 2.5,
+      "distance": 7,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [2.4000000953674316, 2.213547468185425, 4.5]
     },
     "entrance_wall": {
       "color": "#ffd9a0",
-      "position": [1.0656136274337769, 1.8475006818771362, 5.7701735496521],
       "intensity": 1,
       "distance": 1.5,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [1.0656136274337769, 1.8475006818771362, 5.7701735496521]
     },
     "entrance_wall001": {
       "color": "#ffd9a0",
-      "position": [0.6461653709411621, 1.8475006818771362, 5.7701735496521],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [0.6461653709411621, 1.8475006818771362, 5.7701735496521]
     },
     "entrance_wall002": {
       "color": "#ffd9a0",
-      "position": [3.614344596862793, 1.8475006818771362, 5.7701735496521],
       "intensity": 1,
       "distance": 1.5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [3.614344596862793, 1.8475006818771362, 5.7701735496521]
     },
     "entrance_wall003": {
       "color": "#ffd9a0",
-      "position": [4.033792972564697, 1.8475006818771362, 5.7701735496521],
       "intensity": 1,
       "distance": 1.5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [4.033792972564697, 1.8475006818771362, 5.7701735496521]
     },
     "entrance_wall004": {
       "color": "#ffd9a0",
-      "position": [4.033792972564697, 1.8475006818771362, 3.1235594749450684],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [4.033792972564697, 1.8475006818771362, 3.1235594749450684]
     },
     "entrance_wall005": {
       "color": "#ffd9a0",
-      "position": [3.614344596862793, 1.8475006818771362, 3.1235597133636475],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [3.614344596862793, 1.8475006818771362, 3.1235597133636475]
     },
     "entrance_wall006": {
       "color": "#ffd9a0",
-      "position": [1.0656137466430664, 1.8475006818771362, 3.1235597133636475],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [1.0656137466430664, 1.8475006818771362, 3.1235597133636475]
     },
     "entrance_wall007": {
       "color": "#ffd9a0",
-      "position": [0.6461653709411621, 1.8475006818771362, 3.1235599517822266],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [0.6461653709411621, 1.8475006818771362, 3.1235599517822266]
     },
     "etageCouloir_wall001": {
       "color": "#ffd9a0",
-      "position": [-0.5572504997253418, 4.959537029266357, -1.5086153745651245],
-      "intensity": 1,
-      "distance": 1.5,
+      "intensity": 2,
+      "distance": 3,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-0.5572504997253418, 4.959537029266357, -1.5086153745651245]
     },
     "etageCouloir_wall002": {
       "color": "#ffd9a0",
-      "position": [-0.5572504997253418, 4.959537029266357, -1.0891671180725098],
       "intensity": 2,
-      "distance": 1.5,
+      "distance": 3,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [-0.5572504997253418, 4.959537029266357, -1.0891671180725098]
     },
     "etageCouloir_wall003": {
       "color": "#ffd9a0",
-      "position": [1.2506437301635742, 4.959537029266357, -5.8071770668029785],
-      "intensity": 1,
-      "distance": 1.5,
+      "intensity": 2,
+      "distance": 3,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [1.2506437301635742, 4.959537029266357, -5.8071770668029785]
     },
     "etageCouloir_wall004": {
       "color": "#ffd9a0",
-      "position": [0.8311953544616699, 4.959537029266357, -5.8071770668029785],
-      "intensity": 1,
-      "distance": 1.5,
+      "intensity": 2,
+      "distance": 3,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [0.8311953544616699, 4.959537029266357, -5.8071770668029785]
     },
     "etageCouloir_wall008": {
       "color": "#ffd9a0",
-      "position": [0.5827760696411133, 4.959537029266357, 2.4486243724823],
-      "intensity": 1,
-      "distance": 1.5,
+      "intensity": 2,
+      "distance": 3,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [0.5827760696411133, 4.959537029266357, 2.4486243724823]
     },
     "etageCouloir_wall009": {
       "color": "#ffd9a0",
-      "position": [1.0022244453430176, 4.959537029266357, 2.4486243724823],
-      "intensity": 1,
-      "distance": 1.5,
+      "intensity": 2,
+      "distance": 3,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [1.0022244453430176, 4.959537029266357, 2.4486243724823]
     },
     "inter_wall": {
       "color": "#ffd9a0",
-      "position": [-0.5548406839370728, 1.8475006818771362, 1.2644667625427246],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-0.5548406839370729, 1.8475006818771362, 1.2644667625427246]
     },
     "inter_wall001": {
       "color": "#ffd9a0",
-      "position": [-0.5548406839370728, 1.8475006818771362, 1.6839146614074707],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-0.5548406839370728, 1.8475006818771362, 1.683914661407471]
     },
     "inter_wall002": {
       "color": "#ffd9a0",
-      "position": [0.6461653709411621, 1.8475006818771362, 2.73091459274292],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [0.6461653709411621, 1.8475006818771362, 2.73091459274292]
     },
     "inter_wall003": {
       "color": "#ffd9a0",
-      "position": [1.0656136274337769, 1.8475006818771362, 2.73091459274292],
       "intensity": 1,
-      "distance": 1.5,
+      "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [1.0656136274337769, 1.8475006818771362, 2.73091459274292]
     },
     "nurse_chevalet": {
       "color": "#ffd9a0",
-      "position": [-3.25154447555542, 4.299569129943848, -5.767453193664551],
-      "intensity": 1,
-      "distance": 1,
+      "intensity": 2,
+      "distance": 3,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-3.25154447555542, 4.299569129943848, -5.767453193664551]
     },
     "nurse_chevaletHigh": {
       "color": "#ffd9a0",
-      "position": [-1.1958370208740234, 4.922330379486084, 0.378603994846344],
-      "intensity": 2,
-      "distance": 6,
+      "intensity": 3,
+      "distance": 7,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [-1.1958370208740234, 4.922330379486084, 0.37860399484634405]
     },
     "nurse_suspendu001": {
       "color": "#ffd9a0",
-      "position": [-3.0711703300476074, 5.279016494750977, -2.4188802242279053],
       "intensity": 2,
       "distance": 4,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [-3.0711703300476074, 5.279016494750977, -2.4188802242279053]
     },
     "salleMannequin_suspendu": {
       "color": "#ffd9a0",
-      "position": [4.183846950531006, 2.2290546894073486, 1.4026567935943604],
-      "intensity": 2,
+      "intensity": 1.25,
       "distance": 4,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [4.183846950531006, 2.2290546894073486, 1.4026567935943604]
     },
     "salon_lustre": {
       "color": "#ffd9a0",
-      "position": [-3.0999999046325684, 2.2792067527770996, 3],
       "intensity": 2,
-      "distance": 6,
-      "castShadow": true,
+      "distance": 10,
+      "flicker": false,
+      "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [-3.0999999046325684, 2.2792067527770996, 3]
     },
     "salon_wall": {
       "color": "#ffd9a0",
-      "position": [-1.8476051092147827, 1.8475006818771362, 5.7701735496521],
       "intensity": 1,
       "distance": 1.5,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-1.8476051092147827, 1.8475006818771362, 5.7701735496521]
     },
     "salon_wall001": {
       "color": "#ffd9a0",
-      "position": [-2.2670533657073975, 1.8475006818771362, 5.7701735496521],
       "intensity": 1,
       "distance": 1.5,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [-2.2670533657073975, 1.8475006818771362, 5.7701735496521]
     },
     "spawn_chevet": {
       "color": "#ffd9a0",
-      "position": [0.8904557228088379, 4.191950798034668, 4.369460105895996],
       "intensity": 1,
-      "distance": 1,
+      "distance": 1.5,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [0.8904557228088379, 4.191950798034668, 4.369460105895996]
     },
     "spawn_suspendu": {
       "color": "#ffd9a0",
-      "position": [3.083818197250366, 5.279016494750977, 4.341256618499756],
-      "intensity": 2,
-      "distance": 4,
+      "intensity": 2.45,
+      "distance": 7,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [3.083818197250366, 5.279016494750977, 4.341256618499756]
     },
     "stairs_suspendu": {
       "color": "#ffd9a0",
-      "position": [3.0999999046325684, 2.22519850730896, -2.5],
-      "intensity": 2,
-      "distance": 4,
+      "intensity": 3,
+      "distance": 8,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [3.0999999046325684, 2.22519850730896, -2.5]
     },
     "upstairsHall": {
       "color": "#ffd9a0",
-      "position": [1.0499999523162842, 5.380000114440918, 1.7999999523162842],
-      "intensity": 1,
-      "distance": 1,
+      "intensity": 0,
+      "distance": 4.55,
+      "flicker": true,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [1.0499999523162842, 5.2197238203179355, 1.7999999523162842]
     },
     "upstairsLanding": {
       "color": "#ffd9a0",
-      "position": [1.149999976158142, 5.300000190734863, -4.199999809265137],
       "intensity": 1,
       "distance": 1,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 0.5,
-      "flicker": false
+      "position": [1.149999976158142, 5.300000190734863, -4.199999809265137]
     },
     "upstairsStairs": {
       "color": "#ffd9a0",
-      "position": [4.670000076293945, 5.369999885559082, -4.96999979019165],
       "intensity": 2.6,
       "distance": 5.5,
+      "flicker": false,
       "castShadow": false,
       "shadowRadius": 1,
       "shadowIntensity": 1,
-      "flicker": false
+      "position": [4.670000076293945, 5.369999885559082, -4.96999979019165]
     }
   },
-  "presets": {
-    "wall": {
-      "color": "#ffd9a0",
-      "intensity": 1,
-      "distance": 1.5,
-      "flicker": false,
-      "castShadow": false,
-      "shadowRadius": 1,
-      "shadowIntensity": 0.5
-    },
-    "Sus": {
-      "color": "#ffd9a0",
-      "intensity": 2,
-      "distance": 4,
-      "flicker": false,
-      "castShadow": false,
-      "shadowRadius": 1,
-      "shadowIntensity": 1
-    }
-  }
+  "presets": {}
 }

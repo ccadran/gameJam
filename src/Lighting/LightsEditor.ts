@@ -143,9 +143,10 @@ export default class LightsEditor {
       (y) => this.floorVisibility.isVisibleAt(y),
       (y) => this.floorVisibility.floorAt(y)
     );
-    this.doors = new Doors(this.house);
     this.collisions = new Collisions(this.house);
+    // Before the doors swing their leaves: the room map seals each doorway from the hinge
     this.lightRooms = new LightRooms(this.house, this.collisions);
+    this.doors = new Doors(this.house);
     this.player = new Player(this.collisions, this.house);
     this.nanny = new NannyBody();
     this.houseLights.addDynamicCaster(this.nanny.instance, true);
