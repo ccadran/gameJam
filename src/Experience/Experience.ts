@@ -41,16 +41,18 @@ export default class Experience {
     this.sizes = new Sizes(lightsMode ? this.canvas.parentElement : null);
     this.time = new Time();
     this.input = new InputManager();
+    this.scene = new THREE.Scene();
+    this.camera = new Camera();
+    // The KTX2 loader picks its GPU format from the renderer, so it comes first
+    this.renderer = new Renderer();
     this.resources = new Resources(
       lightsMode
         ? sources.filter((source) => source.name === "house")
         : sources,
-      lightsMode ? [] : sounds
+      lightsMode ? [] : sounds,
+      this.renderer.instance
     );
-    this.scene = new THREE.Scene();
-    this.camera = new Camera();
     if (!lightsMode) this.audio = new AudioManager(sounds);
-    this.renderer = new Renderer();
     if (lightsMode) {
       this.unsubscribeLightsReady = this.resources.on("ready", () => {
         this.lightsEditor = new LightsEditor(this);

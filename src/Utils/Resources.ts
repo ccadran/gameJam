@@ -4,6 +4,7 @@ import {
   type GLTF,
 } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import EventEmitter from "./EventEmitter";
 import type sources from "../sources";
 import type { SoundDefinition, SoundName } from "../Audio/sounds";
@@ -23,6 +24,7 @@ type SourceName<T extends SourceType> = Extract<
 
 interface Loaders {
   dracoLoader: DRACOLoader;
+  ktx2Loader: KTX2Loader;
   gltfLoader: GLTFLoader;
   textureLoader: THREE.TextureLoader;
   cubeTextureLoader: THREE.CubeTextureLoader;
@@ -40,7 +42,11 @@ export default class Resources extends EventEmitter<{ ready: void }> {
   private toLoad: number;
   private loaded: number = 0;
 
-  constructor(sources: readonly Source[], sounds: readonly SoundDefinition[]) {
+  constructor(
+    sources: readonly Source[],
+    sounds: readonly SoundDefinition[],
+    renderer: THREE.WebGLRenderer
+  ) {
     super();
     this.sources = sources;
     this.sounds = sounds;
@@ -48,19 +54,25 @@ export default class Resources extends EventEmitter<{ ready: void }> {
       this.sources.length +
       sounds.reduce((total, sound) => total + sound.files.length, 0);
 
-    this.setLoaders();
+    this.setLoaders(renderer);
     this.startLoading();
   }
 
-  private setLoaders(): void {
+  private setLoaders(renderer: THREE.WebGLRenderer): void {
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
 
+    const ktx2Loader = new KTX2Loader();
+    ktx2Loader.setTranscoderPath(`${import.meta.env.BASE_URL}basis/`);
+    ktx2Loader.detectSupport(renderer);
+
     const gltfLoader = new GLTFLoader();
     gltfLoader.setDRACOLoader(dracoLoader);
+    gltfLoader.setKTX2Loader(ktx2Loader);
 
     this.loaders = {
       dracoLoader,
+      ktx2Loader,
       gltfLoader,
       textureLoader: new THREE.TextureLoader(),
       cubeTextureLoader: new THREE.CubeTextureLoader(),
@@ -133,8 +145,9 @@ export default class Resources extends EventEmitter<{ ready: void }> {
     this.loaded++;
 
     if (this.loaded === this.toLoad) {
-      // Everything is loaded up front, so the decoder workers are no longer needed
+      // Everything is loaded up front, so the decoder and transcoder workers are no longer needed
       this.loaders.dracoLoader.dispose();
+      this.loaders.ktx2Loader.dispose();
       this.trigger("ready");
     }
   }
