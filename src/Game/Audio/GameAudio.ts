@@ -35,6 +35,7 @@ export interface NannyAudio {
   voice: SoundEmitter;
   object: THREE.Object3D;
   readonly state: NannyState;
+  readonly playerOnDifferentFloor: boolean;
   getVoicePose(position: THREE.Vector3, forward: THREE.Vector3): void;
   readonly settings: { readonly hearingRadius: number };
 }
@@ -515,7 +516,10 @@ export default class GameAudio {
         THREE.MathUtils.smoothstep(distance, 1, 20);
     const { audible, result, settings } = this.acoustics;
     const cutoff = settings.mix
-      ? Math.min(distanceCutoff, Math.max(SCREAM_WALL_CUTOFF, audible.cutoff))
+      ? Math.min(
+          distanceCutoff,
+          Math.max(SCREAM_WALL_CUTOFF, audible.screamCutoff)
+        )
       : distanceCutoff;
     const volume = settings.mix
       ? THREE.MathUtils.lerp(SCREAM_WALL_GAIN, 1, result.volume)
@@ -719,6 +723,7 @@ export default class GameAudio {
 
   private nannyProximity(): number {
     if (!this.nanny) return this.senses.nannyNear ? 1 : 0;
+    if (this.nanny.playerOnDifferentFloor) return 0;
 
     const { heartbeatNear, heartbeatFar } = this.settings;
     const distance = this.nanny.position.distanceTo(this.player.position);

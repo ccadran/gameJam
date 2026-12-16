@@ -209,7 +209,8 @@ export default class NavGraph {
       Math.min(from.y, to.y) + FEET_CLEARANCE,
       Math.max(from.y, to.y) + height,
       includeDoors,
-      roundCorners
+      roundCorners,
+      true
     );
   }
 
