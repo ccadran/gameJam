@@ -6,6 +6,7 @@ import Collisions from "../Game/World/Collisions";
 import Environment from "../Game/World/Environment";
 import House from "../Game/World/House";
 import HouseLights, { type HouseLight } from "../Game/World/HouseLights";
+import FloorVisibility from "../Game/World/FloorVisibility";
 import LightPositionGizmo from "./LightPositionGizmo";
 import {
   AMBIENT_MAX,
@@ -85,6 +86,7 @@ export default class LightsEditor {
   private readonly environment: Environment;
   private readonly house: House;
   private readonly houseLights: HouseLights;
+  private readonly floorVisibility: FloorVisibility;
   private readonly doors: Doors;
   private readonly collisions: Collisions;
   private readonly player: Player;
@@ -110,6 +112,10 @@ export default class LightsEditor {
       this.house,
       this.environment.lights.ambientLight
     );
+    this.floorVisibility = new FloorVisibility(this.house);
+    // Lamps move and change here: their shadows follow every frame
+    this.houseLights.settings.staticShadows = false;
+    this.houseLights.setVisibility((y) => this.floorVisibility.isVisibleAt(y));
     this.doors = new Doors(this.house);
     this.collisions = new Collisions(this.house);
     this.player = new Player(this.collisions, this.house);
@@ -692,7 +698,7 @@ export default class LightsEditor {
   private setIsolation(id: string | null): void {
     this.isolated = id;
     for (const [lightId, light] of this.lights)
-      light.instance.visible = id === null || id === lightId;
+      light.muted = id !== null && id !== lightId;
     this.applyAmbient();
     this.updateStatusControls();
   }
@@ -830,6 +836,8 @@ export default class LightsEditor {
   public update(): void {
     this.houseLights.update();
     if (!this.gizmo.dragging) this.player.update(false);
+    this.floorVisibility.update();
+    this.houseLights.updateView();
   }
 
   public destroy(): void {
@@ -837,6 +845,7 @@ export default class LightsEditor {
     this.player.destroy();
     this.doors.destroy();
     this.houseLights.destroy();
+    this.floorVisibility.destroy();
     this.house.destroy();
     this.environment.destroy();
     this.viewportHint.remove();
