@@ -45,6 +45,7 @@ const POOL_MAX = 24;
 const CASTER_RADIUS = 1.5;
 const CLUSTER_RADIUS = 0.6;
 const TIER = 10;
+const YELLOW = new THREE.Color(0xffd400);
 const PEEK_OFFSETS = [
   [0, 0],
   [1, 0],
@@ -112,6 +113,13 @@ export default class HouseLights {
   public stats = { pooled: 0, rendered: 0, swapsPerSecond: 0 };
   private debugFolder: FolderApi | null = null;
 
+  // Debug camera only: one dot per lamp, yellow while it has a pooled light (dimmer while it
+  // fades), grey when off, red for a shadow caster
+  private markers = new THREE.Group();
+  private markerGeometry = new THREE.SphereGeometry(0.08, 8, 6);
+  private markerWeights: Float32Array = new Float32Array(0);
+  private unsubscribeDebugCamera: (() => void) | null = null;
+
   constructor(house: House, ambientLight: THREE.AmbientLight) {
     this.experience = new Experience();
     this.house = house;
@@ -120,9 +128,51 @@ export default class HouseLights {
     this.setLights();
     this.setPool();
     this.setShadowReceivers();
+    this.setMarkers();
     this.setDebug();
   }
 
+  private setMarkers(): void {
+    for (const lamp of this.lights) {
+      const marker = new THREE.Mesh(
+        this.markerGeometry,
+        new THREE.MeshBasicMaterial({ depthTest: false, transparent: true })
+      );
+      marker.renderOrder = 999;
+      this.markers.add(marker);
+      lamp.instance.getWorldPosition(marker.position);
+    }
+    this.markerWeights = new Float32Array(this.lights.length);
+    const camera = this.experience.camera;
+    this.markers.visible = camera.useDebugCamera;
+    this.experience.scene.add(this.markers);
+    this.unsubscribeDebugCamera = camera.on("debugCameraChange", (active) => {
+      this.markers.visible = active;
+    });
+  }
+
+  private updateMarkers(): void {
+    this.markerWeights.fill(0);
+    for (const slot of this.pool) {
+      if (slot.source < 0) continue;
+      for (const index of this.clusters[slot.source].members)
+        this.markerWeights[index] = slot.weight;
+    }
+    for (let i = 0; i < this.lights.length; i++) {
+      const lamp = this.lights[i];
+      const marker = this.markers.children[i] as THREE.Mesh;
+      const material = marker.material as THREE.MeshBasicMaterial;
+      lamp.instance.getWorldPosition(marker.position);
+      const unpooled = !this.settings.pooling && !lamp.muted;
+      if (lamp.instance.castShadow) material.color.set(0xff2020);
+      else if (unpooled || this.markerWeights[i] > 0)
+        material.color
+          .setRGB(0.35, 0.35, 0.35)
+          .lerp(YELLOW, unpooled ? 1 : this.markerWeights[i]);
+      else material.color.setRGB(0.35, 0.35, 0.35);
+      material.opacity = lamp.muted ? 0.3 : 1;
+    }
+  }
   private setLights(): void {
     for (const marker of this.house.findByPrefix("LIGHT_")) {
       const data = marker.userData;
@@ -282,7 +332,8 @@ export default class HouseLights {
   }
 
   public updateView(snap = false): void {
-    const camera = this.experience.camera.active;
+    // Always the doll's view: the debug camera shows what she gets in game
+    const camera = this.experience.camera.instance;
     camera.getWorldPosition(this.viewer);
     camera.getWorldDirection(this.viewDirection);
     const s = this.settings;
@@ -405,6 +456,7 @@ export default class HouseLights {
       this.swapsElapsed = 0;
     }
     this.shadowsDirty = false;
+    if (this.markers.visible) this.updateMarkers();
   }
 
   // Intensity-weighted centre of the lit members (the editor can move lamps)
@@ -596,6 +648,11 @@ export default class HouseLights {
 
   public destroy(): void {
     this.debugFolder?.dispose();
+    this.unsubscribeDebugCamera?.();
+    this.markers.removeFromParent();
+    for (const marker of this.markers.children)
+      ((marker as THREE.Mesh).material as THREE.Material).dispose();
+    this.markerGeometry.dispose();
     for (const light of this.lights) {
       light.instance.removeFromParent();
       light.instance.dispose();
