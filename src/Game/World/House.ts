@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
+import CeilingTuning from "./CeilingTuning";
 import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
@@ -14,6 +15,7 @@ export default class House {
   instance!: THREE.Group;
   ceilings: THREE.Object3D[];
   surfaceTuning: SurfaceTuning;
+  ceilingTuning: CeilingTuning;
   private unsubscribeDebugCamera: () => void;
   private debugFolder?: FolderApi;
   private debugView: { floor: DebugFloor; showCeilings: boolean } = {
@@ -29,6 +31,7 @@ export default class House {
     this.hideHelpers();
     this.surfaceTuning = new SurfaceTuning(this.instance);
     this.ceilings = this.findByPrefix("CEILING_");
+    this.ceilingTuning = new CeilingTuning(this);
 
     const camera = this.experience.camera;
     if (camera.debugInstance) {
@@ -153,6 +156,7 @@ export default class House {
     this.unsubscribeDebugCamera();
     this.debugFolder?.dispose();
     this.surfaceTuning.destroy();
+    this.ceilingTuning.destroy();
     this.scene.remove(this.instance);
   }
 }

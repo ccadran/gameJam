@@ -6,7 +6,6 @@ import Collisions from "../Game/World/Collisions";
 import Environment from "../Game/World/Environment";
 import House from "../Game/World/House";
 import HouseLights, { type HouseLight } from "../Game/World/HouseLights";
-import CeilingTuning from "./CeilingTuning";
 import LightPositionGizmo from "./LightPositionGizmo";
 import {
   AMBIENT_MAX,
@@ -15,7 +14,6 @@ import {
   SHADOW_RADIUS_MAX,
   readProfile,
   type AmbientSettings,
-  type CeilingSettings,
   type LampPosition,
   type LampSettings,
   type LightProfile,
@@ -49,10 +47,6 @@ const PANEL = `
           <button type="button" data-room-step="1" aria-label="Pièce suivante">›</button>
         </div>
       </div>
-      <details class="lights-ceiling">
-        <summary>Plafond · RDC et étage</summary>
-        <div class="lights-ceiling-fields"></div>
-      </details>
       <section class="lights-position" aria-label="Position de la lampe" hidden>
         <div class="lights-position-header">
           <h2></h2>
@@ -87,7 +81,6 @@ export default class LightsEditor {
   private readonly environment: Environment;
   private readonly house: House;
   private readonly houseLights: HouseLights;
-  private readonly ceiling: CeilingTuning;
   private readonly doors: Doors;
   private readonly collisions: Collisions;
   private readonly player: Player;
@@ -108,7 +101,6 @@ export default class LightsEditor {
   constructor(experience: Experience) {
     this.environment = new Environment();
     this.house = new House();
-    this.ceiling = new CeilingTuning(this.house);
     this.houseLights = new HouseLights(
       this.house,
       this.environment.lights.ambientLight
@@ -146,7 +138,6 @@ export default class LightsEditor {
         color: `#${ambient.color.getHexString()}`,
         intensity: ambient.intensity,
       },
-      ceiling: this.ceiling.getDefaults(),
       lights: Object.fromEntries(
         [...this.lights].map(([id, light]) => [
           id,
@@ -311,35 +302,6 @@ export default class LightsEditor {
         "Intensité ambiante",
         this.numberInput(ambient.intensity, AMBIENT_MAX, (value) =>
           this.editAmbient("intensity", value)
-        )
-      )
-    );
-    const ceiling = this.profile.ceiling;
-    this.ui(".lights-ceiling").hidden =
-      !this.overview && this.rooms[this.roomIndex].floor === FLOORS[2];
-    this.ui(".lights-ceiling-fields").replaceChildren(
-      this.field(
-        "Teinte",
-        this.colorInput(ceiling.color, (value) =>
-          this.editCeiling("color", value)
-        )
-      ),
-      this.field(
-        "Rugosité",
-        this.numberInput(
-          ceiling.roughness,
-          1,
-          (value) => this.editCeiling("roughness", value),
-          0.01
-        )
-      ),
-      this.field(
-        "Texture (%)",
-        this.numberInput(
-          ceiling.textureStrength * 100,
-          100,
-          (value) => this.editCeiling("textureStrength", value / 100),
-          1
         )
       )
     );
@@ -673,18 +635,8 @@ export default class LightsEditor {
     this.save();
   }
 
-  private editCeiling<K extends keyof CeilingSettings>(
-    key: K,
-    value: CeilingSettings[K]
-  ): void {
-    this.profile.ceiling[key] = value;
-    this.ceiling.apply(this.profile.ceiling);
-    this.save();
-  }
-
   private applyProfile(): void {
     this.applyAmbient();
-    this.ceiling.apply(this.profile.ceiling);
     for (const id of this.lights.keys()) {
       this.applyLamp(id);
       this.applyPosition(id);

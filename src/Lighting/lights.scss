@@ -485,23 +485,3 @@
     color: #92beff;
   }
 }
-
-.lights-ceiling {
-  margin-bottom: 0.95rem;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid var(--studio-line);
-  border-radius: 6px;
-  background: var(--studio-surface);
-
-  summary {
-    cursor: pointer;
-    font-weight: 650;
-  }
-}
-
-.lights-ceiling-fields {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
-  margin-top: 0.65rem;
-}

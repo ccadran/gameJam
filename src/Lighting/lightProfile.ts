@@ -14,16 +14,9 @@ export interface LampSettings extends AmbientSettings {
   flicker: boolean;
 }
 
-export interface CeilingSettings {
-  color: string;
-  roughness: number;
-  textureStrength: number;
-}
-
 export interface LightProfile {
   version: 1;
   ambient: AmbientSettings;
-  ceiling: CeilingSettings;
   lights: Record<string, LampSettings>;
 }
 
@@ -74,26 +67,6 @@ function readPosition(value: unknown, fallback: LampPosition): LampPosition {
   return value as LampPosition;
 }
 
-function readCeiling(
-  value: unknown,
-  defaults: CeilingSettings
-): CeilingSettings {
-  if (value === undefined) return { ...defaults };
-  if (
-    !object(value) ||
-    !isColor(value.color) ||
-    !bounded(value.roughness, 1) ||
-    !bounded(value.textureStrength, 1)
-  ) {
-    throw new Error("Réglages du plafond incorrects.");
-  }
-  return {
-    color: value.color.toLowerCase(),
-    roughness: value.roughness,
-    textureStrength: value.textureStrength,
-  };
-}
-
 export function readProfile(
   text: string,
   defaults: LightProfile
@@ -138,7 +111,6 @@ export function readProfile(
   return {
     version: 1,
     ambient,
-    ceiling: readCeiling(value.ceiling, defaults.ceiling),
     lights,
   };
 }
