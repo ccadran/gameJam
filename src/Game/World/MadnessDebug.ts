@@ -16,8 +16,7 @@ export default class MadnessDebug {
 
     const folder = ui.addFolder({
       title: "Madness / Screamer",
-      expanded: true,
-      index: 0,
+      expanded: false,
     });
     this.folder = folder;
     folder.addBinding(world.nanny, "frozen", { label: "Freeze nanny" });
@@ -166,27 +165,6 @@ export default class MadnessDebug {
 
     const sound = folder.addFolder({ title: "Sound", expanded: false });
     const audio = world.gameAudio.settings;
-    sound.addBinding(audio, "warningDelay", {
-      label: "start after 1st preflash (s)",
-      min: 0,
-      max: 2,
-    });
-    sound.addBinding(audio, "warningRamp", {
-      label: "fade in (s)",
-      min: 0.05,
-      max: 2,
-    });
-    sound.addBinding(audio, "warningStartVolume", {
-      label: "fade in from",
-      min: 0,
-      max: 1,
-    });
-    sound.addBinding(audio, "warningPeak", {
-      label: "level until screamer",
-      min: 0,
-      max: 1,
-      step: 0.01,
-    });
     sound.addBinding(audio, "thoughtsStartVolume", {
       label: "level at screamer",
       min: 0,
