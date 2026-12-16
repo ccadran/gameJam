@@ -54,15 +54,17 @@ export default class NoiseDissolve {
     document.body.append(this.svg);
   }
 
-  // At once, filter on: call it before the element turns visible, or it would show whole for a
-  // frame
+  // At once (a running transition stops), filter on: call it before the element turns visible,
+  // or it would show whole for a frame
   public hide(): void {
+    gsap.killTweensOf(this.state);
     this.state.progress = 0;
     this.start();
   }
 
-  // At once, filter off
+  // At once (a running transition stops), filter off
   public show(): void {
+    gsap.killTweensOf(this.state);
     this.state.progress = 1;
     this.target.style.filter = "none";
   }
@@ -76,7 +78,7 @@ export default class NoiseDissolve {
       onStart: this.start,
       onUpdate: this.update,
       onComplete: () => {
-        if (progress === 1) this.show();
+        if (progress === 1) this.target.style.filter = "none";
       },
     });
   }

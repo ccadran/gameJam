@@ -77,12 +77,11 @@ $menu-ink-selected: #d03a34;
 $font-menu: "Spectral", serif;
 // The 3D scene is the backdrop: the menu keeps to the left, over a shade that keeps it readable.
 // On Play (.is-leaving) the logo and the menu dissolve through noise (TitleMenu) and the grain
-// fades while the veil turns black; the shade, black too, needs nothing.
+// fades over --title-leave (set by TitleMenu) while the veil turns black; the shade, black too,
+// needs nothing. Then the screen hides at once: a fade-out would still show the shade over the
+// wake-up, the screen being above the eyelids.
 // Sizes follow the viewport width so the layout keeps its proportions on any screen
 .screen--title {
-  transition:
-    opacity 1.4s ease,
-    visibility 0s linear 1.4s;
   &.is-visible {
     transition:
       opacity 0.6s ease,
@@ -115,7 +114,7 @@ $font-menu: "Spectral", serif;
 .screen--title.is-leaving {
   &::after {
     opacity: 0;
-    transition: opacity 1.4s ease;
+    transition: opacity var(--title-leave) ease;
   }
   .title-menu__item {
     pointer-events: none;

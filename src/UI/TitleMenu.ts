@@ -45,7 +45,6 @@ export default class TitleMenu extends EventEmitter<{
   private screen: HTMLElement;
   // On Play the logo and the menu dissolve through noise (dissolve())
   private noise: NoiseDissolve;
-  private noiseTween: gsap.core.Tween | null = null;
   private marker: HTMLElement;
   private textRange = document.createRange();
   // Placed in update(), once the item is laid out and again when the font has loaded
@@ -121,8 +120,6 @@ export default class TitleMenu extends EventEmitter<{
   };
 
   public reset(): void {
-    this.noiseTween?.kill();
-    this.noiseTween = null;
     this.noise.show();
     this.screen.classList.remove("is-leaving");
     this.setView("menu", 0);
@@ -268,14 +265,14 @@ export default class TitleMenu extends EventEmitter<{
     this.panel.classList.toggle("is-quit", view === "quit");
   }
 
-  // Play: the logo and the menu dissolve, the grain fades (.is-leaving)
+  // Play: the logo and the menu dissolve, the grain fades (.is-leaving) at the same pace
   public dissolve(duration: number): void {
+    this.screen.style.setProperty("--title-leave", `${duration}s`);
     this.screen.classList.add("is-leaving");
-    this.noiseTween = this.noise.to(0, duration);
+    this.noise.to(0, duration);
   }
 
   public destroy(): void {
-    this.noiseTween?.kill();
     this.noise.destroy();
     this.tipAnimation?.cancel();
     this.allItems().forEach((item) =>
