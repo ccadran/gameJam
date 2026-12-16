@@ -99,6 +99,7 @@ export default class LightsEditor {
   private selectedLamp: string | null = null;
 
   constructor(experience: Experience) {
+    experience.renderer.dollVision.eyes.enabled = false;
     this.environment = new Environment();
     this.house = new House();
     this.houseLights = new HouseLights(

@@ -234,7 +234,7 @@ export default class DollVision {
   // final pass then reads directly (no copy, unlike three.js' AfterimagePass)
   private trailTargets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
   private trailHistory = 0;
-  private eyes: ShaderPass;
+  public eyes: ShaderPass;
   private trailMaterial: THREE.ShaderMaterial;
   private trailQuad: FullScreenQuad;
   private trailsOn = false;
