@@ -63,7 +63,7 @@ export default class GameAudio {
     tinnitusFadeIn: 1,
     tinnitusMuffle: 250,
     tinnitusVolume: 0.45,
-    thoughtsCoverFade: 0.5,
+    thoughtsCoverFade: 0.25,
     // The thoughts start with the first preflash, fading in to a low `warningPeak` over
     // `warningRamp` seconds, `warningDelay` seconds after it and staying there; the screamer then jumps them to `thoughtsStartVolume`. While haunted
     // they loop, from that share of their volume up to the full volume as eyes.haunt rises, along
@@ -124,6 +124,9 @@ export default class GameAudio {
   // Seconds since the first preflash, -1 when there is no warning under way
   private warningTime = -1;
   private warningStarted = false;
+  private overlay: SensesOverlay;
+  // Seconds until the thoughts start fading out so they are gone with the nanny, -1 when idle
+  private thoughtsFadeIn = -1;
   private earsCovered = false;
   private tinnitusActive = false;
   private running = false;
@@ -161,6 +164,7 @@ export default class GameAudio {
     this.setMarkerLoops(house);
     this.listenToPlayer();
     this.listenToSenses();
+    this.overlay = overlay;
     this.listenToOverlay(overlay);
     this.listenToDoors(doors);
     this.listenToGame();
@@ -565,12 +569,26 @@ export default class GameAudio {
     const warned =
       this.warningTime >= 0 && this.warningStarted && this.thoughts.isPlaying;
     this.warningTime = -1;
+    const flash = this.overlay.settings;
+    this.thoughtsFadeIn = Math.max(
+      0,
+      flash.flashFadeIn + flash.flashDuration - s.thoughtsCoverFade
+    );
     if (warned) {
       this.thoughtsLevel = level;
       this.thoughts.setVolume(this.audio.getVolume("anxiousThoughts") * level);
     } else {
       this.audio.playOn(this.thoughts, "anxiousThoughts", level);
     }
+  }
+
+  // The sound is faded out so that it ends together with the nanny's flash
+  private updateThoughtsFade(): void {
+    if (this.thoughtsFadeIn < 0) return;
+    this.thoughtsFadeIn -= this.time.delta;
+    if (this.thoughtsFadeIn > 0) return;
+    this.thoughtsFadeIn = -1;
+    this.audio.stopVoice(this.thoughts, this.settings.thoughtsCoverFade);
   }
 
   private updateWarning(delta = this.time.delta): void {
@@ -669,6 +687,7 @@ export default class GameAudio {
     }
     this.eyesCovered = eyesCovered;
     this.updateWarning();
+    this.updateThoughtsFade();
     this.updateThoughts();
 
     const earsCovered = this.senses.ears.cover.covered;
@@ -714,6 +733,7 @@ export default class GameAudio {
     this.thoughtsLevel = 0;
     this.warningTime = -1;
     this.warningStarted = false;
+    this.thoughtsFadeIn = -1;
     for (const ringer of this.markerRingers) {
       ringer.emitter.stop();
       this.rollRinger(ringer);

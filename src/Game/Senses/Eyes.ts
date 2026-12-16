@@ -27,9 +27,9 @@ export default class Eyes extends EventEmitter<{
     beforeMax: 0.65,
   };
   // A screamer seen with open eyes haunts the doll with the thought for `hauntDuration` seconds
-  // (`haunt` rises 0 → 1; about the flash plus the fade out of the thoughts sound), adding `hauntPenalty` to the madness along the way: covering the eyes
+  // (`haunt` rises 0 → 1; about the flash minus the fade out of the thoughts sound, which ends with it), adding `hauntPenalty` to the madness along the way: covering the eyes
   // ends it at once and stops the rise, letting it run to the end adds the whole penalty
-  public hauntDuration = 1.1;
+  public hauntDuration = 0.35;
   public hauntPenalty = 0.3;
 
   public enabled = true;
