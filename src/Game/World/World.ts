@@ -52,6 +52,19 @@ export default class World {
     this.floorVisibility = new FloorVisibility(this.house);
     this.houseLights.setVisibility((y) => this.floorVisibility.isVisibleAt(y));
     this.collisions = new Collisions(this.house);
+    // Collisions are 2D: a lamp on another floor would look visible through the ceiling
+    this.houseLights.setOcclusion(
+      (from, to) =>
+        this.floorVisibility.floorAt(from.y) ===
+          this.floorVisibility.floorAt(to.y) &&
+        this.collisions.isSegmentClear(
+          from,
+          to,
+          0,
+          Math.min(from.y, to.y),
+          Math.max(from.y, to.y)
+        )
+    );
     this.doors = new Doors(this.house);
     this.acoustics = new AcousticOcclusion(
       this.collisions,

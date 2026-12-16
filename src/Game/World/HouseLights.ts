@@ -17,13 +17,29 @@ export type HouseLight = {
 
 type PoolSlot = {
   light: THREE.PointLight;
-  // Index in `lights`, -1 when free
+  // Index in `clusters`, -1 when free
   source: number;
   weight: number;
 };
 
+// Lamps a few centimetres apart (the two bulbs of a sconce) share one pooled light
+type LampCluster = {
+  members: number[];
+  center: THREE.Vector3;
+  room: string;
+};
+
 const POOL_SIZE = 16;
 const CASTER_RADIUS = 1.5;
+const CLUSTER_RADIUS = 0.6;
+const VISIBLE_TIER = 10;
+const PEEK_OFFSETS = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
 
 type DynamicCaster = {
   object: THREE.Object3D;
@@ -52,6 +68,7 @@ export default class HouseLights {
     poolFade: 0.25,
     poolHysteresis: 1.5,
     poolViewBias: 0.5,
+    poolPeek: 1.5,
     shadowReach: 4,
     staticShadows: true,
   };
@@ -62,6 +79,7 @@ export default class HouseLights {
   private ranked: number[] = [];
   private wanted: Uint8Array = new Uint8Array(0);
   private held: Uint8Array = new Uint8Array(0);
+  private clusters: LampCluster[] = [];
   private swaps = 0;
   private swapsElapsed = 0;
   private readonly byScore = (a: number, b: number) =>
@@ -69,6 +87,10 @@ export default class HouseLights {
   private readonly viewer = new THREE.Vector3();
   private readonly viewDirection = new THREE.Vector3();
   private readonly toLamp = new THREE.Vector3();
+  private readonly peekPoint = new THREE.Vector3();
+  private readonly colorSum = new THREE.Color();
+  private isClear: (from: THREE.Vector3, to: THREE.Vector3) => boolean = () =>
+    true;
   private readonly lampPosition = new THREE.Vector3();
   private isVisibleAt: (y: number) => boolean = () => true;
   public stats = { pooled: 0, rendered: 0, swapsPerSecond: 0 };
@@ -124,10 +146,23 @@ export default class HouseLights {
       this.house.instance.add(light);
       this.pool.push({ light, source: -1, weight: 0 });
     }
-    this.scores = new Float32Array(this.lights.length);
-    this.wanted = new Uint8Array(this.lights.length);
-    this.held = new Uint8Array(this.lights.length);
-    this.ranked = this.lights.map((_, index) => index);
+    for (let i = 0; i < this.lights.length; i++) {
+      const position = this.lights[i].instance.getWorldPosition(
+        new THREE.Vector3()
+      );
+      // Same room prefix: two lamps a few centimetres apart can hang on both sides of a wall
+      const room = this.lights[i].id.split("_")[0];
+      const cluster = this.clusters.find(
+        (c) => c.room === room && c.center.distanceTo(position) < CLUSTER_RADIUS
+      );
+      if (cluster) cluster.members.push(i);
+      else this.clusters.push({ members: [i], center: position, room });
+    }
+    const count = this.clusters.length;
+    this.scores = new Float32Array(count);
+    this.wanted = new Uint8Array(count);
+    this.held = new Uint8Array(count);
+    this.ranked = this.clusters.map((_, index) => index);
   }
 
   // The house is static: a shadow map is only redrawn when one of these moves within its range
@@ -149,6 +184,13 @@ export default class HouseLights {
 
   public setVisibility(isVisibleAt: (y: number) => boolean): void {
     this.isVisibleAt = isVisibleAt;
+  }
+
+  // Line of sight through walls and doors, to rank the lamps the view can see above the others
+  public setOcclusion(
+    isClear: (from: THREE.Vector3, to: THREE.Vector3) => boolean
+  ): void {
+    this.isClear = isClear;
   }
 
   public setDistance(light: HouseLight, distance: number): void {
@@ -211,26 +253,37 @@ export default class HouseLights {
       : this.experience.time.delta / Math.max(s.poolFade, 0.001);
     let pooled = 0;
     this.updateCasters();
+
+    for (const lamp of this.lights) {
+      const instance = lamp.instance;
+      instance.visible = !(s.pooling && !instance.castShadow) && !lamp.muted;
+      if (!instance.castShadow) continue;
+      instance.getWorldPosition(this.lampPosition);
+      this.updateShadow(instance, this.isVisibleAt(this.lampPosition.y));
+    }
+
     this.held.fill(0);
     for (const slot of this.pool)
       if (slot.source >= 0) this.held[slot.source] = 1;
 
-    for (let i = 0; i < this.lights.length; i++) {
-      const lamp = this.lights[i];
-      const instance = lamp.instance;
-      instance.getWorldPosition(this.lampPosition);
-      const visibleFloor = this.isVisibleAt(this.lampPosition.y);
-      const pooledLamp = s.pooling && !instance.castShadow;
-      instance.visible = !pooledLamp && !lamp.muted;
-      this.wanted[i] = 0;
-      this.scores[i] = 0;
-
-      if (instance.castShadow) this.updateShadow(instance, visibleFloor);
-      // Lamps on hidden floors stay candidates: without shadows their light goes through floors
-      if (!pooledLamp || lamp.muted || lamp.intensity <= 0) continue;
+    for (let c = 0; c < this.clusters.length; c++) {
+      this.wanted[c] = 0;
+      this.scores[c] = 0;
+      if (!s.pooling) continue;
+      let intensity = 0;
+      let distance = 0;
+      for (const index of this.clusters[c].members) {
+        const lamp = this.lights[index];
+        if (lamp.instance.castShadow || lamp.muted) continue;
+        intensity += lamp.intensity;
+        distance = Math.max(distance, lamp.instance.distance || 20);
+      }
+      if (intensity <= 0) continue;
       pooled++;
-      const range = (instance.distance || 20) + s.poolReach;
-      this.toLamp.subVectors(this.lampPosition, this.viewer);
+      const center = this.clusterCenter(c);
+      // Lamps on hidden floors stay candidates: without shadows their light goes through floors
+      const range = distance + s.poolReach;
+      this.toLamp.subVectors(center, this.viewer);
       const d = this.toLamp.length();
       if (d >= range) continue;
       const x = d / range;
@@ -238,13 +291,16 @@ export default class HouseLights {
       const facing =
         d > 0 ? Math.max(0, this.toLamp.dot(this.viewDirection) / d) : 1;
       // A lamp keeps its light until another clearly outranks it, so close scores don't flip-flop
-      const hold = this.held[i] ? s.poolHysteresis : 1;
-      this.scores[i] =
-        (lamp.intensity *
+      const hold = this.held[c] ? s.poolHysteresis : 1;
+      const score =
+        (intensity *
           (1 - x * x * x * x) ** 2 *
           (1 + s.poolViewBias * facing) *
           hold) /
         Math.max(1, d * d);
+      // Lamps whose surroundings the view can see come first, whatever their distance: a lamp
+      // behind a wall must not keep the light of a lamp lighting the room in front
+      this.scores[c] = this.canSee(center) ? VISIBLE_TIER + score : score;
     }
 
     this.ranked.sort(this.byScore);
@@ -263,31 +319,32 @@ export default class HouseLights {
         if (slot.weight === 0) slot.source = -1;
       }
     }
-    for (let i = 0; i < this.lights.length; i++) {
-      if (this.wanted[i] !== 1) continue;
+    for (let c = 0; c < this.clusters.length; c++) {
+      if (this.wanted[c] !== 1) continue;
+      // A free slot, else the dimmest one fading out: waiting for it to go dark first would light
+      // the new lamp half a second late, in plain view
+      let target: PoolSlot | null = null;
       for (const slot of this.pool) {
-        if (slot.source !== -1) continue;
-        slot.source = i;
-        slot.weight = step;
-        if (!snap) this.swaps++;
-        break;
+        if (slot.source === -1) {
+          target = slot;
+          break;
+        }
+        if (this.wanted[slot.source]) continue;
+        if (!target || slot.weight < target.weight) target = slot;
       }
+      if (!target) continue;
+      target.source = c;
+      target.weight = step;
+      if (!snap) this.swaps++;
     }
 
     let rendered = 0;
     for (const slot of this.pool) {
-      if (slot.source < 0) {
+      if (slot.source < 0 || !this.applyCluster(slot)) {
         slot.light.intensity = 0;
         continue;
       }
       rendered++;
-      const source = this.lights[slot.source].instance;
-      source.getWorldPosition(slot.light.position);
-      this.house.instance.worldToLocal(slot.light.position);
-      slot.light.color.copy(source.color);
-      slot.light.distance = source.distance;
-      slot.light.decay = source.decay;
-      slot.light.intensity = source.intensity * slot.weight;
     }
     this.stats.pooled = pooled;
     this.stats.rendered = rendered;
@@ -298,6 +355,60 @@ export default class HouseLights {
       this.swapsElapsed = 0;
     }
     this.shadowsDirty = false;
+  }
+
+  // Intensity-weighted centre of the lit members (the editor can move lamps)
+  private clusterCenter(c: number): THREE.Vector3 {
+    const center = this.clusters[c].center.set(0, 0, 0);
+    let total = 0;
+    for (const index of this.clusters[c].members) {
+      const lamp = this.lights[index];
+      if (lamp.instance.castShadow || lamp.muted) continue;
+      lamp.instance.getWorldPosition(this.lampPosition);
+      center.addScaledVector(this.lampPosition, lamp.intensity);
+      total += lamp.intensity;
+    }
+    return total > 0 ? center.divideScalar(total) : center;
+  }
+
+  // The lamp itself, or a point around it: its light reaches the view before the lamp shows
+  private canSee(center: THREE.Vector3): boolean {
+    const peek = this.settings.poolPeek;
+    for (const [x, z] of PEEK_OFFSETS) {
+      this.peekPoint.set(center.x + x * peek, center.y, center.z + z * peek);
+      // The point must be in the lamp's own room, not behind the wall it hangs on
+      if (x !== 0 || z !== 0)
+        if (!this.isClear(center, this.peekPoint)) continue;
+      if (this.isClear(this.viewer, this.peekPoint)) return true;
+    }
+    return false;
+  }
+
+  private applyCluster(slot: PoolSlot): boolean {
+    let intensity = 0;
+    let distance = 0;
+    let decay = 2;
+    this.colorSum.setRGB(0, 0, 0);
+    for (const index of this.clusters[slot.source].members) {
+      const lamp = this.lights[index];
+      const source = lamp.instance;
+      if (source.castShadow || lamp.muted || source.intensity <= 0) continue;
+      this.colorSum.r += source.color.r * source.intensity;
+      this.colorSum.g += source.color.g * source.intensity;
+      this.colorSum.b += source.color.b * source.intensity;
+      intensity += source.intensity;
+      distance = Math.max(distance, source.distance);
+      decay = source.decay;
+    }
+    if (intensity <= 0) return false;
+    const light = slot.light;
+    light.position.copy(this.clusterCenter(slot.source));
+    this.house.instance.worldToLocal(light.position);
+    light.color.copy(this.colorSum).multiplyScalar(1 / intensity);
+    light.distance = distance;
+    light.decay = decay;
+    light.intensity = intensity * slot.weight;
+    return true;
   }
 
   // A shadow map renders the scene 6 times: redraw it only when it can change (a caster moved in
@@ -387,6 +498,7 @@ export default class HouseLights {
     pool.addBinding(this.settings, "poolFade", { min: 0, max: 2 });
     pool.addBinding(this.settings, "poolHysteresis", { min: 1, max: 4 });
     pool.addBinding(this.settings, "poolViewBias", { min: 0, max: 3 });
+    pool.addBinding(this.settings, "poolPeek", { min: 0, max: 4 });
     pool.addBinding(this.settings, "shadowReach", { min: 0, max: 30 });
     pool.addBinding(this.settings, "staticShadows");
     pool.addBinding(this.stats, "pooled", { readonly: true });
