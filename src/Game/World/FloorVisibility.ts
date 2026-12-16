@@ -6,8 +6,8 @@ import { FLOOR_LAYERS, type Floor } from "./House";
 
 // Between the ground floor's highest lamps (2.3 m) and the upper floor (3.1 m), and between the
 // cellar's ceiling (-0.3 m) and the ground floor
-const UPPER_MIN = 2.9;
-const CELLAR_MAX = -0.25;
+export const UPPER_MIN = 2.9;
+export const CELLAR_MAX = -0.25;
 
 // Only the floor the camera is on is drawn (and casts shadows), plus the floor reached by the
 // stairs or the cellar ladder when the camera is close enough to see through the opening

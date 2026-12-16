@@ -4,6 +4,7 @@ import * as THREE from "three";
 import Environment from "./Environment";
 import House from "./House";
 import HouseLights from "./HouseLights";
+import LightRooms from "./LightRooms";
 import FloorVisibility from "./FloorVisibility";
 import Collisions from "./Collisions";
 import Player from "../Player/Player";
@@ -25,6 +26,7 @@ export default class World {
   house: House;
   houseLights: HouseLights;
   floorVisibility: FloorVisibility;
+  lightRooms: LightRooms;
   collisions: Collisions;
   acoustics: AcousticOcclusion;
   doors: Doors;
@@ -55,6 +57,7 @@ export default class World {
       (y) => this.floorVisibility.floorAt(y)
     );
     this.collisions = new Collisions(this.house);
+    this.lightRooms = new LightRooms(this.house, this.collisions);
     this.doors = new Doors(this.house);
     this.acoustics = new AcousticOcclusion(
       this.collisions,
@@ -209,6 +212,7 @@ export default class World {
     this.senses.destroy();
     this.houseLights.destroy();
     this.floorVisibility.destroy();
+    this.lightRooms.destroy();
     this.house.destroy();
     this.environment.destroy();
   }

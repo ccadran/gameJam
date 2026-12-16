@@ -6,6 +6,7 @@ import Collisions from "../Game/World/Collisions";
 import Environment from "../Game/World/Environment";
 import House from "../Game/World/House";
 import HouseLights, { type HouseLight } from "../Game/World/HouseLights";
+import LightRooms from "../Game/World/LightRooms";
 import FloorVisibility from "../Game/World/FloorVisibility";
 import LightPositionGizmo from "./LightPositionGizmo";
 import {
@@ -87,6 +88,7 @@ export default class LightsEditor {
   private readonly house: House;
   private readonly houseLights: HouseLights;
   private readonly floorVisibility: FloorVisibility;
+  private readonly lightRooms: LightRooms;
   private readonly doors: Doors;
   private readonly collisions: Collisions;
   private readonly player: Player;
@@ -121,6 +123,7 @@ export default class LightsEditor {
     );
     this.doors = new Doors(this.house);
     this.collisions = new Collisions(this.house);
+    this.lightRooms = new LightRooms(this.house, this.collisions);
     this.player = new Player(this.collisions, this.house);
     this.player.settings.bobHeight = 0;
     this.player.settings.bobSway = 0;
@@ -849,6 +852,7 @@ export default class LightsEditor {
     this.doors.destroy();
     this.houseLights.destroy();
     this.floorVisibility.destroy();
+    this.lightRooms.destroy();
     this.house.destroy();
     this.environment.destroy();
     this.viewportHint.remove();
