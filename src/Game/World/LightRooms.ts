@@ -6,7 +6,6 @@ import type House from "./House";
 import { CELLAR_MAX, UPPER_MIN } from "./FloorVisibility";
 
 const CELL = 0.1;
-const MAX_LIGHTS = 32;
 const PADDING = 1;
 const WALL = /wall/i;
 // A doorway (from a `DOOR_` hinge to the frame across) closes the room for the flood fill
@@ -44,7 +43,7 @@ export default class LightRooms {
     lightRoomFloors: { value: new THREE.Vector2(UPPER_MIN, CELLAR_MAX) },
     lightRoomEnabled: { value: 1 },
     lightRoomDebug: { value: 0 },
-    lightRoomIds: { value: new Float32Array(MAX_LIGHTS) },
+    lightRoomIds: { value: new Float32Array(0) },
   };
   private pointLights: THREE.PointLight[] = [];
   private ordered: THREE.PointLight[] = [];
@@ -65,6 +64,9 @@ export default class LightRooms {
     this.experience.scene.traverse((object) => {
       if (object instanceof THREE.PointLight) this.pointLights.push(object);
     });
+    this.uniforms.lightRoomIds.value = new Float32Array(
+      this.pointLights.length
+    );
     // Right before three.js gathers the lights: the camera as rendered this frame, and each
     // point light's room in the order of its uniform array
     this.experience.scene.onBeforeRender = (_renderer, _scene, camera) => {
@@ -336,8 +338,7 @@ export default class LightRooms {
       if (!light.castShadow && this.isRendered(light, camera))
         this.ordered.push(light);
     const ids = this.uniforms.lightRoomIds.value;
-    const count = Math.min(this.ordered.length, MAX_LIGHTS);
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < this.ordered.length; i++) {
       this.ordered[i].getWorldPosition(this.lightPosition);
       ids[i] = this.roomAt(this.lightPosition);
     }
@@ -410,7 +411,9 @@ vec4 lightRoomAt( vec3 world ) {
   uv.y = ( clamp( uv.y, 0.0, 1.0 ) + floorIndex ) / ${FLOOR_PROBES.length}.0;
   return texture2D( lightRoomMap, vec2( clamp( uv.x, 0.0, 1.0 ), uv.y ) ) * 255.0;
 }
-uniform float lightRoomIds[ ${MAX_LIGHTS} ];
+#if NUM_POINT_LIGHTS > 0
+uniform float lightRoomIds[ NUM_POINT_LIGHTS ];
+#endif
 float lightRoomFactor( vec4 fragmentRoom, float lightRoom ) {
   if ( lightRoomEnabled < 0.5 ) return 1.0;
   if ( lightRoom < 0.5 || fragmentRoom.r < 0.5 || abs( lightRoom - fragmentRoom.r ) < 0.5 ) return 1.0;

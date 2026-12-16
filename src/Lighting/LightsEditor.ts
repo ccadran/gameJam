@@ -24,6 +24,10 @@ import { FLOORS, ROOMS, type LightingRoom } from "./rooms";
 import "./lights.scss";
 
 const STORAGE_KEY = "hush.lights.v1";
+// Each shadow re-renders the scene 6 times when it updates and costs every lit pixel
+const SHADOW_BUDGET = 4;
+// Each shadow takes a texture unit: with 4 for the house materials and 1 for LightRooms, GPUs with 16 (Macs) fail past this
+const SHADOW_RISK = 11;
 
 const PANEL = `
   <header class="lights-header">
@@ -713,8 +717,15 @@ export default class LightsEditor {
     const count = Object.values(this.profile.lights).filter(
       (lamp) => lamp.castShadow
     ).length;
-    this.ui(".lights-shadow-count").textContent =
-      count === 1 ? "1 lampe avec ombres" : `${count} lampes avec ombres`;
+    const label = this.ui(".lights-shadow-count");
+    label.textContent =
+      (count === 1 ? "1 lampe avec ombres" : `${count} lampes avec ombres`) +
+      (count > SHADOW_RISK
+        ? ` : au-delà de ${SHADOW_RISK}, certains GPU (Mac) n’affichent plus la maison.`
+        : count > SHADOW_BUDGET
+          ? ` : au-delà de ${SHADOW_BUDGET}, coûteux sur la borne.`
+          : "");
+    label.classList.toggle("is-warning", count > SHADOW_BUDGET);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>(
       "[data-isolate]"
     )) {
