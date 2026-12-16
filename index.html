@@ -40,6 +40,31 @@
         </div>
       </div>
     </div>
+    <div id="objective" aria-live="polite">
+      <div class="objective__halo"></div>
+      <div class="objective__content">
+        <p class="objective__label">New objective</p>
+        <img
+          class="objective__divider"
+          src="/images/ui/objective-divider.webp"
+          alt=""
+          width="254"
+          height="15"
+        />
+        <p class="objective__text">Find a way to escape</p>
+      </div>
+      <!-- Noise blobs revealing and hiding the content; ObjectiveBanner sets its frequency, seed
+           and threshold -->
+      <svg class="objective__filter" aria-hidden="true">
+        <filter id="objective-noise">
+          <feTurbulence type="fractalNoise" numOctaves="1" />
+          <feComponentTransfer>
+            <feFuncA type="linear" />
+          </feComponentTransfer>
+          <feComposite in="SourceGraphic" operator="in" />
+        </filter>
+      </svg>
+    </div>
     <div id="eyelids"></div>
     <div id="veil"></div>
     <div id="screen-title" class="screen screen--title">

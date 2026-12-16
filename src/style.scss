@@ -330,6 +330,54 @@ $font-menu: "Spectral", serif;
     transform: scale(1.03) translate(0, 0);
   }
 }
+// "New objective" banner, top centre: the content comes and goes through noise, over a soft
+// dark halo that fades (ObjectiveBanner)
+#objective {
+  position: fixed;
+  top: 6vh;
+  left: 50%;
+  translate: -50% 0;
+  padding: 1.2vw 4vw;
+  color: $menu-ink;
+  font-family: $font-menu;
+  text-shadow: 0 0 0.8vw rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  isolation: isolate;
+}
+.objective__halo {
+  position: absolute;
+  inset: -1vw -3vw;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    rgba(0, 0, 0, 0.75) 0%,
+    rgba(0, 0, 0, 0.45) 50%,
+    transparent 100%
+  );
+}
+.objective__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4vw;
+}
+.objective__label {
+  font-size: 1.1vw;
+  letter-spacing: 0.05em;
+}
+.objective__divider {
+  display: block;
+  width: 13vw;
+  height: auto;
+}
+.objective__text {
+  font-size: 1.9vw;
+}
+.objective__filter {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
 #senses-overlay {
   position: fixed;
   inset: 0;

@@ -6,6 +6,7 @@ import type AudioManager from "../Audio/AudioManager";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
+import ObjectiveBanner from "../UI/ObjectiveBanner";
 import Screens from "../UI/Screens";
 import TitleMenu from "../UI/TitleMenu";
 import World from "./World/World";
@@ -34,6 +35,9 @@ export default class Game extends EventEmitter<{
   private wakeUp: WakeUpSequence | null = null;
   private death: DeathSequence | null = null;
   private leavingTitle = false;
+  private objective: ObjectiveBanner;
+  // Only the run started from the title shows the objective, not the retries after a death
+  private objectivePending = false;
   private titleMenu: TitleMenu;
   // The X that cancels the exit overlay also reaches the input on the next frame: it must not
   // confirm the selected title menu item
@@ -50,6 +54,7 @@ export default class Game extends EventEmitter<{
     this.input = experience.input.state;
     this.audio = experience.audio;
     this.titleMenu = new TitleMenu();
+    this.objective = new ObjectiveBanner();
     this.unsubscribeMenuSelect = this.titleMenu.on("selected", () =>
       this.audio.play("menuHover")
     );
@@ -153,6 +158,7 @@ export default class Game extends EventEmitter<{
   // Play: the menu and the living room fade to black, then the usual wake-up
   private startRun(): void {
     this.leavingTitle = true;
+    this.objectivePending = true;
     this.audio.play("menuPlay");
     this.screens.show(null);
     this.screens
@@ -170,6 +176,11 @@ export default class Game extends EventEmitter<{
     this.wakeUp.play(() => {
       if (this.world) this.world.player.enabled = true;
       this.setPhase("playing");
+      if (this.objectivePending) {
+        this.objectivePending = false;
+        this.objective.show();
+        this.audio.play("coverWhoosh");
+      }
     });
   }
 
@@ -212,6 +223,7 @@ export default class Game extends EventEmitter<{
   }
 
   public reset(): void {
+    this.objective.hide();
     this.world?.reset();
   }
 
@@ -244,6 +256,7 @@ export default class Game extends EventEmitter<{
     this.unsubscribeMenuSelect();
     this.unsubscribeMenuNavigate();
     this.titleMenu.destroy();
+    this.objective.destroy();
     this.debugFolder?.dispose();
     this.world?.destroy();
     this.world = null;
