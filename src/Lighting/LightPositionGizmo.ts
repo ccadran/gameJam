@@ -29,7 +29,8 @@ export default class LightPositionGizmo {
     return this.controls.dragging;
   }
 
-  public select(position: LampPosition | null): void {
+  public select(position: LampPosition | null, vertical = true): void {
+    this.controls.showY = vertical;
     if (position) {
       this.anchor.position.fromArray(position);
       this.controls.attach(this.anchor);

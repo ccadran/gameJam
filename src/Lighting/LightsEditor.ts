@@ -26,6 +26,8 @@ import "./lights.scss";
 
 const STORAGE_KEY = "hush.lights.v1";
 const WALL = /wall/i;
+const NANNY = "nanny";
+const NANNY_STORAGE_KEY = "hush.lights.nanny.v1";
 const NANNY_VIEW_DISTANCE = 2.5;
 // Each shadow re-renders the scene 6 times when it updates and costs every lit pixel
 const SHADOW_BUDGET = 4;
@@ -119,6 +121,7 @@ export default class LightsEditor {
   private readonly nanny: NannyBody;
   private showNanny = true;
   private readonly nannyPosition = new THREE.Vector3();
+  private nannySpots: Record<string, LampPosition> = {};
 
   constructor(experience: Experience) {
     this.experience = experience;
@@ -193,6 +196,13 @@ export default class LightsEditor {
     };
     this.profile = structuredClone(this.defaults);
     const restored = this.restore();
+    try {
+      this.nannySpots = JSON.parse(
+        localStorage.getItem(NANNY_STORAGE_KEY) ?? "{}"
+      ) as Record<string, LampPosition>;
+    } catch {
+      this.nannySpots = {};
+    }
 
     this.root.className = "lights-panel";
     this.root.lang = "fr";
@@ -217,8 +227,8 @@ export default class LightsEditor {
     ];
     this.gizmo = new LightPositionGizmo(
       experience,
-      (position) => this.moveLamp(position),
-      () => this.save()
+      (position) => this.moveSelection(position),
+      () => this.saveSelection()
     );
     this.bindPanel();
     this.applyProfile();
@@ -259,10 +269,11 @@ export default class LightsEditor {
       });
     this.positionInputs.forEach((input, axis) => {
       input.addEventListener("input", () => {
-        if (!this.selectedLamp || !Number.isFinite(input.valueAsNumber)) return;
-        const position = this.profile.lights[this.selectedLamp].position;
+        const selected = this.selectedPosition();
+        if (!selected || !Number.isFinite(input.valueAsNumber)) return;
+        const position: LampPosition = [...selected];
         position[axis] = input.valueAsNumber;
-        this.moveLamp(position, input);
+        this.moveSelection(position, input);
       });
       input.addEventListener("blur", () => this.updatePositionFields());
     });
@@ -316,6 +327,12 @@ export default class LightsEditor {
 
   // Under the ceiling lamp when the room has one, else halfway to the wall in front of the view
   private placeNanny(room: LightingRoom, view: THREE.Vector3): void {
+    const spot = this.nannySpots[room.id];
+    if (spot) {
+      this.nannyPosition.fromArray(spot);
+      this.poseNanny(view);
+      return;
+    }
     const ceiling = Object.keys(room.lights).find(
       (id) => /suspendu|lustre/.test(id) && this.lights.has(id)
     );
@@ -340,12 +357,18 @@ export default class LightsEditor {
       const distance = Math.max(reach / 2, 1.2);
       this.nannyPosition.set(view.x + dx * distance, 0, view.z + dz * distance);
     }
+    this.nannyPosition.y = view.y;
+    this.poseNanny(view);
+  }
+
+  // On the floor under her position, facing the view
+  private poseNanny(view: THREE.Vector3 = this.player.position): void {
     this.nannyPosition.y =
       this.collisions.getFloorHeight(
         this.nannyPosition.x,
         this.nannyPosition.z,
-        view.y + 0.5
-      ) ?? view.y;
+        this.nannyPosition.y + 0.5
+      ) ?? this.nannyPosition.y;
     const yaw = Math.atan2(
       view.x - this.nannyPosition.x,
       view.z - this.nannyPosition.z
@@ -428,8 +451,10 @@ export default class LightsEditor {
         this.checkbox(this.showNanny, (value) => {
           this.showNanny = value;
           this.nanny.instance.visible = value;
+          if (!value && this.selectedLamp === NANNY) this.selectLamp(null);
         })
-      )
+      ),
+      this.nannyActions()
     );
     const roomLamps = Object.keys(room.lights).filter((id) =>
       this.lights.has(id)
@@ -628,6 +653,46 @@ export default class LightsEditor {
     return input;
   }
 
+  private nannyActions(): HTMLElement {
+    const actions = document.createElement("div");
+    actions.className = "lights-lamp-actions";
+    const move = document.createElement("button");
+    move.type = "button";
+    move.dataset.moveLamp = NANNY;
+    move.textContent = "Déplacer la nounou";
+    move.setAttribute("aria-pressed", String(this.selectedLamp === NANNY));
+    move.addEventListener("click", () =>
+      this.selectLamp(this.selectedLamp === NANNY ? null : NANNY)
+    );
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.textContent = "Replacer";
+    reset.addEventListener("click", () => {
+      const room = this.rooms[this.roomIndex];
+      delete this.nannySpots[room.id];
+      this.saveNannySpots();
+      this.placeNanny(room, this.player.position);
+      if (this.selectedLamp === NANNY)
+        this.gizmo.setPosition(this.nannyPosition.toArray());
+      this.updatePositionFields();
+    });
+    actions.append(move, reset);
+    return actions;
+  }
+
+  private saveSelection(): void {
+    if (this.selectedLamp === NANNY) this.saveNannySpots();
+    else this.save();
+  }
+
+  private saveNannySpots(): void {
+    try {
+      localStorage.setItem(NANNY_STORAGE_KEY, JSON.stringify(this.nannySpots));
+    } catch {
+      // The spots are only a viewing aid: losing them is harmless
+    }
+  }
+
   private lampActions(id: string): HTMLElement {
     const actions = document.createElement("div");
     actions.className = "lights-lamp-actions";
@@ -724,10 +789,14 @@ export default class LightsEditor {
 
   private selectLamp(id: string | null): void {
     this.selectedLamp = id;
-    this.gizmo.select(id === null ? null : this.profile.lights[id].position);
+    this.gizmo.select(this.selectedPosition(), id !== NANNY);
     const panel = this.ui(".lights-position");
     panel.hidden = id === null;
-    if (id !== null) {
+    if (id === NANNY) {
+      this.nanny.instance.visible = this.showNanny = true;
+      this.ui(".lights-position h2").textContent = "Nounou";
+      panel.scrollIntoView({ block: "nearest" });
+    } else if (id !== null) {
       const room = this.rooms.find((room) => Object.hasOwn(room.lights, id));
       this.ui(".lights-position h2").textContent = room?.lights[id] ?? id;
       panel.scrollIntoView({ block: "nearest" });
@@ -744,22 +813,38 @@ export default class LightsEditor {
   }
 
   private updatePositionFields(exclude?: HTMLInputElement): void {
-    if (this.selectedLamp === null) return;
-    const position = this.profile.lights[this.selectedLamp].position;
+    const position = this.selectedPosition();
+    if (position === null) return;
     this.positionInputs.forEach((input, axis) => {
       if (input !== exclude)
         input.value = String(Number(position[axis].toFixed(3)));
     });
   }
 
-  private moveLamp(position: LampPosition, input?: HTMLInputElement): void {
+  private selectedPosition(): LampPosition | null {
+    if (this.selectedLamp === null) return null;
+    if (this.selectedLamp === NANNY) return this.nannyPosition.toArray();
+    return this.profile.lights[this.selectedLamp].position;
+  }
+
+  private moveSelection(
+    position: LampPosition,
+    input?: HTMLInputElement
+  ): void {
     if (this.selectedLamp === null) return;
-    this.profile.lights[this.selectedLamp].position = position;
-    this.applyPosition(this.selectedLamp);
+    if (this.selectedLamp === NANNY) {
+      this.nannyPosition.fromArray(position);
+      this.poseNanny();
+      this.nannySpots[this.rooms[this.roomIndex].id] =
+        this.nannyPosition.toArray();
+    } else {
+      this.profile.lights[this.selectedLamp].position = position;
+      this.applyPosition(this.selectedLamp);
+    }
     this.updatePositionFields(input);
     if (input) {
-      this.gizmo.setPosition(position);
-      this.save();
+      this.gizmo.setPosition(this.selectedPosition()!);
+      this.saveSelection();
     }
   }
 
@@ -771,8 +856,9 @@ export default class LightsEditor {
   }
 
   private aimAtLamp(): void {
-    if (this.selectedLamp === null) return;
-    const [x, y, z] = this.profile.lights[this.selectedLamp].position;
+    const selected = this.selectedPosition();
+    if (selected === null) return;
+    const [x, y, z] = selected;
     const { position, settings } = this.player;
     const dx = x - position.x;
     const dz = z - position.z;
@@ -850,7 +936,7 @@ export default class LightsEditor {
       this.applyPosition(id);
     }
     if (this.selectedLamp !== null) {
-      this.gizmo.setPosition(this.profile.lights[this.selectedLamp].position);
+      this.gizmo.setPosition(this.selectedPosition()!);
     }
   }
 
