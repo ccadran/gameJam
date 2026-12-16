@@ -66,9 +66,9 @@ export default class GameAudio {
     // they loop, from that share of their volume up to the full volume as eyes.haunt rises, along
     // haunt^curve; they fade out over thoughtsCoverFade when the haunt ends (eyes covered or
     // time up)
-    warningStartVolume: 0.05,
-    warningPeak: 0.3,
-    warningRamp: 2,
+    warningStartVolume: 0,
+    warningPeak: 0.12,
+    warningRamp: 2.5,
     thoughtsStartVolume: 0.6,
     thoughtsCurve: 2.5,
     earsCoverMuffle: 600,
@@ -582,10 +582,12 @@ export default class GameAudio {
       this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
       return;
     }
+    // Eased in (squared), so it creeps in rather than starting at a fixed slope
+    const progress = Math.min(1, this.warningTime / s.warningRamp);
     this.thoughtsLevel = THREE.MathUtils.lerp(
       s.warningStartVolume,
       s.warningPeak,
-      Math.min(1, this.warningTime / s.warningRamp)
+      progress * progress
     );
     this.thoughts.setVolume(
       this.audio.getVolume("anxiousThoughts") * this.thoughtsLevel
