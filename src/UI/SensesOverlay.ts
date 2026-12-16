@@ -46,6 +46,8 @@ const PREFLASH_EDGES = {
   bottom: ["bottom"],
 } as const;
 
+const PREFLASH_ATTEMPTS = 12;
+
 const VISIBLE_PHASES: readonly GamePhase[] = ["playing", "paused", "dying"];
 
 export default class SensesOverlay extends EventEmitter<{
@@ -78,6 +80,7 @@ export default class SensesOverlay extends EventEmitter<{
     placement: "all" as keyof typeof PREFLASH_EDGES,
     edgeDepth: 60,
     margin: 2.5,
+    minDistance: 50,
   };
 
   private senses: Senses;
@@ -98,6 +101,7 @@ export default class SensesOverlay extends EventEmitter<{
 
   private screamerTimeline: gsap.core.Timeline | null = null;
   private preflashTween: gsap.core.Timeline | null = null;
+  private lastPreflash: { x: number; y: number } | null = null;
   private breathingPhase = 0;
   private breathingAmplitude = 0;
   private breathingOpacity = -1;
@@ -260,24 +264,53 @@ export default class SensesOverlay extends EventEmitter<{
     const look = this.preflashLook;
     const { width, height } = this.sizes;
     const edges = PREFLASH_EDGES[look.placement];
-    const edge = edges[Math.floor(Math.random() * edges.length)];
-    const horizontal = edge === "top" || edge === "bottom";
-    const depth = (horizontal ? height : width) * (look.edgeDepth / 100);
     const shortSide = Math.min(width, height);
     const margin = shortSide * (look.margin / 100);
-    // Keep the entire sprite in the chosen edge strip, including in narrow viewports.
-    const size = Math.min(
-      (MathUtils.randFloat(look.minSize, look.maxSize) / 100) * shortSide,
-      depth - margin
-    );
-    const inset = margin + size / 2;
-    const along = MathUtils.randFloat(
-      inset,
-      (horizontal ? width : height) - inset
-    );
-    const inward = MathUtils.randFloat(inset, depth - size / 2);
-    const x = horizontal ? along : edge === "left" ? inward : width - inward;
-    const y = horizontal ? (edge === "top" ? inward : height - inward) : along;
+    const minDistance = shortSide * (look.minDistance / 100);
+    let size = 0;
+    let x = 0;
+    let y = 0;
+    let farthest = -1;
+    for (let attempt = 0; attempt < PREFLASH_ATTEMPTS; attempt++) {
+      const edge = edges[Math.floor(Math.random() * edges.length)];
+      const horizontal = edge === "top" || edge === "bottom";
+      const depth = (horizontal ? height : width) * (look.edgeDepth / 100);
+      // Keep the entire sprite in the chosen edge strip, including in narrow viewports.
+      const candidateSize = Math.min(
+        (MathUtils.randFloat(look.minSize, look.maxSize) / 100) * shortSide,
+        depth - margin
+      );
+      const inset = margin + candidateSize / 2;
+      const along = MathUtils.randFloat(
+        inset,
+        (horizontal ? width : height) - inset
+      );
+      const inward = MathUtils.randFloat(inset, depth - candidateSize / 2);
+      const candidateX = horizontal
+        ? along
+        : edge === "left"
+          ? inward
+          : width - inward;
+      const candidateY = horizontal
+        ? edge === "top"
+          ? inward
+          : height - inward
+        : along;
+      const distance = this.lastPreflash
+        ? Math.hypot(
+            candidateX - this.lastPreflash.x,
+            candidateY - this.lastPreflash.y
+          )
+        : Infinity;
+      if (distance > farthest) {
+        farthest = distance;
+        size = candidateSize;
+        x = candidateX;
+        y = candidateY;
+      }
+      if (distance >= minDistance) break;
+    }
+    this.lastPreflash = { x, y };
     const eyes = this.senses.eyes;
     const opacity =
       look.opacity * (eyes.cover.covered ? eyes.coveredAttenuation : 1);
@@ -384,6 +417,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.screamerTimeline = null;
     this.flash.style.opacity = "0";
     this.flashBackdrop.style.opacity = "0";
+    this.lastPreflash = null;
     this.hidePreflash();
   }
 
