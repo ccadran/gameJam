@@ -7,6 +7,7 @@ import gsap from "gsap";
 
 const MODEL = "/models/nanny.glb";
 const HAND_BONE = "hand_R";
+const LEFT_HAND_BONE = "hand_L";
 const HEAD_BONE = "mixamorigHead";
 const DOLL_EYE_HEIGHT = 1.1;
 
@@ -26,12 +27,14 @@ class DeathPlayground {
   private mixer: THREE.AnimationMixer | null = null;
   private action: THREE.AnimationAction | null = null;
   private hand: THREE.Object3D | null = null;
+  private leftHand: THREE.Object3D | null = null;
   private head: THREE.Object3D | null = null;
   private dollMarker: THREE.Mesh;
   private timeline: gsap.core.Timeline | null = null;
 
   private readonly handPosition = new THREE.Vector3();
-  private readonly handQuaternion = new THREE.Quaternion();
+  private readonly leftHandPosition = new THREE.Vector3();
+  private readonly modelQuaternion = new THREE.Quaternion();
   private readonly headPosition = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
   private readonly lookTarget = new THREE.Vector3();
@@ -47,20 +50,20 @@ class DeathPlayground {
   public readonly params = {
     view: "doll" as "doll" | "free",
     // Doll pose when she catches it, around her
-    startDistance: 2.2,
+    startDistance: 0.9,
     startAngle: 180,
     lookAway: 0,
-    // Camera pose while held, in the hand bone's local frame
+    // She only takes the doll once she is fully bent down (attack time, s)
+    grabTime: 1.75,
+    // Camera between her two hands, in her frame (x right, y up, z forward)
     holdX: 0,
-    holdY: 0.1,
-    holdZ: 0.25,
+    holdY: 0.3,
+    holdZ: 0.55,
     lookHeadX: 0,
-    lookHeadY: 0.15,
+    lookHeadY: -0.3,
     lookHeadZ: 0,
-    pullDuration: 0.35,
-    attackDelay: 0,
+    pullDuration: 0.2,
     timeScale: 1,
-    fadeOutAt: 0,
     scrub: 0,
     playing: false,
     time: 0,
@@ -125,8 +128,10 @@ class DeathPlayground {
     });
     this.scene.add(this.model);
     this.hand = this.model.getObjectByName(HAND_BONE) ?? null;
+    this.leftHand = this.model.getObjectByName(LEFT_HAND_BONE) ?? null;
     this.head = this.model.getObjectByName(HEAD_BONE) ?? null;
-    if (!this.hand || !this.head) console.warn("Nanny bones not found");
+    if (!this.hand || !this.leftHand || !this.head)
+      console.warn("Nanny bones not found");
 
     this.mixer = new THREE.AnimationMixer(this.model);
     const clip = gltf.animations.find((c) => c.name === "attack");
@@ -163,14 +168,18 @@ class DeathPlayground {
   }
 
   private heldPose(): void {
-    if (!this.hand || !this.head) return;
+    if (!this.hand || !this.leftHand || !this.head || !this.model) return;
     const p = this.params;
     this.hand.getWorldPosition(this.handPosition);
-    this.hand.getWorldQuaternion(this.handQuaternion);
+    this.leftHand.getWorldPosition(this.leftHandPosition);
+    this.model.getWorldQuaternion(this.modelQuaternion);
     this.offset
-      .set(p.holdX, p.holdY, p.holdZ)
-      .applyQuaternion(this.handQuaternion);
-    this.toPosition.copy(this.handPosition).add(this.offset);
+      .set(p.holdX, p.holdY, -p.holdZ)
+      .applyQuaternion(this.modelQuaternion);
+    this.toPosition
+      .addVectors(this.handPosition, this.leftHandPosition)
+      .multiplyScalar(0.5)
+      .add(this.offset);
     this.head.getWorldPosition(this.headPosition);
     this.lookTarget
       .set(p.lookHeadX, p.lookHeadY, p.lookHeadZ)
@@ -186,8 +195,8 @@ class DeathPlayground {
   public play(): void {
     if (!this.action || !this.mixer) return;
     this.timeline?.kill();
-    this.action.paused = true;
-    this.action.time = 0;
+    this.action.paused = false;
+    this.action.reset().play();
     this.mixer.update(0);
     this.placeDollAtStart();
     this.fromPosition.copy(this.dollCamera.position);
@@ -201,11 +210,8 @@ class DeathPlayground {
       .to(
         this.follow,
         { weight: 1, duration: p.pullDuration, ease: "power3.in" },
-        0
-      )
-      .add(() => {
-        if (this.action) this.action.paused = false;
-      }, p.attackDelay);
+        p.grabTime
+      );
   }
 
   public reset(): void {
@@ -237,7 +243,10 @@ class DeathPlayground {
         this.action.paused = true;
         this.action.time = value;
         this.mixer.update(0);
-        this.follow.weight = 1;
+        this.placeDollAtStart();
+        this.fromPosition.copy(this.dollCamera.position);
+        this.fromQuaternion.copy(this.dollCamera.quaternion);
+        this.follow.weight = value >= p.grabTime ? 1 : 0;
       });
     this.pane
       .addBinding(p, "timeScale", { min: 0.1, max: 2 })
@@ -266,7 +275,7 @@ class DeathPlayground {
       .on("change", refresh);
 
     const hold = this.pane.addFolder({
-      title: "Held by her hand (hand bone space)",
+      title: "Held between her hands (her frame: x right, y up, z forward)",
     });
     hold.addBinding(p, "holdX", { min: -1, max: 1 });
     hold.addBinding(p, "holdY", { min: -1, max: 1 });
@@ -293,10 +302,10 @@ class DeathPlayground {
       max: 1.5,
       label: "pull to hand (s)",
     });
-    timing.addBinding(p, "attackDelay", {
+    timing.addBinding(p, "grabTime", {
       min: 0,
-      max: 1.5,
-      label: "attack starts after (s)",
+      max: duration,
+      label: "grab at attack time (s)",
     });
   }
 
