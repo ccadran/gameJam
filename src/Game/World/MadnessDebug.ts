@@ -20,6 +20,7 @@ export default class MadnessDebug {
       index: 0,
     });
     this.folder = folder;
+    folder.addBinding(world.nanny, "frozen", { label: "Freeze nanny" });
     folder.addButton({ title: "Trigger screamer" }).on("click", () => {
       if (experience.game.phase === "playing" && eyes.enabled)
         eyes.triggerScreamer();
