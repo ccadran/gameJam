@@ -27,6 +27,8 @@ import "./lights.scss";
 const STORAGE_KEY = "hush.lights.v1";
 const WALL = /wall/i;
 const NANNY = "nanny";
+// Same as the light pool: the two bulbs of a sconce are edited as one lamp
+const GROUP_RADIUS = 0.6;
 const NANNY_STORAGE_KEY = "hush.lights.nanny.v1";
 const NANNY_VIEW_DISTANCE = 2.5;
 // Each shadow re-renders the scene 6 times when it updates and costs every lit pixel
@@ -114,6 +116,8 @@ export default class LightsEditor {
   private roomIndex = 0;
   private overview = false;
   private isolated: string | null = null;
+  private readonly groups = new Map<string, string[]>();
+  private readonly switchedOff = new Set<string>();
   private selectedLamp: string | null = null;
   private readonly experience: Experience;
   private fpsLabel!: HTMLElement;
@@ -196,6 +200,7 @@ export default class LightsEditor {
     };
     this.profile = structuredClone(this.defaults);
     const restored = this.restore();
+    this.setGroups();
     try {
       this.nannySpots = JSON.parse(
         localStorage.getItem(NANNY_STORAGE_KEY) ?? "{}"
@@ -234,6 +239,41 @@ export default class LightsEditor {
     this.applyProfile();
     this.selectRoom(0);
     this.status(restored);
+  }
+
+  private setGroups(): void {
+    const near = new THREE.Vector3();
+    for (const room of this.rooms) {
+      const ids = Object.keys(room.lights).filter((id) => this.lights.has(id));
+      for (const id of ids) {
+        if (this.groups.has(id)) continue;
+        near.fromArray(this.profile.lights[id].position);
+        const members = ids.filter(
+          (other) =>
+            !this.groups.has(other) &&
+            near.distanceTo(
+              this.lightPosition.fromArray(this.profile.lights[other].position)
+            ) < GROUP_RADIUS
+        );
+        for (const member of members) this.groups.set(member, members);
+      }
+    }
+  }
+
+  private members(id: string): string[] {
+    return this.groups.get(id) ?? [id];
+  }
+
+  // One entry per group, named after its bulbs
+  private groupEntries(room: LightingRoom): [string, string][] {
+    return Object.keys(room.lights)
+      .filter((id) => this.lights.has(id) && this.members(id)[0] === id)
+      .map((id) => [
+        id,
+        this.members(id)
+          .map((member) => room.lights[member] ?? member)
+          .join(" + "),
+      ]);
   }
 
   private ui<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -456,17 +496,14 @@ export default class LightsEditor {
       ),
       this.nannyActions()
     );
-    const roomLamps = Object.keys(room.lights).filter((id) =>
-      this.lights.has(id)
-    );
+    const roomLamps = this.groupEntries(room).map(([id]) => id);
     const roomPresets = this.presetSelect(
       "Appliquer à toute la pièce…",
       (name) => roomLamps.forEach((id) => this.applyPreset(id, name))
     );
     if (roomPresets && roomLamps.length) this.content.append(roomPresets);
     let count = 0;
-    for (const [id, label] of Object.entries(room.lights)) {
-      if (!this.lights.has(id)) continue;
+    for (const [id, label] of this.groupEntries(room)) {
       const card = document.createElement("fieldset");
       card.className = "lights-card";
       const title = document.createElement("legend");
@@ -511,9 +548,7 @@ export default class LightsEditor {
       header.append(th);
     }
     for (const room of this.rooms) {
-      const lamps = Object.entries(room.lights).filter(([id]) =>
-        this.lights.has(id)
-      );
+      const lamps = this.groupEntries(room);
       if (!lamps.length) continue;
       const group = table.createTBody();
       const heading = document.createElement("th");
@@ -708,7 +743,7 @@ export default class LightsEditor {
     save.type = "button";
     save.textContent = "Enregistrer comme type";
     save.addEventListener("click", () => this.savePreset(id));
-    actions.append(this.isolateButton(id), move, save);
+    actions.append(this.switchButton(id), this.isolateButton(id), move, save);
     const apply = this.presetSelect("Appliquer un type…", (name) =>
       this.applyPreset(id, name)
     );
@@ -780,8 +815,10 @@ export default class LightsEditor {
   private applyPreset(id: string, name: string): void {
     const preset = this.profile.presets[name];
     if (!preset) return;
-    Object.assign(this.profile.lights[id], preset);
-    this.applyLamp(id);
+    for (const member of this.members(id)) {
+      Object.assign(this.profile.lights[member], preset);
+      this.applyLamp(member);
+    }
     this.updateStatusControls();
     this.renderSettings();
     this.save(`Type « ${name} » appliqué.`);
@@ -798,7 +835,9 @@ export default class LightsEditor {
       panel.scrollIntoView({ block: "nearest" });
     } else if (id !== null) {
       const room = this.rooms.find((room) => Object.hasOwn(room.lights, id));
-      this.ui(".lights-position h2").textContent = room?.lights[id] ?? id;
+      this.ui(".lights-position h2").textContent = this.members(id)
+        .map((member) => room?.lights[member] ?? member)
+        .join(" + ");
       panel.scrollIntoView({ block: "nearest" });
     }
     for (const button of this.content.querySelectorAll<HTMLButtonElement>(
@@ -838,8 +877,15 @@ export default class LightsEditor {
       this.nannySpots[this.rooms[this.roomIndex].id] =
         this.nannyPosition.toArray();
     } else {
-      this.profile.lights[this.selectedLamp].position = position;
-      this.applyPosition(this.selectedLamp);
+      const previous = this.profile.lights[this.selectedLamp].position;
+      const offset = position.map((value, axis) => value - previous[axis]);
+      for (const member of this.members(this.selectedLamp)) {
+        const lamp = this.profile.lights[member];
+        lamp.position = lamp.position.map(
+          (value, axis) => value + offset[axis]
+        ) as LampPosition;
+        this.applyPosition(member);
+      }
     }
     this.updatePositionFields(input);
     if (input) {
@@ -879,10 +925,37 @@ export default class LightsEditor {
     return button;
   }
 
+  private applyMuted(): void {
+    const kept = this.isolated === null ? null : this.members(this.isolated);
+    for (const [lightId, light] of this.lights)
+      light.muted =
+        this.switchedOff.has(lightId) ||
+        (kept !== null && !kept.includes(lightId));
+  }
+
+  private switchButton(id: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    const render = () => {
+      const off = this.switchedOff.has(id);
+      button.textContent = off ? "Allumer" : "Éteindre";
+      button.setAttribute("aria-pressed", String(off));
+    };
+    button.addEventListener("click", () => {
+      const off = !this.switchedOff.has(id);
+      for (const member of this.members(id))
+        if (off) this.switchedOff.add(member);
+        else this.switchedOff.delete(member);
+      this.applyMuted();
+      render();
+    });
+    render();
+    return button;
+  }
+
   private setIsolation(id: string | null): void {
     this.isolated = id;
-    for (const [lightId, light] of this.lights)
-      light.muted = id !== null && id !== lightId;
+    this.applyMuted();
     this.applyAmbient();
     this.updateStatusControls();
   }
@@ -923,8 +996,10 @@ export default class LightsEditor {
     key: K,
     value: LampSettings[K]
   ): void {
-    this.profile.lights[id][key] = value;
-    this.applyLamp(id);
+    for (const member of this.members(id)) {
+      this.profile.lights[member][key] = value;
+      this.applyLamp(member);
+    }
     if (key === "castShadow") this.updateStatusControls();
     this.save();
   }
