@@ -2,6 +2,7 @@ import gsap from "gsap";
 import { MathUtils } from "three";
 import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
+import type ScreamerLayer from "../Experience/ScreamerLayer";
 import type { GamePhase } from "../Game/Game";
 import type Senses from "../Game/Senses/Senses";
 import type SenseCover from "../Game/Senses/SenseCover";
@@ -96,6 +97,7 @@ export default class SensesOverlay extends EventEmitter<{
   private preflash: HTMLElement;
   private flashImage: HTMLImageElement;
   private flashPose = { frame: 0 };
+  private screamerLayer: ScreamerLayer;
   private echoes: {
     frame: HTMLElement;
     image: HTMLImageElement;
@@ -125,6 +127,10 @@ export default class SensesOverlay extends EventEmitter<{
     this.canvas = experience.canvas;
 
     this.root = this.getElement("senses-overlay");
+    this.screamerLayer = experience.renderer.dollVision.screamer;
+    this.screamerLayer.setAtlas(
+      experience.resources.getTexture("screamerAtlas")
+    );
     this.applyScreamerBrightness();
     this.breathingVignette = this.getElement("senses-breathing");
     this.madnessVignette = this.getElement("senses-madness");
@@ -359,8 +365,11 @@ export default class SensesOverlay extends EventEmitter<{
 
   private playScreamer(intensity: number): void {
     const s = this.settings;
-    const flash = this.flash;
-    const backdrop = this.flashBackdrop;
+    const layer = this.screamerLayer;
+    const gl = layer.ready;
+    const flash = gl ? layer.flash : this.flash;
+    const backdrop = gl ? layer.backdrop : this.flashBackdrop;
+    const pose = gl ? layer.pose : this.flashPose;
     const covered = this.senses.eyes.cover.covered;
     const opacity = covered ? intensity : 0.7 + 0.3 * intensity;
     const darkness = s.flashDarkness * (covered ? intensity : 1);
@@ -370,7 +379,7 @@ export default class SensesOverlay extends EventEmitter<{
     const fadeOut = Math.min(s.flashFadeOut, s.flashDuration);
 
     this.clearScreamers();
-    this.flashPose.frame = 0;
+    pose.frame = 0;
     for (const echo of this.echoes) echo.pose.frame = 0;
     this.updateFlashFrame();
 
@@ -394,7 +403,7 @@ export default class SensesOverlay extends EventEmitter<{
         0
       )
       .to(
-        this.flashPose,
+        pose,
         {
           frame: SCREAMER_LAST_FRAME,
           duration: s.flashFadeIn + moveDuration,
@@ -415,7 +424,7 @@ export default class SensesOverlay extends EventEmitter<{
         duration - fadeOut
       )
       .set(flash, { opacity: 0 }, duration);
-    this.addGhost(timeline, opacity, duration, moveDuration, fadeOut);
+    if (!gl) this.addGhost(timeline, opacity, duration, moveDuration, fadeOut);
 
     this.screamerTimeline = timeline;
   }
@@ -500,6 +509,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.screamerTimeline?.kill();
     this.screamerTimeline = null;
     this.flash.style.opacity = "0";
+    this.screamerLayer.reset();
     for (const echo of this.echoes) echo.frame.style.opacity = "0";
     this.flashBackdrop.style.opacity = "0";
     this.lastPreflash = null;

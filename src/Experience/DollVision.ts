@@ -6,6 +6,7 @@ import {
 } from "three/examples/jsm/postprocessing/Pass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import Experience from "./Experience";
+import ScreamerLayer from "./ScreamerLayer";
 
 // The doll's vision, the whole post-process, kept to as few full-screen passes as possible (it
 // runs on an arcade cabinet). The scene renders into a multisampled target with mipmaps, then:
@@ -252,6 +253,7 @@ export default class DollVision {
   private trailFresh = false;
   private finalMaterial: THREE.RawShaderMaterial;
   private finalQuad: FullScreenQuad;
+  public readonly screamer: ScreamerLayer;
   private debugFolder: FolderApi | null = null;
 
   public enabled = true;
@@ -346,6 +348,7 @@ export default class DollVision {
     });
     this.finalQuad = new FullScreenQuad(this.finalMaterial);
 
+    this.screamer = new ScreamerLayer(renderer);
     this.resize();
     this.setDebug();
   }
@@ -377,6 +380,7 @@ export default class DollVision {
     const folder = ui.addFolder({ title: "Doll vision", expanded: false });
     this.debugFolder = folder;
     folder.addBinding(this, "enabled");
+    this.screamer.setDebug(folder);
 
     // ShaderPass clones the uniforms it is given: bind its own copies
     const u = this.eyes.uniforms;
@@ -455,6 +459,7 @@ export default class DollVision {
     // Resizing reallocates the history: start again from the current view
     this.trailFresh = true;
     this.eyes.uniforms.uAspect.value = width / height;
+    this.screamer.resize(w, h);
   }
 
   public clearTrails(): void {
@@ -537,6 +542,8 @@ export default class DollVision {
     this.updateTrails(delta);
     if (this.trailsOn) read = this.blendTrails(read);
 
+    if (this.screamer.active) read = this.screamer.render(read, delta);
+
     this.updateFinal(delta);
     this.finalMaterial.uniforms.tDiffuse.value = read.texture;
     renderer.setRenderTarget(null);
@@ -545,6 +552,7 @@ export default class DollVision {
 
   public destroy(): void {
     this.debugFolder?.dispose();
+    this.screamer.destroy();
     this.eyes.dispose();
     this.trailQuad.dispose();
     this.trailMaterial.dispose();
