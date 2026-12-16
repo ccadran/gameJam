@@ -1,4 +1,5 @@
-export type AudioBus = "ambience" | "sfx" | "nanny" | "scream" | "ui";
+// body: the doll's own sounds (breath, heart, crying, thoughts), heard from inside, never muffled
+export type AudioBus = "ambience" | "sfx" | "body" | "nanny" | "scream" | "ui";
 
 export interface SoundDefinition {
   name: string;
@@ -11,6 +12,9 @@ export interface SoundDefinition {
   // Linear falloff from refDistance down to silence at maxDistance (rolloff then ignored)
   maxDistance?: number;
   pitchVariation?: number;
+  // 3D sounds: equal-power panning keeps a sound in both ears unless it is exactly abeam, so its
+  // azimuth around the listener is multiplied by this (1 = physical) to leave the far ear sooner
+  panWidth?: number;
 }
 
 const sounds = [
@@ -25,6 +29,7 @@ const sounds = [
     volume: 0.6,
     rolloff: 0,
     pitchVariation: 0.08,
+    panWidth: 1.8,
   },
   {
     name: "nannyApproach",
@@ -47,6 +52,7 @@ const sounds = [
     volume: 0.72,
     loop: true,
     rolloff: 0,
+    panWidth: 1.8,
   },
   {
     name: "screamCue",
@@ -72,7 +78,7 @@ const sounds = [
     name: "titleAmbience",
     files: ["/sounds/ambience/title.ogg"],
     bus: "ambience",
-    volume: 0.6,
+    volume: 1.2,
     loop: true,
   },
   {
@@ -92,6 +98,15 @@ const sounds = [
     loop: true,
     refDistance: 0.5,
     maxDistance: 3,
+  },
+  {
+    name: "tv",
+    files: ["/sounds/ambience/tv.ogg"],
+    bus: "ambience",
+    volume: 0.5,
+    loop: true,
+    refDistance: 0.5,
+    maxDistance: 2,
   },
   {
     name: "clock",
@@ -118,40 +133,81 @@ const sounds = [
       "/sounds/doll/step_03.ogg",
     ],
     bus: "sfx",
-    volume: 0.336,
+    volume: 0.235,
+    pitchVariation: 0.1,
+  },
+  {
+    // The doll's steps on the cellar's concrete floor
+    name: "dollStepCellar",
+    files: [
+      "/sounds/doll/cellar_step_01.ogg",
+      "/sounds/doll/cellar_step_02.ogg",
+      "/sounds/doll/cellar_step_03.ogg",
+    ],
+    bus: "sfx",
+    volume: 0.235,
+    pitchVariation: 0.1,
+  },
+  {
+    // The doll's steps on the main stairs, and each rung of the cellar ladder
+    name: "dollStepStairs",
+    files: [
+      "/sounds/doll/stairs_step_01.ogg",
+      "/sounds/doll/stairs_step_02.ogg",
+      "/sounds/doll/stairs_step_03.ogg",
+    ],
+    bus: "sfx",
+    volume: 0.235,
     pitchVariation: 0.1,
   },
   {
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 0.3,
     loop: true,
   },
   {
-    name: "gasp",
-    files: ["/sounds/doll/gasp.ogg"],
-    bus: "sfx",
-    volume: 0.9,
+    // Replaces the normal breathing for a while after an apnea runs out and while the nanny is
+    // within her kill radius
+    name: "panicBreathing",
+    files: ["/sounds/doll/panic_breathing.ogg"],
+    bus: "body",
+    volume: 0.25,
+    loop: true,
   },
   {
     name: "heartbeat",
     files: ["/sounds/doll/heartbeat.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 1.5,
     loop: true,
   },
   {
     name: "anxiousThoughts",
     files: ["/sounds/doll/anxious_thoughts.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 0.8,
     pitchVariation: 0.15,
   },
   {
+    // P2's hand covering a sense (ears, eyes or mouth)
+    name: "coverWhoosh",
+    files: ["/sounds/doll/whoosh.ogg"],
+    bus: "body",
+    volume: 0.35,
+    pitchVariation: 0.08,
+  },
+  {
+    name: "dollScream",
+    files: ["/sounds/doll/scream.ogg"],
+    bus: "body",
+    volume: 1,
+  },
+  {
     name: "crying",
     files: ["/sounds/doll/crying.ogg"],
-    bus: "sfx",
+    bus: "body",
     volume: 1,
     loop: true,
   },
@@ -161,6 +217,27 @@ const sounds = [
     bus: "ui",
     volume: 0.15,
     loop: true,
+  },
+  {
+    // grab or use pressed with nothing to act on
+    name: "clickUi",
+    files: ["/sounds/game/clickui.ogg"],
+    bus: "ui",
+    volume: 0.2,
+  },
+  {
+    // Title menu: the selection moves (stick or mouse hover)
+    name: "menuHover",
+    files: ["/sounds/game/menu_hover.ogg"],
+    bus: "ui",
+    volume: 1.2,
+  },
+  {
+    // Title menu: Play confirmed, over the fade to black
+    name: "menuPlay",
+    files: ["/sounds/game/menu_play.ogg"],
+    bus: "ui",
+    volume: 0.7,
   },
   {
     name: "keyPickup",

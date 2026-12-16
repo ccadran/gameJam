@@ -1,19 +1,9 @@
-import * as THREE from "three";
-import Experience from "../../Experience/Experience";
 import Lights from "./Lights";
 
 export default class Environment {
-  lights: Lights;
-  experience: Experience;
-  scene: THREE.Scene;
+  public readonly lights = new Lights();
 
-  constructor() {
-    this.lights = new Lights();
-    this.experience = new Experience();
-    this.scene = this.experience.scene;
-  }
-
-  destroy() {
+  public destroy(): void {
     this.lights.destroy();
   }
 }

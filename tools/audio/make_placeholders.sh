@@ -40,7 +40,6 @@ render ambience/radio.ogg 6 "0.3*$noise*(0.6+0.4*sin(2*PI*0.5*t))" "bandpass=f=1
 render ambience/title.ogg 8 "0.12*sin(2*PI*110*t)*(0.7+0.3*sin(2*PI*0.25*t))+0.08*sin(2*PI*165*t)"
 
 render doll/breathing.ogg 4 "0.5*$noise*pow(abs(sin(PI*0.5*t)),2)" "lowpass=f=1500"
-render doll/gasp.ogg 1.2 "0.8*$noise*sin(PI*t/1.2)" "bandpass=f=1200:width_type=h:w=800"
 render doll/heartbeat.ogg 1 "0.9*sin(2*PI*50*t)*(exp(-20*mod(t,1))+0.7*exp(-20*mod(t+0.75,1)))"
 render doll/anxious_thoughts.ogg 2 "0.6*$noise*(0.5+0.5*sin(2*PI*7*t))*sin(PI*t/2)" "bandpass=f=3000:width_type=h:w=1500"
 render doll/tinnitus_loop.ogg 2 "0.2*sin(2*PI*4000*t)"

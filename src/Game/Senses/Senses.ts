@@ -112,7 +112,7 @@ export default class Senses extends EventEmitter<{ madness: void }> {
       max: 600,
       step: 10,
     });
-    eyes.addBinding(this.eyes, "recoverySpeed", { min: 0, max: 0.5 });
+    eyes.addBinding(this.eyes, "recoveryDuration", { min: 0.5, max: 15 });
     eyes.addBinding(this.eyes, "coveredAttenuation", { min: 0, max: 1 });
     eyes.addBinding(this.eyes, "maxInterval", { min: 1, max: 120 });
     eyes.addBinding(this.eyes, "minInterval", { min: 1, max: 60 });

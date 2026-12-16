@@ -16,6 +16,32 @@ import type AcousticOcclusion from "./AcousticOcclusion";
 import type SensesOverlay from "../../UI/SensesOverlay";
 
 const MARKER_PREFIX = "AUDIO_";
+// Sounds placed in code until house.glb has their AUDIO_ markers (prepare_final_house.py adds
+// them on the next export), each at the centre of its object
+const FALLBACK_MARKERS: readonly {
+  name: string;
+  sound: SoundName;
+  position: THREE.Vector3;
+}[] = [
+  // The radio on the upstairs bedroom wardrobe
+  {
+    name: "AUDIO_radio",
+    sound: "radio",
+    position: new THREE.Vector3(-5.1, 5.22, -0.49),
+  },
+  // The wall clock on the ground floor (horlogeMural)
+  {
+    name: "AUDIO_clock",
+    sound: "clock",
+    position: new THREE.Vector3(-5.34, 1.85, 4.43),
+  },
+  // The living room TV (tele_decor)
+  {
+    name: "AUDIO_tv",
+    sound: "tv",
+    position: new THREE.Vector3(-1.36, 1.17, 2.0),
+  },
+];
 const OPEN_CUTOFF = 20000;
 const SONG_REAR_CUTOFF = 3600;
 const SONG_REAR_LEVEL = 0.5;
@@ -23,8 +49,12 @@ const SCREAM_FAR_CUTOFF = 3800;
 const SCREAM_WALL_CUTOFF = 2800;
 const SCREAM_WALL_GAIN = 0.8;
 // The ui bus carries the ringing itself and the game's own sounds (death, victory): never dulled
+// Heard through the ears: muffled when they are covered or damaged
 const WORLD_BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny", "scream"];
-const DUCKED_BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny"];
+// Level only: the doll's body follows the world's volume but is never muffled
+const LEVEL_BUSES: readonly AudioBus[] = [...WORLD_BUSES, "body"];
+// The scream sweeps these aside; the ambience keeps playing under it
+const DUCKED_BUSES: readonly AudioBus[] = ["sfx", "body", "nanny"];
 
 export interface NannyAudio {
   position: THREE.Vector3;
@@ -33,6 +63,7 @@ export interface NannyAudio {
   readonly state: NannyState;
   readonly playerOnDifferentFloor: boolean;
   getVoicePose(position: THREE.Vector3, forward: THREE.Vector3): void;
+  readonly settings: { readonly hearingRadius: number };
 }
 
 interface MarkerLoop {
@@ -56,12 +87,28 @@ export default class GameAudio {
     cellarBelow: -1.2,
     heartbeatNear: 2,
     heartbeatFar: 10,
-    heartbeatMaxRate: 1.8,
+    // The heartbeat loops its first beat only (heartbeat.ogg: two beats 1.3 s apart), cutting the
+    // silence after it as she comes closer: far 1.3 s (~46 bpm) → near 0.56 s (just after the
+    // second thump), played up to heartbeatMaxRate (~150 bpm), so it races without turning shrill
+    heartbeatPeriodFar: 1.3,
+    heartbeatPeriodNear: 0.56,
+    heartbeatMaxRate: 1.4,
     heartbeatResponse: 1.5,
-    tinnitusFadeIn: 1,
-    tinnitusMuffle: 250,
+    // From this madness the heart races more and more, up to as if the nanny were this close at 1
+    // (the stronger of the madness and her distance wins)
+    madHeartFrom: 0.5,
+    // The ringing rises, holds, then fades out (5 s in all); the ears stay damaged (world muffled)
+    // until the run ends
+    tinnitusFadeIn: 0.8,
+    tinnitusHold: 1.2,
+    tinnitusFadeOut: 3,
+    tinnitusMuffle: 90,
     tinnitusVolume: 0.45,
-    thoughtsCoverFade: 0.5,
+    thoughtsCoverFade: 0.25,
+    // From this madness the doll cries in a loop, until the madness drops back under it (eyes
+    // covered) or kills
+    cryFrom: 0.9,
+    cryFade: 0.5,
     // While haunted the thoughts loop, from this share of their volume up to the full volume as
     // eyes.haunt rises, along haunt^curve (quiet at first, swelling towards the penalty); they
     // fade out over thoughtsCoverFade when the haunt ends (eyes covered or time up)
@@ -73,6 +120,13 @@ export default class GameAudio {
     approachFadeOut: 1,
     songStopFade: 0.15,
     breathingVolume: 1,
+    // Inside the nanny's hearing radius (yellow ring) the breathing plays faster. breathing.ogg has
+    // no pause between breaths, so only the playback rate can speed it up (the pitch rises with it)
+    breathingFastRate: 1.35,
+    breathingRateResponse: 2,
+    // Panic breathing: after the apnea runs out (gasp) and while inside the nanny's kill radius,
+    // then this long before the normal breathing comes back
+    panicDuration: 5,
     songResumeFade: 2,
   };
 
@@ -88,17 +142,23 @@ export default class GameAudio {
   private cellar: SoundLoop;
   private breathing: SoundLoop;
   private readonly acoustics: AcousticOcclusion;
+  private panicBreathing: SoundLoop;
+  private panicIn = 0;
+  private breathingRate = 1;
   private heartbeat: SoundLoop;
   private songFilter: BiquadFilterNode | null = null;
   private songCutoff = OPEN_CUTOFF;
   private songTransmission: GainNode | null = null;
   private songTransmissionLevel = 1;
   private songOffset = new THREE.Vector3();
+  private songSmoothed = new THREE.Vector3();
+  private songPanned = new THREE.Vector3();
   private mouthPosition = new THREE.Vector3();
   private headForward = new THREE.Vector3();
   private songAim = new THREE.Vector3();
   private tinnitus: SoundLoop;
   private crying: SoundLoop;
+  private madCrying = false;
   // Own voice instead of the shared pool, so it can be cut, looped and faded on its own
   private thoughts: THREE.Audio;
   private approach: THREE.Audio;
@@ -114,7 +174,12 @@ export default class GameAudio {
   private thoughtsHaunted = false;
   private thoughtsLevel = 0;
   private earsCovered = false;
+  private mouthCovered = false;
   private tinnitusActive = false;
+  private tinnitusRinging = false;
+  // Ears caught uncovered during the scream: the ringing waits for the scream to end
+  private tinnitusPending = false;
+  private tinnitusTime = 0;
   private running = false;
   private screamDucking = false;
   private nannyNear = false;
@@ -140,7 +205,9 @@ export default class GameAudio {
     this.house = this.audio.createLoop("houseAmbience");
     this.cellar = this.audio.createLoop("cellarAmbience");
     this.breathing = this.audio.createLoop("breathing");
+    this.panicBreathing = this.audio.createLoop("panicBreathing");
     this.heartbeat = this.audio.createLoop("heartbeat");
+    this.heartbeat.setLoopEnd(this.settings.heartbeatPeriodFar);
     this.tinnitus = this.audio.createLoop("tinnitusLoop");
     this.crying = this.audio.createLoop("crying");
     this.thoughts = this.audio.createVoice();
@@ -165,7 +232,14 @@ export default class GameAudio {
   }
 
   private setMarkerLoops(house: House): void {
-    for (const marker of house.findByPrefix(MARKER_PREFIX)) {
+    const markers = house.findByPrefix(MARKER_PREFIX);
+    for (const fallback of FALLBACK_MARKERS) {
+      if (!markers.some((marker) => marker.name.startsWith(fallback.name))) {
+        markers.push(this.createFallbackMarker(house, fallback));
+      }
+    }
+
+    for (const marker of markers) {
       const { sound, volume } = marker.userData;
       if (typeof sound !== "string" || !this.audio.has(sound)) {
         console.warn(`${marker.name}: unknown sound "${sound}"`);
@@ -195,14 +269,24 @@ export default class GameAudio {
     }
   }
 
+  private createFallbackMarker(
+    house: House,
+    fallback: (typeof FALLBACK_MARKERS)[number]
+  ): THREE.Object3D {
+    const marker = new THREE.Object3D();
+    marker.name = fallback.name;
+    marker.position.copy(fallback.position);
+    marker.userData = { sound: fallback.sound, volume: 1 };
+    house.instance.add(marker);
+    return marker;
+  }
+
   private rollRinger(ringer: MarkerRinger): void {
     const { intervalMin, intervalMax } = ringer;
     ringer.nextIn = intervalMin + Math.random() * (intervalMax - intervalMin);
   }
 
   private updateRingers(): void {
-    if (this.screamDucking) return;
-
     for (const ringer of this.markerRingers) {
       ringer.nextIn -= this.time.delta;
       if (ringer.nextIn > 0) continue;
@@ -212,12 +296,21 @@ export default class GameAudio {
     }
   }
 
+  private stepSound(): SoundName {
+    if (this.player.stepSurface === "stairs") return "dollStepStairs";
+    return this.player.position.y < this.settings.cellarBelow
+      ? "dollStepCellar"
+      : "dollStep";
+  }
+
   private listenToPlayer(): void {
     this.unsubscribers.push(
       this.player.on("footstep", () =>
-        this.audio.play("dollStep", this.player.stepLoudness)
+        this.audio.play(this.stepSound(), this.player.stepLoudness)
       ),
-      this.player.on("grabbed", () => this.audio.play("keyPickup"))
+      this.player.on("rungStep", () => this.audio.play("dollStepStairs")),
+      this.player.on("grabbed", () => this.audio.play("keyPickup")),
+      this.player.on("missed", () => this.audio.play("clickUi"))
     );
   }
 
@@ -229,9 +322,20 @@ export default class GameAudio {
         this.setScreamDucking(true);
       }),
       ears.on("screamStart", () => this.playScream()),
-      ears.on("screamEnd", () => this.setScreamDucking(false)),
-      ears.on("tinnitus", () => this.setTinnitus(true)),
-      mouth.on("gasp", () => this.audio.play("gasp")),
+      ears.on("screamEnd", () => {
+        this.setScreamDucking(false);
+        if (!this.tinnitusPending) return;
+        this.tinnitusPending = false;
+        this.setTinnitus(true);
+      }),
+      ears.on("tinnitus", () => {
+        if (ears.phase === "scream") this.tinnitusPending = true;
+        else this.setTinnitus(true);
+      }),
+      // Apnea run out: the panic breathing is the gasp
+      mouth.on("gasp", () => {
+        this.panicIn = this.settings.panicDuration;
+      }),
       eyes.on("screamer", ({ intensity }) =>
         // Haunted: start at the level updateThoughts() holds (quiet on the first screamer, the
         // current one on a later screamer), not at the screamer's
@@ -243,7 +347,9 @@ export default class GameAudio {
             : intensity
         )
       ),
-      this.senses.on("madness", () => this.crying.setLevel(1, 0.3))
+      this.senses.on("madness", () => {
+        this.madCrying = true;
+      })
     );
   }
 
@@ -273,9 +379,7 @@ export default class GameAudio {
     const game = this.experience.game;
     this.unsubscribers.push(
       game.on("phase", ({ from, to }) => this.onPhase(from, to)),
-      game.on("death", ({ cause }) => {
-        if (cause !== "caught") return;
-
+      game.on("death", () => {
         this.audio.stopOneShots();
         this.audio.play("capture");
       })
@@ -288,6 +392,7 @@ export default class GameAudio {
     // Out of a run (death, title, victory) nothing reads the ears and the scream never ends: nothing may stick
     if (!this.running) {
       this.earsCovered = false;
+      this.tinnitusPending = false;
       if (this.screamDucking) this.setScreamDucking(false);
     }
     this.applyMuffle();
@@ -325,16 +430,29 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "cellarBelow", { min: -3, max: 0 });
     this.debugFolder.addBinding(s, "heartbeatNear", { min: 0, max: 10 });
     this.debugFolder.addBinding(s, "heartbeatFar", { min: 1, max: 30 });
+    this.debugFolder.addBinding(s, "heartbeatPeriodFar", {
+      min: 0.6,
+      max: 2.5,
+    });
+    this.debugFolder.addBinding(s, "heartbeatPeriodNear", {
+      min: 0.56,
+      max: 2.5,
+    });
     this.debugFolder.addBinding(s, "heartbeatMaxRate", { min: 1, max: 3 });
     this.debugFolder.addBinding(s, "heartbeatResponse", { min: 0.1, max: 5 });
+    this.debugFolder.addBinding(s, "madHeartFrom", { min: 0, max: 0.99 });
     this.debugFolder.addBinding(s, "tinnitusFadeIn", { min: 0, max: 10 });
+    this.debugFolder.addBinding(s, "tinnitusHold", { min: 0, max: 10 });
+    this.debugFolder.addBinding(s, "tinnitusFadeOut", { min: 0, max: 10 });
     this.debugFolder
-      .addBinding(s, "tinnitusMuffle", { min: 100, max: 4000 })
+      .addBinding(s, "tinnitusMuffle", { min: 40, max: 4000 })
       .on("change", () => this.applyMuffle());
     this.debugFolder
       .addBinding(s, "tinnitusVolume", { min: 0, max: 1 })
       .on("change", () => this.applyBusLevels(0.1));
     this.debugFolder.addBinding(s, "thoughtsCoverFade", { min: 0, max: 5 });
+    this.debugFolder.addBinding(s, "cryFrom", { min: 0, max: 0.99 });
+    this.debugFolder.addBinding(s, "cryFade", { min: 0, max: 3 });
     this.debugFolder.addBinding(s, "thoughtsStartVolume", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "thoughtsCurve", { min: 1, max: 5 });
     this.debugFolder
@@ -344,6 +462,12 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "screamAmbienceFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(s, "approachFadeOut", { min: 0, max: 5 });
     this.debugFolder.addBinding(s, "breathingVolume", { min: 0, max: 2 });
+    this.debugFolder.addBinding(s, "breathingFastRate", { min: 1, max: 2 });
+    this.debugFolder.addBinding(s, "breathingRateResponse", {
+      min: 0.1,
+      max: 10,
+    });
+    this.debugFolder.addBinding(s, "panicDuration", { min: 0, max: 15 });
     this.debugFolder.addBinding(s, "songStopFade", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "songResumeFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(this, "heartbeatLevel", {
@@ -416,10 +540,13 @@ export default class GameAudio {
 
     this.acoustics.getLocalPanningOffset(this.nanny.object, this.songOffset);
     this.songOffset.add(this.nanny.object.worldToLocal(this.mouthPosition));
-    this.song.instance.position.lerp(
-      this.songOffset,
-      Math.min(1, this.time.delta * 12)
+    this.songSmoothed.lerp(this.songOffset, Math.min(1, this.time.delta * 12));
+    const nanny = this.nanny.object;
+    const position = nanny.localToWorld(
+      this.songPanned.copy(this.songSmoothed)
     );
+    this.audio.widenPan(position, this.audio.getPanWidth("nannySing"));
+    this.song.instance.position.copy(nanny.worldToLocal(position));
     this.song.setLevel(
       singing ? 1 : 0,
       singing ? s.songResumeFade : s.songStopFade
@@ -463,13 +590,12 @@ export default class GameAudio {
     fade = this.settings.ambienceFade
   ): void {
     const game = mode === "game" ? 1 : 0;
-    const world = this.screamDucking ? 0 : game;
 
     this.title.setLevel(1 - game, fade);
-    this.house.setLevel(this.inCellar ? 0 : world, fade);
-    this.cellar.setLevel(this.inCellar ? world : 0, fade);
+    this.house.setLevel(this.inCellar ? 0 : game, fade);
+    this.cellar.setLevel(this.inCellar ? game : 0, fade);
     for (const { loop, volume } of this.markerLoops) {
-      loop.setLevel(world * volume, fade);
+      loop.setLevel(game * volume, fade);
     }
   }
 
@@ -477,15 +603,12 @@ export default class GameAudio {
   private setScreamDucking(ducking: boolean): void {
     const fade = this.settings.screamAmbienceFade;
     this.screamDucking = ducking;
-    this.setAmbience("game", fade);
     this.applyBusLevels(fade);
-    if (ducking) {
-      for (const { emitter } of this.markerRingers) emitter.fadeOut(fade);
-    }
   }
 
   private silenceBody(): void {
     this.breathing.setLevel(0, 0.3);
+    this.panicBreathing.setLevel(0, 0.3);
     this.heartbeat.setLevel(0, 0.3);
     this.song?.setLevel(0, 0.3);
     this.crying.setLevel(0, 0.3);
@@ -501,6 +624,7 @@ export default class GameAudio {
     this.audio.stopVoice(this.thoughts);
     this.audio.stopVoice(this.approach, fade);
     this.breathing.setLevel(0, fade);
+    this.panicBreathing.setLevel(0, fade);
     this.heartbeat.setLevel(0, fade);
     this.song?.setLevel(0, fade);
     this.house.setLevel(0, fade);
@@ -516,17 +640,33 @@ export default class GameAudio {
   private setTinnitus(active: boolean): void {
     const s = this.settings;
     this.tinnitusActive = active;
+    this.tinnitusRinging = active;
+    this.tinnitusTime = 0;
     this.tinnitus.setLevel(active ? 1 : 0, active ? s.tinnitusFadeIn : 0);
     this.applyBusLevels(active ? 0.5 : 0);
     this.applyMuffle();
   }
 
-  // The scream sweeps the world aside until it ends; the tinnitus mutes the nanny and pushes the rest away
+  // Once the ringing starts to fade the world comes back at full volume, still muffled
+  private updateTinnitus(): void {
+    if (!this.tinnitusRinging) return;
+
+    const s = this.settings;
+    this.tinnitusTime += this.time.delta;
+    if (this.tinnitusTime < s.tinnitusFadeIn + s.tinnitusHold) return;
+
+    this.tinnitusRinging = false;
+    this.tinnitus.setLevel(0, s.tinnitusFadeOut);
+    this.applyBusLevels(s.tinnitusFadeOut);
+  }
+
+  // The scream sweeps the world aside until it ends; while it rings the tinnitus mutes the nanny
+  // and pushes the rest away
   private applyBusLevels(fade: number): void {
-    const ringing = this.tinnitusActive && this.running;
-    for (const bus of WORLD_BUSES) {
+    const ringing = this.tinnitusRinging && this.running;
+    for (const bus of LEVEL_BUSES) {
       let level = ringing ? this.settings.tinnitusVolume : 1;
-      if (bus === "nanny" && this.tinnitusActive) level = 0;
+      if (bus === "nanny" && this.tinnitusRinging) level = 0;
       if (this.screamDucking && DUCKED_BUSES.includes(bus)) level = 0;
       this.audio.setBusLevel(bus, level, fade);
     }
@@ -536,8 +676,9 @@ export default class GameAudio {
   private applyMuffle(): void {
     const s = this.settings;
     const covered = this.earsCovered ? s.earsCoverMuffle : null;
-    // The ringing is inside the head: covering the ears must not dull it
+    // The ringing and the body are inside the head: covering or damaged ears must not dull them
     this.audio.setBusMuffle("ui", null);
+    this.audio.setBusMuffle("body", null);
 
     // The ringing dulls the whole world, only during a run so the title stays clean
     let world = covered;
@@ -545,6 +686,49 @@ export default class GameAudio {
       world = Math.min(world ?? s.tinnitusMuffle, s.tinnitusMuffle);
     }
     for (const bus of WORLD_BUSES) this.audio.setBusMuffle(bus, world);
+  }
+
+  // Panic breathing takes over from the normal one; a covered mouth silences both
+  private updateBreathing(): void {
+    const mouth = this.senses.mouth;
+    if (this.senses.nannyNear) this.panicIn = this.settings.panicDuration;
+    else this.panicIn = Math.max(0, this.panicIn - this.time.delta);
+
+    const panicking = this.panicIn > 0;
+    const open = mouth.cover.covered ? 0 : 1;
+    this.panicBreathing.setLevel(panicking ? open : 0, 0.3);
+    this.breathing.setLevel(
+      panicking ? 0 : mouth.breathing * this.settings.breathingVolume,
+      0.3
+    );
+
+    const s = this.settings;
+    const target = this.inHearingRadius() ? s.breathingFastRate : 1;
+    const step = Math.min(1, s.breathingRateResponse * this.time.delta);
+    this.breathingRate += (target - this.breathingRate) * step;
+    this.breathing.setRate(this.breathingRate);
+  }
+
+  private inHearingRadius(): boolean {
+    if (!this.nanny) return this.senses.nannyNear;
+
+    const radius = this.nanny.settings.hearingRadius;
+    return (
+      this.nanny.position.distanceToSquared(this.player.position) <=
+      radius * radius
+    );
+  }
+
+  // From cryFrom the doll cries; once the madness is full it cries until death
+  private updateCrying(): void {
+    const s = this.settings;
+    const crying = this.madCrying || this.senses.eyes.madness >= s.cryFrom;
+    this.crying.setLevel(crying ? 1 : 0, s.cryFade);
+  }
+
+  private madnessHeartbeat(): number {
+    const from = this.settings.madHeartFrom;
+    return Math.max(0, (this.senses.eyes.madness - from) / (1 - from));
   }
 
   // Haunted: the thoughts loop and swell with eyes.haunt; when the haunt ends they fade out
@@ -606,23 +790,28 @@ export default class GameAudio {
     // A kill happens mid-frame (nanny, madness): this update must not bring back what dying just silenced
     if (!this.running) return;
 
-    this.breathing.setLevel(
-      this.senses.mouth.breathing * this.settings.breathingVolume,
-      0.15
-    );
+    this.updateBreathing();
 
     const eyesCovered = this.senses.eyes.cover.covered;
     if (eyesCovered && !this.eyesCovered) {
+      this.audio.play("coverWhoosh");
       this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
     }
     this.eyesCovered = eyesCovered;
+    this.updateCrying();
+    this.updateTinnitus();
     this.updateThoughts();
 
     const earsCovered = this.senses.ears.cover.covered;
     if (earsCovered !== this.earsCovered) {
       this.earsCovered = earsCovered;
+      if (earsCovered) this.audio.play("coverWhoosh");
       this.applyMuffle();
     }
+
+    const mouthCovered = this.senses.mouth.cover.covered;
+    if (mouthCovered && !this.mouthCovered) this.audio.play("coverWhoosh");
+    this.mouthCovered = mouthCovered;
 
     const inCellar = this.player.position.y < s.cellarBelow;
     if (inCellar !== this.inCellar) {
@@ -631,12 +820,16 @@ export default class GameAudio {
     }
 
     if (!this.experience.debug.acousticsUi) {
-      const target = this.nannyProximity();
+      const target = Math.max(this.nannyProximity(), this.madnessHeartbeat());
       const step = Math.min(1, s.heartbeatResponse * this.time.delta);
       this.heartbeatLevel += (target - this.heartbeatLevel) * step;
       this.heartbeat.setLevel(this.heartbeatLevel, 0.1);
       this.heartbeat.setRate(
         1 + (s.heartbeatMaxRate - 1) * this.heartbeatLevel
+      );
+      this.heartbeat.setLoopEnd(
+        s.heartbeatPeriodFar +
+          (s.heartbeatPeriodNear - s.heartbeatPeriodFar) * this.heartbeatLevel
       );
       this.updateApproach();
     }
@@ -650,13 +843,20 @@ export default class GameAudio {
     this.audio.stopVoice(this.thoughts);
     this.audio.stopVoice(this.approach);
     this.crying.setLevel(0, 0);
+    this.madCrying = false;
+    this.panicBreathing.setLevel(0, 0);
+    this.panicIn = 0;
+    this.breathingRate = 1;
+    this.breathing.setRate(1);
     this.nannyNear = false;
     this.earsCovered = false;
     this.screamDucking = false;
+    this.tinnitusPending = false;
     this.setTinnitus(false);
     this.heartbeatLevel = 0;
     this.inCellar = false;
     this.eyesCovered = false;
+    this.mouthCovered = false;
     this.thoughtsHaunted = false;
     this.thoughtsLevel = 0;
     for (const ringer of this.markerRingers) {
@@ -672,6 +872,7 @@ export default class GameAudio {
       this.house,
       this.cellar,
       this.breathing,
+      this.panicBreathing,
       this.heartbeat,
       this.tinnitus,
       this.crying,

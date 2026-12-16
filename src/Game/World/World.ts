@@ -6,6 +6,7 @@ import House from "./House";
 import HouseLights from "./HouseLights";
 import LightRooms from "./LightRooms";
 import FloorVisibility from "./FloorVisibility";
+import TvScreen from "./TvScreen";
 import Collisions from "./Collisions";
 import Player from "../Player/Player";
 import Senses from "../Senses/Senses";
@@ -17,6 +18,13 @@ import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
 import BalancingDebug from "./BalancingDebug";
+import MadnessDebug from "./MadnessDebug";
+
+// Title backdrop until house.glb has a TITLE_camera marker (prepare_final_house.py adds it on
+// the next export): the living room at the doll's eye level, from beside the armchair by the
+// arch towards the sofa and the far corner, the TV and its glow just out of the frame
+const TITLE_FALLBACK_POSITION = new THREE.Vector3(-1.6, 1.05, 1.15);
+const TITLE_FALLBACK_TARGET = new THREE.Vector3(-5.0, 1.0, 4.35);
 
 export default class World {
   experience: Experience;
@@ -27,6 +35,7 @@ export default class World {
   houseLights: HouseLights;
   floorVisibility: FloorVisibility;
   lightRooms: LightRooms;
+  private tvScreen: TvScreen;
   collisions: Collisions;
   acoustics: AcousticOcclusion;
   doors: Doors;
@@ -37,6 +46,7 @@ export default class World {
   gameAudio: GameAudio;
   sensesOverlay: SensesOverlay;
   private balancingDebug: BalancingDebug;
+  private madnessDebug: MadnessDebug;
   private acousticsFolder: FolderApi | null = null;
   private unsubscribeUsed: () => void;
   private unsubscribeMadness: () => void;
@@ -56,6 +66,7 @@ export default class World {
       (y) => this.floorVisibility.isVisibleAt(y),
       (y) => this.floorVisibility.floorAt(y)
     );
+    this.tvScreen = new TvScreen(this.house);
     this.collisions = new Collisions(this.house);
     this.lightRooms = new LightRooms(this.house, this.collisions);
     this.doors = new Doors(this.house);
@@ -99,6 +110,7 @@ export default class World {
       this.doors
     );
     this.setAcousticsDebug();
+    this.madnessDebug = new MadnessDebug(this.experience, this);
   }
 
   private setAcousticsDebug(): void {
@@ -147,6 +159,25 @@ export default class World {
         this.player.consumeHeldItem();
       }
     });
+  }
+
+  // Title backdrop: the empty living room. The nanny goes back to her spawn, out of the shot
+  // (after a victory she could be anywhere); the run's reset puts the rest back before the wake-up
+  public stageTitle(): void {
+    this.player.enabled = false;
+    this.nanny.reset();
+    // The title is the live scene, but trailLevel only follows the madness in play: the last run's
+    // trails would linger behind the menu
+    this.experience.renderer.dollVision.clearTrails();
+    const camera = this.experience.camera.instance;
+    const view = this.house.instance.getObjectByName("TITLE_camera");
+    if (view) {
+      view.getWorldPosition(camera.position);
+      view.getWorldQuaternion(camera.quaternion);
+    } else {
+      camera.position.copy(TITLE_FALLBACK_POSITION);
+      camera.lookAt(TITLE_FALLBACK_TARGET);
+    }
   }
 
   public reset(): void {
@@ -200,6 +231,7 @@ export default class World {
   }
 
   public destroy(): void {
+    this.madnessDebug.destroy();
     this.balancingDebug.destroy();
     this.acousticsFolder?.dispose();
     this.unsubscribeUsed();
@@ -210,6 +242,7 @@ export default class World {
     this.gameAudio.destroy();
     this.sensesOverlay.destroy();
     this.senses.destroy();
+    this.tvScreen.destroy();
     this.houseLights.destroy();
     this.floorVisibility.destroy();
     this.lightRooms.destroy();

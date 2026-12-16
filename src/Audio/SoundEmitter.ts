@@ -12,6 +12,9 @@ export default class SoundEmitter {
   private voices: THREE.PositionalAudio[] = [];
   private filters: BiquadFilterNode[] = [];
   private cutoffs: number[] = [];
+  private offsets: THREE.Vector3[] = [];
+  private panWidths: number[] = [];
+  private panned = new THREE.Vector3();
   private nextVoice = 0;
   private frequency = OPEN_FREQUENCY;
   private worldPosition = new THREE.Vector3();
@@ -37,6 +40,8 @@ export default class SoundEmitter {
       this.voices.push(voice);
       this.filters.push(filter);
       this.cutoffs.push(OPEN_FREQUENCY);
+      this.offsets.push(new THREE.Vector3());
+      this.panWidths.push(1);
     }
   }
 
@@ -51,7 +56,9 @@ export default class SoundEmitter {
     this.nextVoice = (index + 1) % this.voices.length;
     if (offset) this.offset.copy(offset);
     else this.offset.set(0, 0, 0);
-    voice.position.copy(this.offset);
+    this.offsets[index].copy(this.offset);
+    this.panWidths[index] = this.audio.getPanWidth(name);
+    this.placeVoice(index);
     if (this.cutoffs[index] !== cutoff) {
       this.cutoffs[index] = cutoff;
       const frequency = this.filters[index].frequency;
@@ -60,6 +67,20 @@ export default class SoundEmitter {
       frequency.setValueAtTime(Math.min(cutoff, this.frequency), now);
     }
     this.audio.playOn(voice, name, volume);
+  }
+
+  // Widened voices follow the listener's turns while they play
+  private placeVoice(index: number): void {
+    const voice = this.voices[index];
+    const offset = this.offsets[index];
+    const width = this.panWidths[index];
+    if (width === 1) {
+      voice.position.copy(offset);
+      return;
+    }
+    const position = this.object.localToWorld(this.panned.copy(offset));
+    this.audio.widenPan(position, width);
+    voice.position.copy(this.object.worldToLocal(position));
   }
 
   public stop(): void {
@@ -76,6 +97,12 @@ export default class SoundEmitter {
     forward: THREE.Vector3,
     rearFrequency: number | null
   ): void {
+    for (let index = 0; index < this.voices.length; index++) {
+      if (this.panWidths[index] !== 1 && this.voices[index].isPlaying) {
+        this.placeVoice(index);
+      }
+    }
+
     let frequency = OPEN_FREQUENCY;
 
     if (rearFrequency !== null) {

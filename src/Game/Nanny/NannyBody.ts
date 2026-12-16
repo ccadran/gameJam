@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import type { FolderApi } from "tweakpane";
-import Experience from "../../Experience/Experience";
+import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-export const NANNY_CLIPS = ["idle", "walk", "listen", "scream"] as const;
+export const NANNY_CLIPS = ["idle", "walk", "run", "listen", "scream"] as const;
 export type NannyClip = (typeof NANNY_CLIPS)[number];
 
 const LEAN_BONE = "mixamorigSpine";
@@ -23,6 +23,10 @@ export default class NannyBody {
     fade: 0.35,
     // Speed at which the walk clip's feet don't slide (Injured Walk, stride 0.75)
     walkSpeed: 0.65,
+    // Estimated from the jog's foot travel (Jog Forward), to check on the viewer's moving floor
+    runSpeed: 2.3,
+    // Above this speed she runs instead of walking
+    runFrom: 1.5,
     timeScale: 1,
   };
 
@@ -38,16 +42,22 @@ export default class NannyBody {
   private voiceForward = new THREE.Vector3(0, 0, -1);
   private twistBones: { bone: THREE.Object3D; share: number }[];
 
+  private screamTracks: {
+    bone: THREE.Object3D;
+    sample: THREE.QuaternionLinearInterpolant;
+    base: THREE.Quaternion;
+  }[] = [];
+  private screamRotation = new THREE.Quaternion();
+  private screamApplied = false;
+
   private leanQuaternion = new THREE.Quaternion();
   private parentQuaternion = new THREE.Quaternion();
   private parentInverse = new THREE.Quaternion();
   private instanceQuaternion = new THREE.Quaternion();
 
-  constructor() {
-    const experience = new Experience();
-    this.scene = experience.scene;
-
-    const gltf = experience.resources.getGLTF("nanny");
+  // Takes its scene and model from the caller so the clip viewer can run it outside the game
+  constructor(scene: THREE.Scene, gltf: GLTF) {
+    this.scene = scene;
     this.instance = gltf.scene;
     this.instance.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -81,6 +91,24 @@ export default class NannyBody {
       this.actions.set(name, this.mixer.clipAction(clip));
     }
 
+    // Keep the hips and legs on the locomotion clip while she screams.
+    const scream = this.actions.get("scream")!.getClip();
+    this.leanBone.traverse((bone) => {
+      const track = scream.tracks.find(
+        (t) => t.name === bone.name + ".quaternion"
+      );
+      if (!track) return;
+      this.screamTracks.push({
+        bone,
+        sample: new THREE.QuaternionLinearInterpolant(
+          track.times,
+          track.values,
+          4
+        ),
+        base: new THREE.Quaternion(),
+      });
+    });
+
     this.scene.add(this.instance);
   }
 
@@ -94,10 +122,16 @@ export default class NannyBody {
     });
     folder.addBinding(s, "timeScale", { min: 0, max: 3 });
     folder.addBinding(s, "walkSpeed", { min: 0.1, max: 3 });
+    folder.addBinding(s, "runSpeed", { min: 0.5, max: 5 });
+    folder.addBinding(s, "runFrom", { min: 0.5, max: 4 });
     folder.addBinding(s, "fade", { min: 0, max: 2 });
     folder
       .addButton({ title: "Replay clip" })
       .on("click", () => this.current?.reset());
+  }
+
+  public getLocomotionClip(speed: number): NannyClip {
+    return speed > this.settings.runFrom ? "run" : "walk";
   }
 
   // speed: metres per second actually walked, drives the walk cycle rate
@@ -106,12 +140,42 @@ export default class NannyBody {
     const action = this.actions.get(name)!;
     if (action !== this.current) this.play(action);
 
-    const rate =
-      name === "walk" && this.override === "auto"
-        ? speed / this.settings.walkSpeed
-        : 1;
+    const stride =
+      name === "walk"
+        ? this.settings.walkSpeed
+        : name === "run"
+          ? this.settings.runSpeed
+          : 0;
+    const rate = stride > 0 && this.override === "auto" ? speed / stride : 1;
     action.timeScale = rate * this.settings.timeScale;
+    // The mixer skips writes for unchanged tracks, including stationary bones.
+    if (this.screamApplied) {
+      for (const { bone, base } of this.screamTracks)
+        bone.quaternion.copy(base);
+      this.screamApplied = false;
+    }
     this.mixer.update(delta);
+  }
+
+  public applyScream(elapsed: number, duration: number): void {
+    if (this.override !== "auto" || duration <= 0) return;
+    const time =
+      (this.actions.get("scream")!.getClip().duration * elapsed) / duration;
+    const fade = Math.min(this.settings.fade, duration / 2);
+    const weight =
+      fade > 0
+        ? THREE.MathUtils.smoothstep(
+            Math.min(elapsed, duration - elapsed),
+            0,
+            fade
+          )
+        : 1;
+    for (const { bone, sample, base } of this.screamTracks) {
+      base.copy(bone.quaternion);
+      this.screamRotation.fromArray(sample.evaluate(time));
+      bone.quaternion.slerp(this.screamRotation, weight);
+    }
+    this.screamApplied = true;
   }
 
   private play(action: THREE.AnimationAction): void {
@@ -168,6 +232,7 @@ export default class NannyBody {
   public reset(): void {
     this.mixer.stopAllAction();
     this.current = null;
+    this.screamApplied = false;
   }
 
   public setHighlight(color: THREE.ColorRepresentation | null): void {

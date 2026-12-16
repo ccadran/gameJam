@@ -148,7 +148,10 @@ export default class LightsEditor {
     this.lightRooms = new LightRooms(this.house, this.collisions);
     this.doors = new Doors(this.house);
     this.player = new Player(this.collisions, this.house);
-    this.nanny = new NannyBody();
+    this.nanny = new NannyBody(
+      experience.scene,
+      experience.resources.getGLTF("nanny")
+    );
     this.houseLights.addDynamicCaster(this.nanny.instance, true);
     this.player.settings.bobHeight = 0;
     this.player.settings.bobSway = 0;

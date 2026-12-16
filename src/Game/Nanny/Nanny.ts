@@ -55,7 +55,7 @@ export default class Nanny extends EventEmitter<{
     height: 1.9,
     radius: 0.2,
     patrolSpeed: 0.7,
-    investigateSpeed: 1.4,
+    investigateSpeed: 3,
     turnSpeed: 160,
     // How fast her turning speed builds up and dies down, instead of snapping
     turnAcceleration: 5,
@@ -196,7 +196,10 @@ export default class Nanny extends EventEmitter<{
         );
       });
     this.searchedRooms = new Uint8Array(this.graph.rooms.length);
-    this.body = new NannyBody();
+    this.body = new NannyBody(
+      this.experience.scene,
+      this.experience.resources.getGLTF("nanny")
+    );
     this.object = this.body.instance;
     this.voice = new SoundEmitter(this.object);
     this.setSpawn(house);
@@ -275,9 +278,15 @@ export default class Nanny extends EventEmitter<{
     const scream = this.debugFolder.addFolder({ title: "Scream" });
     scream.addBinding(s, "screamMinInterval", { min: 1, max: 120 });
     scream.addBinding(s, "screamMaxInterval", { min: 1, max: 120 });
-    scream
-      .addButton({ title: "Scream now" })
-      .on("click", () => (this.nextScreamIn = 0));
+    scream.addButton({ title: "Scream now" }).on("click", () => {
+      if (
+        this.experience.game.phase !== "playing" ||
+        this.senses.ears.phase !== "idle"
+      )
+        return;
+      this.senses.ears.triggerScream();
+      this.scheduleScream();
+    });
 
     const animation = this.debugFolder.addFolder({ title: "Animation" });
     this.body.setDebug(animation);
@@ -766,8 +775,13 @@ export default class Nanny extends EventEmitter<{
       (this.state === "search" && this.pauseTime > 0)
     ) {
       clip = "listen";
-    } else if (stepping > WALKING_SPEED) clip = "walk";
+    } else if (stepping > WALKING_SPEED)
+      clip = this.body.getLocomotionClip(stepping);
     this.body.animate(clip, stepping, delta);
+    const ears = this.senses.ears;
+    if (ears.phase === "scream") {
+      this.body.applyScream(ears.screamElapsed, ears.screamDuration);
+    }
     this.body.setPose(
       this.position,
       this.yaw,

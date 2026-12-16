@@ -154,6 +154,19 @@ def set_doors_and_spawns():
     marker("ACOUSTIC_stairsUpper", (4.43, 5.57, 3.80))
 
 
+def set_title_camera():
+    # The title menu's backdrop: the living room at the doll's eye level, from beside the
+    # armchair by the arch towards the sofa and the far corner, the TV and its glow just out of
+    # the frame. An empty faces its local +Y, which the glTF exporter turns into three.js -Z,
+    # the camera's forward
+    eye, target = Vector((-1.6, -1.15, 1.05)), Vector((-5.0, -4.35, 1.0))
+    view = target - eye
+    camera = marker("TITLE_camera", eye)
+    camera.rotation_euler = (
+        math.atan2(view.z, view.xy.length), 0, math.atan2(-view.x, view.y)
+    )
+
+
 def set_upstairs():
     upper = OBJECTS["floor.001"]
     reverse_faces(upper)
@@ -384,6 +397,21 @@ def set_lights():
             lamp[key] = value
 
 
+def set_audio():
+    # Each sound (sounds.ts) plays from the centre of its object: the radio on the upstairs
+    # bedroom wardrobe, the wall clock and the living room TV (renamed by prepare_furniture())
+    for obj_name, sound_name in (
+        ("Radio", "radio"),
+        ("horlogeMural_decor", "clock"),
+        ("tele_decor", "tv"),
+    ):
+        obj = OBJECTS[obj_name]
+        corners = [obj.matrix_world @ Vector(v) for v in obj.bound_box]
+        sound = marker(f"AUDIO_{sound_name}", sum(corners, Vector()) / 8)
+        sound["sound"] = sound_name
+        sound["volume"] = 1.0
+
+
 def main():
     blend_path, glb_path = map(lambda arg: str(Path(arg).resolve()),
                                sys.argv[sys.argv.index("--") + 1:])
@@ -391,10 +419,12 @@ def main():
         raise ValueError("Choose a separate output .blend")
     clear_utility_doorway()
     set_doors_and_spawns()
+    set_title_camera()
     set_upstairs()
     set_cellar()
     prepare_furniture()
     set_lights()
+    set_audio()
     deduplicate_images()
     downscale_textures()
     bpy.context.view_layer.update()

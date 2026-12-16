@@ -5,6 +5,14 @@ const DYNAMIC_PREFIX = "COL_door_";
 const RESOLVE_PASSES = 3;
 const STEP_UP = 0.4;
 const MAX_DROP = 1;
+// A floor face whose normal leans more than ~8° is a slope (cos 8° ≈ 0.99)
+const FLAT_NORMAL_Y = 0.99;
+
+// Filled by getFloorHeight() for the caller that passes it (preallocated, no garbage)
+export interface FloorInfo {
+  // The face under the ray leans: the stairs' ramp (a flat landing is not a slope)
+  sloped: boolean;
+}
 
 interface Footprint {
   object: THREE.Object3D;
@@ -367,12 +375,21 @@ export default class Collisions {
     return true;
   }
 
-  public getFloorHeight(x: number, z: number, fromY: number): number | null {
+  // The FLOOR_ meshes have no transform in house.glb, so a face's own normal is its world one
+  public getFloorHeight(
+    x: number,
+    z: number,
+    fromY: number,
+    info?: FloorInfo
+  ): number | null {
     this.rayOrigin.set(x, fromY + STEP_UP, z);
     this.raycaster.set(this.rayOrigin, this.rayDirection);
     this.hits.length = 0;
     this.raycaster.intersectObjects(this.floors, false, this.hits);
 
-    return this.hits.length > 0 ? this.hits[0].point.y : null;
+    const hit = this.hits[0];
+    if (info)
+      info.sloped = hit?.face ? hit.face.normal.y < FLAT_NORMAL_Y : false;
+    return hit ? hit.point.y : null;
   }
 }
