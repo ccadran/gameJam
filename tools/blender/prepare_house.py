@@ -74,9 +74,6 @@ PORCH_FLOOR = ((5.4, -5.5), (7.5, -3.4))
 BED = (-4.6, 5.3)
 SPAWN_PLAYER = (-4.6, 4.2)
 SPAWN_NANNY = (2.4, -4.5)
-# Title backdrop: the living room at the doll's eye level, from the arch towards the far corner
-TITLE_CAMERA = (-1.4, -0.8, 1.05)
-TITLE_TARGET = (-4.5, -4.8)
 WAYPOINTS = {
     "living_01": (-3.1, -1.0),
     "living_02": (-3.1, -4.5),
@@ -701,7 +698,6 @@ def build():
     empty_object("SPAWN_wakeup", wakeup, col_markers, yaw_towards(wakeup, bedroom_door))
     empty_object("SPAWN_player", (*SPAWN_PLAYER, 0.0), col_markers, yaw_towards(SPAWN_PLAYER, bedroom_door))
     empty_object("SPAWN_nanny", (*SPAWN_NANNY, 0.0), col_markers)
-    empty_object("TITLE_camera", TITLE_CAMERA, col_markers, yaw_towards(TITLE_CAMERA, TITLE_TARGET))
 
     for name, (x, y) in WAYPOINTS.items():
         empty_object(f"WP_{name}", (x, y, 0.0), col_markers)

@@ -10,16 +10,17 @@ import Senses from "../Senses/Senses";
 import Nanny from "../Nanny/Nanny";
 import Doors from "../Interactables/Doors";
 import ExitZone from "../Interactables/ExitZone";
-
-// Title backdrop until house.glb has a TITLE_camera marker (prepare_house.py adds it on the next
-// export): the living room at the doll's eye level, from the arch towards the far corner
-const TITLE_FALLBACK_POSITION = new THREE.Vector3(-1.4, 1.05, 0.8);
-const TITLE_FALLBACK_TARGET = new THREE.Vector3(-4.5, 1.0, 4.8);
 import AcousticOcclusion from "../Audio/AcousticOcclusion";
 import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
 import BalancingDebug from "./BalancingDebug";
+
+// Title backdrop until house.glb has a TITLE_camera marker (prepare_final_house.py adds it on
+// the next export): the living room at the doll's eye level, from beside the armchair by the
+// arch towards the sofa and the far corner
+const TITLE_FALLBACK_POSITION = new THREE.Vector3(-1.6, 1.05, 1.15);
+const TITLE_FALLBACK_TARGET = new THREE.Vector3(-4.5, 1.0, 4.8);
 
 export default class World {
   experience: Experience;

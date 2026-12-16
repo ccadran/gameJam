@@ -95,7 +95,9 @@ export default class Game extends EventEmitter<{
 
   private onExitCanceled = (): void => {
     this.exitOverlayOpen = false;
-    this.skipTitleInput = true;
+    // Only the title reads the press on its next frame; in play the flag would stay up until the
+    // next title and eat its first frame
+    if (this.phase === "title") this.skipTitleInput = true;
     gsap.globalTimeline.resume();
     this.resume();
   };

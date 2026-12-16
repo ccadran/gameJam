@@ -153,6 +153,18 @@ def set_doors_and_spawns():
     marker("ACOUSTIC_stairsUpper", (4.43, 5.57, 3.80))
 
 
+def set_title_camera():
+    # The title menu's backdrop: the living room at the doll's eye level, from beside the
+    # armchair by the arch towards the sofa and the far corner. An empty faces its local +Y,
+    # which the glTF exporter turns into three.js -Z, the camera's forward
+    eye, target = Vector((-1.6, -1.15, 1.05)), Vector((-4.5, -4.8, 1.0))
+    view = target - eye
+    camera = marker("TITLE_camera", eye)
+    camera.rotation_euler = (
+        math.atan2(view.z, view.xy.length), 0, math.atan2(-view.x, view.y)
+    )
+
+
 def set_upstairs():
     upper = OBJECTS["floor.001"]
     reverse_faces(upper)
@@ -349,6 +361,7 @@ def main():
         raise ValueError("Choose a separate output .blend")
     clear_utility_doorway()
     set_doors_and_spawns()
+    set_title_camera()
     set_upstairs()
     set_cellar()
     prepare_furniture()
