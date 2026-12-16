@@ -60,20 +60,15 @@ export default class SensesOverlay extends EventEmitter<{
     flashFadeOut: 0.15,
     flashDarkness: 0.2,
     screamerBrightness: 0.6,
-    ghostOpacity: 0.4,
-    ghostDelay: 0.12,
-    ghostDrift: 4,
+    ghostOpacity: 0.75,
+    ghostDelay: 0.2,
+    ghostDrift: 12,
     breathingStrength: 0.55,
     breathingCalmRate: 0.25,
     breathingPanicRate: 1.1,
     madnessStrength: 0.9,
     madnessFlickerFrom: 0.7,
     shake: 6,
-    // A still from the screamer returns during the haunt and fades when the haunt ends.
-    thoughtOpacity: 0.55,
-    thoughtIntervalStart: 0.8,
-    thoughtIntervalEnd: 0.5,
-    thoughtDuration: 1.2,
   };
 
   public readonly preflashLook = {
@@ -102,7 +97,6 @@ export default class SensesOverlay extends EventEmitter<{
   private ghost: HTMLElement;
   private ghostImage: HTMLImageElement;
   private ghostPose = { frame: 0 };
-  private thought: HTMLElement;
   private eyeCover: EyeCoverOverlay;
   private views: Record<SenseName, SenseView>;
 
@@ -113,12 +107,6 @@ export default class SensesOverlay extends EventEmitter<{
   private breathingAmplitude = 0;
   private breathingOpacity = -1;
   private madnessOpacity = -1;
-  private thoughtTimer = 0;
-  private thoughtPulse = 0;
-  private thoughtOpacity = -1;
-  private wasHaunted = false;
-  // The haunt level of the running thought, kept when the haunt ends so its image fades out
-  private thoughtHaunt = 0;
 
   private unsubscribers: (() => void)[] = [];
   private debugFolder: FolderApi | null = null;
@@ -141,7 +129,6 @@ export default class SensesOverlay extends EventEmitter<{
     const flash = this.createScreamerSprite();
     const ghost = this.createScreamerSprite();
     const preflash = this.createScreamerSprite();
-    const thought = this.createScreamerSprite();
     this.preflash = preflash.frame;
     this.preflash.classList.add("screamer--preflash");
     this.preflash.hidden = true;
@@ -150,15 +137,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.ghostImage = ghost.image;
     this.flash = flash.frame;
     this.flashImage = flash.image;
-    this.thought = thought.frame;
-    thought.image.style.transform = SCREAMER_FRAMES[THOUGHT_FRAME];
-    screamers.append(
-      this.flashBackdrop,
-      this.preflash,
-      this.ghost,
-      this.flash,
-      this.thought
-    );
+    screamers.append(this.flashBackdrop, this.preflash, this.ghost, this.flash);
     this.views = {
       ears: this.createView("ears", senses.ears.cover),
       mouth: this.createView("mouth", senses.mouth.cover),
@@ -238,13 +217,6 @@ export default class SensesOverlay extends EventEmitter<{
     this.debugFolder.addBinding(s, "breathingPanicRate", { min: 0, max: 3 });
     this.debugFolder.addBinding(s, "madnessStrength", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "madnessFlickerFrom", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "thoughtOpacity", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "thoughtIntervalStart", {
-      min: 0.2,
-      max: 10,
-    });
-    this.debugFolder.addBinding(s, "thoughtIntervalEnd", { min: 0.2, max: 10 });
-    this.debugFolder.addBinding(s, "thoughtDuration", { min: 0.1, max: 5 });
     this.debugFolder
       .addBinding(s, "screamerBrightness", { min: 0.1, max: 1 })
       .on("change", () => this.applyScreamerBrightness());
@@ -261,7 +233,6 @@ export default class SensesOverlay extends EventEmitter<{
     this.root.classList.toggle("is-visible", visible);
     if (!visible) {
       this.clearScreamers();
-      this.clearThoughts();
     }
     if (phase !== "playing" && phase !== "paused") {
       this.hidePreflash();
@@ -378,7 +349,6 @@ export default class SensesOverlay extends EventEmitter<{
     const fadeOut = Math.min(s.flashFadeOut, s.flashDuration);
 
     this.clearScreamers();
-    this.clearThoughts();
     this.flashPose.frame = 0;
     this.ghostPose.frame = 0;
     this.updateFlashFrame();
@@ -516,47 +486,6 @@ export default class SensesOverlay extends EventEmitter<{
     this.updateSense(this.views.eyes);
     this.updateBreathing();
     this.updateMadness();
-    this.updateThoughts();
-  }
-
-  private updateThoughts(): void {
-    const s = this.settings;
-    const delta = this.time.delta;
-    const eyes = this.senses.eyes;
-
-    if (eyes.haunted && !this.wasHaunted)
-      this.thoughtTimer = s.thoughtIntervalStart;
-    this.wasHaunted = eyes.haunted;
-    if (eyes.haunted) this.thoughtHaunt = eyes.haunt;
-
-    if (eyes.haunted && !eyes.cover.covered && !this.screamerTimeline) {
-      this.thoughtTimer -= delta;
-      if (this.thoughtTimer <= 0) {
-        this.thoughtPulse = 1;
-        this.thoughtTimer =
-          s.thoughtIntervalStart +
-          (s.thoughtIntervalEnd - s.thoughtIntervalStart) * eyes.haunt;
-      }
-    }
-
-    if (this.thoughtPulse === 0 && this.thoughtOpacity === 0) return;
-    this.thoughtPulse = Math.max(
-      0,
-      this.thoughtPulse - delta / s.thoughtDuration
-    );
-    this.thoughtOpacity = this.writeOpacity(
-      this.thought,
-      this.thoughtPulse * this.thoughtHaunt * s.thoughtOpacity,
-      this.thoughtPulse === 0 ? -1 : this.thoughtOpacity
-    );
-  }
-
-  private clearThoughts(): void {
-    this.thought.style.opacity = "0";
-    this.thoughtPulse = 0;
-    this.thoughtOpacity = 0;
-    this.wasHaunted = false;
-    this.thoughtHaunt = 0;
   }
 
   private updateSense(view: SenseView): void {
@@ -643,7 +572,6 @@ export default class SensesOverlay extends EventEmitter<{
   public reset(): void {
     this.eyeCover.reset();
     this.clearScreamers();
-    this.clearThoughts();
     this.setShaking(false);
 
     for (const view of Object.values(this.views)) {
@@ -671,7 +599,6 @@ export default class SensesOverlay extends EventEmitter<{
     this.preflash.remove();
     this.ghost.remove();
     this.flash.remove();
-    this.thought.remove();
     this.debugFolder?.dispose();
   }
 }

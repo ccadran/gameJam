@@ -162,10 +162,6 @@ export default class MadnessDebug {
     flash.addBinding(overlay, "flashDuration", { min: 0.02, max: 1 });
     flash.addBinding(overlay, "flashFadeOut", { min: 0, max: 1 });
     flash.addBinding(overlay, "flashDarkness", { min: 0, max: 1 });
-    flash.addBinding(overlay, "thoughtOpacity", { min: 0, max: 1 });
-    flash.addBinding(overlay, "thoughtDuration", { min: 0.1, max: 5 });
-    flash.addBinding(overlay, "thoughtIntervalStart", { min: 0.2, max: 10 });
-    flash.addBinding(overlay, "thoughtIntervalEnd", { min: 0.2, max: 10 });
 
     const effects = folder.addFolder({ title: "Vision", expanded: false });
     effects.addBinding(vision, "edgeIntensity", { min: 0, max: 2 });
