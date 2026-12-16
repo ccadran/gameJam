@@ -32,6 +32,7 @@ LOOPS = {
     "ambience/title.ogg": 2.0,
     "ambience/fireplace.ogg": 1.0,
     "ambience/radio.ogg": 1.5,
+    "ambience/tv.ogg": 1.0,
     "ambience/clock.ogg": 0.05,
     "nanny/sing.ogg": 0.5,
     "doll/crying.ogg": 0.4,

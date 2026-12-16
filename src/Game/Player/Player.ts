@@ -5,6 +5,7 @@ import type { InputState } from "../../Input/InputState";
 import type Time from "../../Utils/Time";
 import EventEmitter from "../../Utils/EventEmitter";
 import type Collisions from "../World/Collisions";
+import type { FloorInfo } from "../World/Collisions";
 import type House from "../World/House";
 import type Usable from "./Usable";
 import CellarLadder from "./CellarLadder";
@@ -19,8 +20,15 @@ interface Grabbable {
   taken: boolean;
 }
 
+// Height climbed between two rungs of the cellar ladder: one rung step each
+const RUNG_SPACING = 0.35;
+
+export type StepSurface = "floor" | "stairs";
+
 export default class Player extends EventEmitter<{
   footstep: THREE.Vector3;
+  // a rung of the cellar ladder climbed (audio only: the nanny doesn't hear it)
+  rungStep: void;
   grabbed: { id: string };
   used: { targetId: string; itemId: string | null };
   // grab or use pressed with nothing to act on
@@ -60,6 +68,8 @@ export default class Player extends EventEmitter<{
   public enabled = true;
   public sneaking = false;
   public stepLoudness = 1;
+  // What the last footstep landed on: the stairs are the only sloped floor
+  public stepSurface: StepSurface = "floor";
   // 0–1, set by World from eyes.madness
   public madnessLevel = 0;
 
@@ -73,6 +83,8 @@ export default class Player extends EventEmitter<{
   private cellarLadder: CellarLadder | null;
 
   private stepDistance = 0;
+  private rungDistance = 0;
+  private floorInfo: FloorInfo = { sloped: false };
   private bobPhase = 0;
   private bobWeight = 0;
   private previousPosition = new THREE.Vector3();
@@ -188,8 +200,10 @@ export default class Player extends EventEmitter<{
     this.heldItem = null;
     this.sneaking = false;
     this.stepLoudness = 1;
+    this.stepSurface = "floor";
     this.madnessLevel = 0;
     this.stepDistance = 0;
+    this.rungDistance = 0;
     this.bobPhase = 0;
     this.bobWeight = 0;
     for (const grabbable of this.grabbables) {
@@ -245,6 +259,7 @@ export default class Player extends EventEmitter<{
     if (this.enabled) {
       const delta = this.time.delta;
       this.updateLook(delta);
+      const yBefore = this.position.y;
       const climbing = this.cellarLadder?.update(
         this.position,
         this.input.move,
@@ -254,7 +269,9 @@ export default class Player extends EventEmitter<{
       if (climbing) {
         this.bobWeight = 0;
         this.stepDistance = 0;
+        this.updateRungSteps(Math.abs(this.position.y - yBefore));
       } else {
+        this.rungDistance = 0;
         this.updateBody(delta);
       }
       this.syncCamera();
@@ -292,7 +309,8 @@ export default class Player extends EventEmitter<{
     const floor = this.collisions.getFloorHeight(
       this.position.x,
       this.position.z,
-      this.position.y
+      this.position.y,
+      this.floorInfo
     );
     if (floor !== null) this.position.y = floor;
 
@@ -306,8 +324,17 @@ export default class Player extends EventEmitter<{
       this.stepDistance -= s.stepLength;
       this.footstepPosition.copy(this.position);
       this.stepLoudness = this.sneaking ? s.sneakLoudness : 1;
+      this.stepSurface = this.floorInfo.sloped ? "stairs" : "floor";
       this.trigger("footstep", this.footstepPosition);
     }
+  }
+
+  private updateRungSteps(climbed: number): void {
+    this.rungDistance += climbed;
+    if (this.rungDistance < RUNG_SPACING) return;
+
+    this.rungDistance -= RUNG_SPACING;
+    this.trigger("rungStep");
   }
 
   // The phase advances with the distance actually walked, so the lowest point

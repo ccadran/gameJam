@@ -78,7 +78,7 @@ const sounds = [
     name: "titleAmbience",
     files: ["/sounds/ambience/title.ogg"],
     bus: "ambience",
-    volume: 0.6,
+    volume: 1.2,
     loop: true,
   },
   {
@@ -98,6 +98,15 @@ const sounds = [
     loop: true,
     refDistance: 0.5,
     maxDistance: 3,
+  },
+  {
+    name: "tv",
+    files: ["/sounds/ambience/tv.ogg"],
+    bus: "ambience",
+    volume: 0.5,
+    loop: true,
+    refDistance: 0.5,
+    maxDistance: 2,
   },
   {
     name: "clock",
@@ -122,6 +131,30 @@ const sounds = [
       "/sounds/doll/step_01.ogg",
       "/sounds/doll/step_02.ogg",
       "/sounds/doll/step_03.ogg",
+    ],
+    bus: "sfx",
+    volume: 0.235,
+    pitchVariation: 0.1,
+  },
+  {
+    // The doll's steps on the cellar's concrete floor
+    name: "dollStepCellar",
+    files: [
+      "/sounds/doll/cellar_step_01.ogg",
+      "/sounds/doll/cellar_step_02.ogg",
+      "/sounds/doll/cellar_step_03.ogg",
+    ],
+    bus: "sfx",
+    volume: 0.235,
+    pitchVariation: 0.1,
+  },
+  {
+    // The doll's steps on the main stairs, and each rung of the cellar ladder
+    name: "dollStepStairs",
+    files: [
+      "/sounds/doll/stairs_step_01.ogg",
+      "/sounds/doll/stairs_step_02.ogg",
+      "/sounds/doll/stairs_step_03.ogg",
     ],
     bus: "sfx",
     volume: 0.235,
@@ -191,6 +224,20 @@ const sounds = [
     files: ["/sounds/game/clickui.ogg"],
     bus: "ui",
     volume: 0.2,
+  },
+  {
+    // Title menu: the selection moves (stick or mouse hover)
+    name: "menuHover",
+    files: ["/sounds/game/menu_hover.ogg"],
+    bus: "ui",
+    volume: 1.2,
+  },
+  {
+    // Title menu: Play confirmed, over the fade to black
+    name: "menuPlay",
+    files: ["/sounds/game/menu_play.ogg"],
+    bus: "ui",
+    volume: 0.7,
   },
   {
     name: "keyPickup",
