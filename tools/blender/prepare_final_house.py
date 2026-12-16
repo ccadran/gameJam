@@ -155,9 +155,10 @@ def set_doors_and_spawns():
 
 def set_title_camera():
     # The title menu's backdrop: the living room at the doll's eye level, from beside the
-    # armchair by the arch towards the sofa and the far corner. An empty faces its local +Y,
-    # which the glTF exporter turns into three.js -Z, the camera's forward
-    eye, target = Vector((-1.6, -1.15, 1.05)), Vector((-4.5, -4.8, 1.0))
+    # armchair by the arch towards the sofa and the far corner, the TV and its glow just out of
+    # the frame. An empty faces its local +Y, which the glTF exporter turns into three.js -Z,
+    # the camera's forward
+    eye, target = Vector((-1.6, -1.15, 1.05)), Vector((-5.0, -4.35, 1.0))
     view = target - eye
     camera = marker("TITLE_camera", eye)
     camera.rotation_euler = (
