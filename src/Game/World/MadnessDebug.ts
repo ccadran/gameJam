@@ -141,6 +141,12 @@ export default class MadnessDebug {
       max: 80,
       step: 1,
     });
+    preflashes.addBinding(look, "minDistance", {
+      label: "Min distance between (%)",
+      min: 0,
+      max: 100,
+      step: 1,
+    });
     preflashes.addBinding(look, "margin", {
       label: "Screen margin (%)",
       min: 0,
