@@ -255,7 +255,12 @@ export default class ScreamerLayer {
     layer.addBinding(look, "decay", { min: 0.5, max: 0.98, step: 0.005 });
     layer.addBinding(look, "softness", { min: 0, max: 6, step: 0.1 });
     layer.addBinding(look, "coldShift", { min: 0, max: 1 });
-    layer.addBinding(look, "brightness", { min: 0.1, max: 2 });
+    layer.addBinding(look, "brightness", {
+      label: "nanny brightness",
+      min: 0.02,
+      max: 1.5,
+      step: 0.01,
+    });
   }
 
   public resize(width: number, height: number): void {
