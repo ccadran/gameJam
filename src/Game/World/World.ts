@@ -4,6 +4,7 @@ import * as THREE from "three";
 import Environment from "./Environment";
 import House from "./House";
 import HouseLights from "./HouseLights";
+import FloorVisibility from "./FloorVisibility";
 import Collisions from "./Collisions";
 import Player from "../Player/Player";
 import Senses from "../Senses/Senses";
@@ -23,6 +24,7 @@ export default class World {
   environment: Environment;
   house: House;
   houseLights: HouseLights;
+  floorVisibility: FloorVisibility;
   collisions: Collisions;
   acoustics: AcousticOcclusion;
   doors: Doors;
@@ -47,6 +49,8 @@ export default class World {
       this.house,
       this.environment.lights.ambientLight
     );
+    this.floorVisibility = new FloorVisibility(this.house);
+    this.houseLights.setVisibility((y) => this.floorVisibility.isVisibleAt(y));
     this.collisions = new Collisions(this.house);
     this.doors = new Doors(this.house);
     this.acoustics = new AcousticOcclusion(
@@ -65,6 +69,7 @@ export default class World {
       this.senses,
       this.acoustics
     );
+    this.setDynamicCasters();
     this.sensesOverlay = new SensesOverlay(this.senses);
     this.gameAudio = new GameAudio(
       this.player,
@@ -149,6 +154,22 @@ export default class World {
     this.sensesOverlay.reset();
   }
 
+  private setDynamicCasters(): void {
+    this.houseLights.addDynamicCaster(this.nanny.object, true);
+    for (const door of this.doors.doors) {
+      this.houseLights.addDynamicCaster(door.instance);
+    }
+    for (const key of this.house.findByPrefix("KEY_")) {
+      this.houseLights.addDynamicCaster(key);
+    }
+  }
+
+  // Runs in every phase: the title, wake-up and death views need the right floors and lights too
+  public updateView(): void {
+    this.floorVisibility.update();
+    this.houseLights.updateView();
+  }
+
   public update(): void {
     this.collisions.update();
     this.acoustics.update(
@@ -184,6 +205,7 @@ export default class World {
     this.sensesOverlay.destroy();
     this.senses.destroy();
     this.houseLights.destroy();
+    this.floorVisibility.destroy();
     this.house.destroy();
     this.environment.destroy();
   }

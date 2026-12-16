@@ -5,11 +5,36 @@ import type { FolderApi } from "tweakpane";
 
 export type HouseLight = {
   id: string;
+  // Holds the lamp's settings; only shadow casters are rendered as is, the others lend them to
+  // a pooled light while they matter for the view
   instance: THREE.PointLight;
   intensity: number;
   flicker: boolean;
   flickerFactor: number;
   nextFlickerIn: number;
+  muted: boolean;
+};
+
+type PoolSlot = {
+  light: THREE.PointLight;
+  // Index in `lights`, -1 when free
+  source: number;
+  weight: number;
+};
+
+const POOL_SIZE = 16;
+const VIEW_DEPTH = 5;
+const CASTER_RADIUS = 1.5;
+
+type DynamicCaster = {
+  object: THREE.Object3D;
+  // Animated without moving (a skinned body): counts as moving whenever it is in range
+  animated: boolean;
+  matrix: Float32Array;
+  visible: boolean;
+  moved: boolean;
+  position: THREE.Vector3;
+  previous: THREE.Vector3;
 };
 
 export default class HouseLights {
@@ -23,7 +48,27 @@ export default class HouseLights {
     minFlicker: 0.05,
     shadowMapSize: 256,
     shadowBias: -0.005,
+    pooling: true,
+    poolReach: 4,
+    poolFade: 0.25,
+    shadowReach: 4,
+    staticShadows: true,
   };
+  private casters: DynamicCaster[] = [];
+  private shadowsDirty = true;
+  private pool: PoolSlot[] = [];
+  private scores: Float32Array = new Float32Array(0);
+  private ranked: number[] = [];
+  private wanted: Uint8Array = new Uint8Array(0);
+  private readonly byScore = (a: number, b: number) =>
+    this.scores[b] - this.scores[a];
+  private readonly viewer = new THREE.Vector3();
+  private readonly viewDirection = new THREE.Vector3();
+  private readonly viewSegment = new THREE.Line3();
+  private readonly closest = new THREE.Vector3();
+  private readonly lampPosition = new THREE.Vector3();
+  private isVisibleAt: (y: number) => boolean = () => true;
+  public stats = { pooled: 0, rendered: 0 };
   private debugFolder: FolderApi | null = null;
 
   constructor(house: House, ambientLight: THREE.AmbientLight) {
@@ -32,6 +77,7 @@ export default class HouseLights {
     this.ambientLight = ambientLight;
 
     this.setLights();
+    this.setPool();
     this.setShadowReceivers();
     this.setDebug();
   }
@@ -61,8 +107,44 @@ export default class HouseLights {
         flicker: Boolean(data.flicker),
         flickerFactor: 1,
         nextFlickerIn: 0,
+        muted: false,
       });
     }
+  }
+
+  // Every point light costs every lit pixel, wherever it is: a fixed number of real lights (the
+  // count is part of the shader key) take the settings of the lamps that light the view
+  private setPool(): void {
+    for (let i = 0; i < POOL_SIZE; i++) {
+      const light = new THREE.PointLight("#ffffff", 0, 1);
+      light.castShadow = false;
+      this.house.instance.add(light);
+      this.pool.push({ light, source: -1, weight: 0 });
+    }
+    this.scores = new Float32Array(this.lights.length);
+    this.wanted = new Uint8Array(this.lights.length);
+    this.ranked = this.lights.map((_, index) => index);
+  }
+
+  // The house is static: a shadow map is only redrawn when one of these moves within its range
+  public addDynamicCaster(object: THREE.Object3D, animated = false): void {
+    this.casters.push({
+      object,
+      animated,
+      matrix: new Float32Array(16),
+      visible: object.visible,
+      moved: true,
+      position: object.getWorldPosition(new THREE.Vector3()),
+      previous: new THREE.Vector3(),
+    });
+  }
+
+  public invalidateShadows(): void {
+    this.shadowsDirty = true;
+  }
+
+  public setVisibility(isVisibleAt: (y: number) => boolean): void {
+    this.isVisibleAt = isVisibleAt;
   }
 
   public setDistance(light: HouseLight, distance: number): void {
@@ -115,6 +197,156 @@ export default class HouseLights {
     }
   }
 
+  public updateView(snap = false): void {
+    const camera = this.experience.camera.active;
+    camera.getWorldPosition(this.viewer);
+    camera.getWorldDirection(this.viewDirection);
+    // What the view sees most: lamps near this segment light it, more than lamps behind the camera
+    this.viewSegment.start.copy(this.viewer);
+    this.viewSegment.end
+      .copy(this.viewer)
+      .addScaledVector(this.viewDirection, VIEW_DEPTH);
+    const s = this.settings;
+    const step = snap
+      ? 1
+      : this.experience.time.delta / Math.max(s.poolFade, 0.001);
+    let pooled = 0;
+    this.updateCasters();
+
+    for (let i = 0; i < this.lights.length; i++) {
+      const lamp = this.lights[i];
+      const instance = lamp.instance;
+      instance.getWorldPosition(this.lampPosition);
+      const visibleFloor = this.isVisibleAt(this.lampPosition.y);
+      const pooledLamp = s.pooling && !instance.castShadow;
+      instance.visible = !pooledLamp && !lamp.muted;
+      this.wanted[i] = 0;
+      this.scores[i] = 0;
+
+      if (instance.castShadow) this.updateShadow(instance, visibleFloor);
+      // Lamps on hidden floors stay candidates: without shadows their light goes through floors
+      if (!pooledLamp || lamp.muted || lamp.intensity <= 0) continue;
+      pooled++;
+      const range = (instance.distance || 20) + s.poolReach;
+      this.viewSegment.closestPointToPoint(
+        this.lampPosition,
+        true,
+        this.closest
+      );
+      const d = this.lampPosition.distanceTo(this.closest);
+      if (d >= range) continue;
+      const x = d / range;
+      this.scores[i] =
+        (lamp.intensity * (1 - x * x * x * x) ** 2) / Math.max(1, d * d);
+    }
+
+    this.ranked.sort(this.byScore);
+    const count = Math.min(this.pool.length, this.ranked.length);
+    for (let r = 0; r < count; r++) {
+      const index = this.ranked[r];
+      if (this.scores[index] > 0) this.wanted[index] = 1;
+    }
+
+    for (const slot of this.pool) {
+      if (slot.source >= 0 && this.wanted[slot.source]) {
+        this.wanted[slot.source] = 2;
+        slot.weight = Math.min(1, slot.weight + step);
+      } else {
+        slot.weight = Math.max(0, slot.weight - step);
+        if (slot.weight === 0) slot.source = -1;
+      }
+    }
+    for (let i = 0; i < this.lights.length; i++) {
+      if (this.wanted[i] !== 1) continue;
+      for (const slot of this.pool) {
+        if (slot.source !== -1) continue;
+        slot.source = i;
+        slot.weight = step;
+        break;
+      }
+    }
+
+    let rendered = 0;
+    for (const slot of this.pool) {
+      if (slot.source < 0) {
+        slot.light.intensity = 0;
+        continue;
+      }
+      rendered++;
+      const source = this.lights[slot.source].instance;
+      source.getWorldPosition(slot.light.position);
+      this.house.instance.worldToLocal(slot.light.position);
+      slot.light.color.copy(source.color);
+      slot.light.distance = source.distance;
+      slot.light.decay = source.decay;
+      slot.light.intensity = source.intensity * slot.weight;
+    }
+    this.stats.pooled = pooled;
+    this.stats.rendered = rendered;
+    this.shadowsDirty = false;
+  }
+
+  // A shadow map renders the scene 6 times: redraw it only when it can change (a caster moved in
+  // range, or the lamp's floor comes back into view), and only while the view can see its effect
+  private updateShadow(light: THREE.PointLight, visibleFloor: boolean): void {
+    const shadow = light.shadow;
+    if (!this.settings.staticShadows) {
+      shadow.autoUpdate = true;
+      return;
+    }
+    if (shadow.autoUpdate) {
+      shadow.autoUpdate = false;
+      shadow.needsUpdate = true;
+    }
+    const reach = (light.distance || 10) + this.settings.shadowReach;
+    const watched =
+      visibleFloor &&
+      this.lampPosition.distanceToSquared(this.viewer) < reach * reach;
+    if (!watched) {
+      light.userData.shadowStale = true;
+      return;
+    }
+    if (
+      this.shadowsDirty ||
+      light.userData.shadowStale ||
+      this.castersMoved(light)
+    ) {
+      shadow.needsUpdate = true;
+      light.userData.shadowStale = false;
+    }
+  }
+
+  private updateCasters(): void {
+    for (const caster of this.casters) {
+      const object = caster.object;
+      const elements = object.matrixWorld.elements;
+      let changed = caster.visible !== object.visible;
+      for (let i = 0; i < 16 && !changed; i++) {
+        changed = caster.matrix[i] !== elements[i];
+      }
+      caster.matrix.set(elements);
+      caster.visible = object.visible;
+      caster.previous.copy(caster.position);
+      object.getWorldPosition(caster.position);
+      caster.moved = changed || caster.animated;
+    }
+  }
+
+  private castersMoved(light: THREE.PointLight): boolean {
+    const range = (light.distance || 10) + CASTER_RADIUS;
+    const range2 = range * range;
+    for (const caster of this.casters) {
+      if (!caster.moved) continue;
+      if (
+        caster.position.distanceToSquared(this.lampPosition) < range2 ||
+        caster.previous.distanceToSquared(this.lampPosition) < range2
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private setDebug(): void {
     const ui = this.experience.debug.ui;
     if (!ui) return;
@@ -134,6 +366,15 @@ export default class HouseLights {
     flicker.addBinding(this.settings, "flickerRate", { min: 0.5, max: 30 });
     flicker.addBinding(this.settings, "outageChance", { min: 0, max: 1 });
     flicker.addBinding(this.settings, "minFlicker", { min: 0, max: 1 });
+
+    const pool = this.debugFolder.addFolder({ title: "Pool", expanded: false });
+    pool.addBinding(this.settings, "pooling");
+    pool.addBinding(this.settings, "poolReach", { min: 0, max: 15 });
+    pool.addBinding(this.settings, "poolFade", { min: 0, max: 2 });
+    pool.addBinding(this.settings, "shadowReach", { min: 0, max: 30 });
+    pool.addBinding(this.settings, "staticShadows");
+    pool.addBinding(this.stats, "pooled", { readonly: true });
+    pool.addBinding(this.stats, "rendered", { readonly: true });
 
     const shadows = this.debugFolder.addFolder({ title: "Shadows" });
     shadows
@@ -163,6 +404,7 @@ export default class HouseLights {
 
   private reconfigureShadows(): void {
     for (const light of this.lights) this.configureShadow(light.instance);
+    this.invalidateShadows();
   }
 
   public destroy(): void {
@@ -171,6 +413,11 @@ export default class HouseLights {
       light.instance.removeFromParent();
       light.instance.dispose();
     }
+    for (const slot of this.pool) {
+      slot.light.removeFromParent();
+      slot.light.dispose();
+    }
     this.lights = [];
+    this.pool = [];
   }
 }

@@ -6,6 +6,7 @@ and .glb paths after --. The input file is kept as delivered by the art team.
 import hashlib
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 import bmesh
@@ -317,6 +318,57 @@ def deduplicate_images():
             bpy.data.images.remove(image)
 
 
+# Largest dimension of the objects using a texture (m) -> its maximum size (px). The props' 2048 px
+# atlases cost 16 MB of GPU memory each once decoded, for detail a 1.1 m tall doll can't see
+TEXTURE_LIMITS = ((0.5, 512), (2.5, 1024))
+# Seen in the doll's hand, right in front of the camera
+TEXTURE_CLOSE_UPS = ("KEY_",)
+IMAGE_EXTENSIONS = {"WEBP": "webp", "JPEG": "jpg", "PNG": "png"}
+
+
+def texture_limit(users):
+    if any(obj.name.startswith(TEXTURE_CLOSE_UPS) for obj in users):
+        return 1024
+    size = max(max(obj.dimensions) for obj in users)
+    for max_size, limit in TEXTURE_LIMITS:
+        if size <= max_size:
+            return limit
+    return None
+
+
+def downscale_textures():
+    users = {}
+    for obj in OBJECTS:
+        if obj.type != "MESH":
+            continue
+        for slot in obj.material_slots:
+            if not slot.material or not slot.material.use_nodes:
+                continue
+            for node in slot.material.node_tree.nodes:
+                if node.type == "TEX_IMAGE" and node.image:
+                    users.setdefault(node.image.name, set()).add(obj)
+    folder = Path(tempfile.mkdtemp())
+    for name, objects in users.items():
+        image = bpy.data.images[name]
+        limit = texture_limit(objects)
+        extension = IMAGE_EXTENSIONS.get(image.file_format)
+        width, height = image.size
+        if limit is None or extension is None or max(width, height) <= limit:
+            continue
+        scale = limit / max(width, height)
+        image.scale(max(1, round(width * scale)), max(1, round(height * scale)))
+        # Packing a scaled image would store it as PNG, several times heavier than the source
+        path = folder / f"{len(list(folder.iterdir()))}.{extension}"
+        image.save(filepath=str(path), quality=90)
+        resized = bpy.data.images.load(str(path))
+        resized.colorspace_settings.name = image.colorspace_settings.name
+        resized.alpha_mode = image.alpha_mode
+        image.user_remap(resized)
+        bpy.data.images.remove(image)
+        resized.name = name
+        resized.pack()
+
+
 def set_lights():
     for obj in MARKERS.objects:
         if obj.name.startswith("LIGHT_"):
@@ -344,6 +396,7 @@ def main():
     prepare_furniture()
     set_lights()
     deduplicate_images()
+    downscale_textures()
     bpy.context.view_layer.update()
     OBJECTS["CEILING_house"].hide_set(False)
     bpy.ops.file.pack_all()
