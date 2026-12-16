@@ -260,7 +260,7 @@ export default class DollVision {
   // the pass is off. The damp is tuned for 60 fps and rescaled to the frame's length, so the
   // trails last as long whatever the framerate
   public trailLevel = 0;
-  public trailSettings = { maxDamp: 0.993, curve: 0.35 };
+  public trailSettings = { enabled: false, maxDamp: 0.993, curve: 0.35 };
   public edgeIntensity = 1.2;
   // Debug only: forces the level over whatever gameplay sets, to test the trails at will
   private trailOverride = { enabled: false, level: 0.5 };
@@ -430,6 +430,7 @@ export default class DollVision {
       min: 0,
       max: 1,
     });
+    trails.addBinding(this.trailSettings, "enabled");
     trails.addBinding(this.trailOverride, "enabled", { label: "override" });
     trails.addBinding(this.trailOverride, "level", {
       label: "override level",
@@ -466,7 +467,7 @@ export default class DollVision {
     const level = this.trailOverride.enabled
       ? this.trailOverride.level
       : this.trailLevel;
-    if (level <= 0.001) {
+    if (!this.trailSettings.enabled || level <= 0.001) {
       this.trailsOn = false;
       return;
     }
