@@ -7,6 +7,7 @@ import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
 import Screens from "../UI/Screens";
+import TitleMenu from "../UI/TitleMenu";
 import World from "./World/World";
 import WakeUpSequence from "./Sequences/WakeUpSequence";
 import DeathSequence from "./Sequences/DeathSequence";
@@ -15,6 +16,9 @@ export type GamePhase =
   "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying" | "victory";
 
 export type DeathCause = "caught" | "madness";
+
+const TITLE_FADE_IN = 2;
+const TITLE_FADE_OUT = 1.4;
 
 export default class Game extends EventEmitter<{
   phase: { from: GamePhase; to: GamePhase };
@@ -29,7 +33,14 @@ export default class Game extends EventEmitter<{
   private world: World | null = null;
   private wakeUp: WakeUpSequence | null = null;
   private death: DeathSequence | null = null;
+  private leavingTitle = false;
+  private titleMenu: TitleMenu;
+  // The X that cancels the exit overlay also reaches the input on the next frame: it must not
+  // confirm the selected title menu item
+  private skipTitleInput = false;
   private unsubscribeReady: () => void;
+  private unsubscribeMenuSelect: () => void;
+  private unsubscribeMenuNavigate: () => void;
   private debugFolder: FolderApi | null = null;
   private exitOverlayOpen = false;
 
@@ -38,6 +49,13 @@ export default class Game extends EventEmitter<{
     const experience = new Experience();
     this.input = experience.input.state;
     this.audio = experience.audio;
+    this.titleMenu = new TitleMenu();
+    this.unsubscribeMenuSelect = this.titleMenu.on("selected", () =>
+      this.audio.play("menuHover")
+    );
+    this.unsubscribeMenuNavigate = this.titleMenu.on("navigated", () =>
+      this.audio.play("clickUi")
+    );
     this.screens.setVeil(1);
     this.setExitOverlay();
 
@@ -77,6 +95,7 @@ export default class Game extends EventEmitter<{
 
   private onExitCanceled = (): void => {
     this.exitOverlayOpen = false;
+    this.skipTitleInput = true;
     gsap.globalTimeline.resume();
     this.resume();
   };
@@ -124,19 +143,27 @@ export default class Game extends EventEmitter<{
 
   private showTitle(): void {
     this.screens.setVeil(1);
+    this.world?.stageTitle();
+    this.titleMenu.reset();
     this.screens.show("title");
+    this.screens.fade(0, TITLE_FADE_IN);
     this.setPhase("title");
   }
 
+  // Play: the menu and the living room fade to black, then the usual wake-up
   private startRun(): void {
+    this.leavingTitle = true;
+    this.audio.play("menuPlay");
     this.screens.show(null);
-    this.screens.setVeil(1);
-    this.playWakeUp();
+    this.screens
+      .fade(1, TITLE_FADE_OUT)
+      .eventCallback("onComplete", () => this.playWakeUp());
   }
 
   private playWakeUp(): void {
     if (!this.world || !this.wakeUp) return;
 
+    this.leavingTitle = false;
     this.reset();
     this.world.player.enabled = false;
     this.setPhase("wakeUp");
@@ -193,7 +220,10 @@ export default class Game extends EventEmitter<{
 
     switch (this.phase) {
       case "title":
-        if (this.anyButtonPressed()) this.startRun();
+        if (this.skipTitleInput) this.skipTitleInput = false;
+        else if (!this.leavingTitle && this.titleMenu.update() === "play") {
+          this.startRun();
+        }
         break;
       case "victory":
         if (this.anyButtonPressed()) this.showTitle();
@@ -211,6 +241,9 @@ export default class Game extends EventEmitter<{
     this.wakeUp?.stop();
     this.death?.stop();
     this.screens.destroy();
+    this.unsubscribeMenuSelect();
+    this.unsubscribeMenuNavigate();
+    this.titleMenu.destroy();
     this.debugFolder?.dispose();
     this.world?.destroy();
     this.world = null;

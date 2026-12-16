@@ -10,6 +10,11 @@ import Senses from "../Senses/Senses";
 import Nanny from "../Nanny/Nanny";
 import Doors from "../Interactables/Doors";
 import ExitZone from "../Interactables/ExitZone";
+
+// Title backdrop until house.glb has a TITLE_camera marker (prepare_house.py adds it on the next
+// export): the living room at the doll's eye level, from the arch towards the far corner
+const TITLE_FALLBACK_POSITION = new THREE.Vector3(-1.4, 1.05, 0.8);
+const TITLE_FALLBACK_TARGET = new THREE.Vector3(-4.5, 1.0, 4.8);
 import AcousticOcclusion from "../Audio/AcousticOcclusion";
 import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
@@ -136,6 +141,25 @@ export default class World {
         this.player.consumeHeldItem();
       }
     });
+  }
+
+  // Title backdrop: the empty living room. The nanny goes back to her spawn, out of the shot
+  // (after a victory she could be anywhere); the run's reset puts the rest back before the wake-up
+  public stageTitle(): void {
+    this.player.enabled = false;
+    this.nanny.reset();
+    // The title is the live scene, but trailLevel only follows the madness in play: the last run's
+    // trails would linger behind the menu
+    this.experience.renderer.dollVision.clearTrails();
+    const camera = this.experience.camera.instance;
+    const view = this.house.instance.getObjectByName("TITLE_camera");
+    if (view) {
+      view.getWorldPosition(camera.position);
+      view.getWorldQuaternion(camera.quaternion);
+    } else {
+      camera.position.copy(TITLE_FALLBACK_POSITION);
+      camera.lookAt(TITLE_FALLBACK_TARGET);
+    }
   }
 
   public reset(): void {

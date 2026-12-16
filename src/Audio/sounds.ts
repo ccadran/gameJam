@@ -78,7 +78,7 @@ const sounds = [
     name: "titleAmbience",
     files: ["/sounds/ambience/title.ogg"],
     bus: "ambience",
-    volume: 0.6,
+    volume: 1.2,
     loop: true,
   },
   {
@@ -191,6 +191,20 @@ const sounds = [
     files: ["/sounds/game/clickui.ogg"],
     bus: "ui",
     volume: 0.2,
+  },
+  {
+    // Title menu: the selection moves (stick or mouse hover)
+    name: "menuHover",
+    files: ["/sounds/game/menu_hover.ogg"],
+    bus: "ui",
+    volume: 1.2,
+  },
+  {
+    // Title menu: Play confirmed, over the fade to black
+    name: "menuPlay",
+    files: ["/sounds/game/menu_play.ogg"],
+    bus: "ui",
+    volume: 0.7,
   },
   {
     name: "keyPickup",
