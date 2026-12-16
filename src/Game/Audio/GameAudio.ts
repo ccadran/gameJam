@@ -16,6 +16,26 @@ import type AcousticOcclusion from "./AcousticOcclusion";
 import type SensesOverlay from "../../UI/SensesOverlay";
 
 const MARKER_PREFIX = "AUDIO_";
+// Sounds placed in code until house.glb has their AUDIO_ markers (prepare_final_house.py adds
+// them on the next export), each at the centre of its object
+const FALLBACK_MARKERS: readonly {
+  name: string;
+  sound: SoundName;
+  position: THREE.Vector3;
+}[] = [
+  // The radio on the upstairs bedroom wardrobe
+  {
+    name: "AUDIO_radio",
+    sound: "radio",
+    position: new THREE.Vector3(-5.1, 5.22, -0.49),
+  },
+  // The wall clock on the ground floor (horlogeMural)
+  {
+    name: "AUDIO_clock",
+    sound: "clock",
+    position: new THREE.Vector3(-5.34, 1.85, 4.43),
+  },
+];
 const OPEN_CUTOFF = 20000;
 const SONG_REAR_CUTOFF = 3600;
 const SONG_REAR_LEVEL = 0.5;
@@ -206,7 +226,14 @@ export default class GameAudio {
   }
 
   private setMarkerLoops(house: House): void {
-    for (const marker of house.findByPrefix(MARKER_PREFIX)) {
+    const markers = house.findByPrefix(MARKER_PREFIX);
+    for (const fallback of FALLBACK_MARKERS) {
+      if (!markers.some((marker) => marker.name.startsWith(fallback.name))) {
+        markers.push(this.createFallbackMarker(house, fallback));
+      }
+    }
+
+    for (const marker of markers) {
       const { sound, volume } = marker.userData;
       if (typeof sound !== "string" || !this.audio.has(sound)) {
         console.warn(`${marker.name}: unknown sound "${sound}"`);
@@ -236,6 +263,18 @@ export default class GameAudio {
     }
   }
 
+  private createFallbackMarker(
+    house: House,
+    fallback: (typeof FALLBACK_MARKERS)[number]
+  ): THREE.Object3D {
+    const marker = new THREE.Object3D();
+    marker.name = fallback.name;
+    marker.position.copy(fallback.position);
+    marker.userData = { sound: fallback.sound, volume: 1 };
+    house.instance.add(marker);
+    return marker;
+  }
+
   private rollRinger(ringer: MarkerRinger): void {
     const { intervalMin, intervalMax } = ringer;
     ringer.nextIn = intervalMin + Math.random() * (intervalMax - intervalMin);
@@ -251,11 +290,19 @@ export default class GameAudio {
     }
   }
 
+  private stepSound(): SoundName {
+    if (this.player.stepSurface === "stairs") return "dollStepStairs";
+    return this.player.position.y < this.settings.cellarBelow
+      ? "dollStepCellar"
+      : "dollStep";
+  }
+
   private listenToPlayer(): void {
     this.unsubscribers.push(
       this.player.on("footstep", () =>
-        this.audio.play("dollStep", this.player.stepLoudness)
+        this.audio.play(this.stepSound(), this.player.stepLoudness)
       ),
+      this.player.on("rungStep", () => this.audio.play("dollStepStairs")),
       this.player.on("grabbed", () => this.audio.play("keyPickup")),
       this.player.on("missed", () => this.audio.play("clickUi"))
     );

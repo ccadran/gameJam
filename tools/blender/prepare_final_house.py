@@ -342,6 +342,17 @@ def set_lights():
             lamp[key] = value
 
 
+def set_audio():
+    # Each sound (sounds.ts) plays from the centre of its object: the radio on the upstairs
+    # bedroom wardrobe, the wall clock (renamed by prepare_furniture())
+    for obj_name, sound_name in (("Radio", "radio"), ("horlogeMural_decor", "clock")):
+        obj = OBJECTS[obj_name]
+        corners = [obj.matrix_world @ Vector(v) for v in obj.bound_box]
+        sound = marker(f"AUDIO_{sound_name}", sum(corners, Vector()) / 8)
+        sound["sound"] = sound_name
+        sound["volume"] = 1.0
+
+
 def main():
     blend_path, glb_path = map(lambda arg: str(Path(arg).resolve()),
                                sys.argv[sys.argv.index("--") + 1:])
@@ -353,6 +364,7 @@ def main():
     set_cellar()
     prepare_furniture()
     set_lights()
+    set_audio()
     deduplicate_images()
     bpy.context.view_layer.update()
     OBJECTS["CEILING_house"].hide_set(False)
