@@ -60,7 +60,7 @@ export default class SensesOverlay extends EventEmitter<{
     flashFadeIn: 0.1,
     flashDuration: 0.8,
     flashFadeOut: 0.15,
-    ghostFadeOut: 0.6,
+    ghostFadeOut: 0.25,
     flashDarkness: 0.2,
     screamerBrightness: 0.6,
     ghostOpacity: 0.75,

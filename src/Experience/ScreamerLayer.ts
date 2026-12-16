@@ -5,7 +5,7 @@ import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 // The layer is drawn below full resolution: it is blurred by the echoes anyway
 const LAYER_RESOLUTION = 0.75;
 // Seconds the echoes keep running after the nanny is gone: long enough to fade to nothing
-const TAIL = 2;
+const TAIL = 0.9;
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -143,15 +143,15 @@ export default class ScreamerLayer {
     waveFrequency: 19,
     waveSpeed: 3.6,
     split: 0.002,
-    tint: 0.7,
+    tint: 0.45,
     bodyOpacity: 0.8,
     breath: 0.12,
-    halo: 0.35,
+    halo: 0.2,
     haloRadius: 0.012,
-    zoom: 0.004,
-    decay: 0.93,
+    zoom: 0.003,
+    decay: 0.9,
     softness: 1.5,
-    coldShift: 1,
+    coldShift: 0.2,
     brightness: 0.3,
   };
 
