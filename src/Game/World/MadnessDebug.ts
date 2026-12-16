@@ -54,7 +54,7 @@ export default class MadnessDebug {
       min: 0.5,
       max: 15,
     });
-    progression.addBinding(eyes, "hauntDuration", { min: 1, max: 15 });
+    progression.addBinding(eyes, "hauntDuration", { min: 0.2, max: 15 });
     progression.addBinding(eyes, "hauntPenalty", { min: 0, max: 1 });
     progression.addBinding(eyes, "minInterval", { min: 1, max: 60 });
     progression.addBinding(eyes, "maxInterval", { min: 1, max: 120 });
