@@ -41,8 +41,9 @@ export default class SensesOverlay extends EventEmitter<{
 }> {
   public readonly settings = {
     trembleBelow: 0.3,
-    flashFadeIn: 1,
+    flashFadeIn: 0.1,
     flashDuration: 0.15,
+    flashDarkness: 0.78,
     breathingStrength: 0.55,
     breathingCalmRate: 0.25,
     breathingPanicRate: 1.1,
@@ -62,6 +63,7 @@ export default class SensesOverlay extends EventEmitter<{
   private root: HTMLElement;
   private breathingVignette: HTMLElement;
   private madnessVignette: HTMLElement;
+  private flashBackdrop: HTMLElement;
   private flash: HTMLElement;
   private flashImage: HTMLImageElement;
   private flashPose = { frame: 0 };
@@ -95,13 +97,15 @@ export default class SensesOverlay extends EventEmitter<{
     this.breathingVignette = this.getElement("senses-breathing");
     this.madnessVignette = this.getElement("senses-madness");
     const screamers = this.getElement("senses-screamers");
+    this.flashBackdrop = document.createElement("div");
+    this.flashBackdrop.className = "screamer-backdrop";
     const flash = this.createScreamerSprite();
     const thought = this.createScreamerSprite();
     this.flash = flash.frame;
     this.flashImage = flash.image;
     this.thought = thought.frame;
     thought.image.style.transform = SCREAMER_FRAMES[THOUGHT_FRAME];
-    screamers.append(this.flash, this.thought);
+    screamers.append(this.flashBackdrop, this.flash, this.thought);
     this.views = {
       ears: this.createView("ears", senses.ears.cover),
       mouth: this.createView("mouth", senses.mouth.cover),
@@ -212,7 +216,12 @@ export default class SensesOverlay extends EventEmitter<{
   private playScreamer(intensity: number): void {
     const s = this.settings;
     const flash = this.flash;
+    const backdrop = this.flashBackdrop;
+    const covered = this.senses.eyes.cover.covered;
+    const opacity = covered ? intensity : 0.7 + 0.3 * intensity;
+    const darkness = s.flashDarkness * (covered ? intensity : 1);
     const duration = s.flashFadeIn + s.flashDuration;
+    const release = Math.min(0.08, s.flashDuration);
 
     this.clearScreamers();
     this.clearThoughts();
@@ -221,10 +230,21 @@ export default class SensesOverlay extends EventEmitter<{
 
     const timeline = gsap.timeline({ onComplete: this.onScreamerEnd });
     timeline
-      .set(flash, { opacity: 0 })
+      .set(flash, { opacity: 0, scale: 1.28, yPercent: -14 })
       .to(
         flash,
-        { opacity: intensity, duration: s.flashFadeIn, ease: "sine.inOut" },
+        {
+          opacity,
+          scale: 1.72,
+          yPercent: -19,
+          duration: s.flashFadeIn,
+          ease: "power3.out",
+        },
+        0
+      )
+      .to(
+        backdrop,
+        { opacity: darkness, duration: s.flashFadeIn, ease: "power3.out" },
         0
       )
       .to(
@@ -232,11 +252,17 @@ export default class SensesOverlay extends EventEmitter<{
         {
           frame: SCREAMER_LAST_FRAME,
           duration,
-          ease: "steps(15)",
+          ease: "power2.out",
           onUpdate: this.updateFlashFrame,
         },
         0
       )
+      .to(
+        flash,
+        { scale: 1.82, duration: s.flashDuration, ease: "power2.out" },
+        s.flashFadeIn
+      )
+      .to(backdrop, { opacity: 0, duration: release }, duration - release)
       .set(flash, { opacity: 0 }, duration);
 
     this.screamerTimeline = timeline;
@@ -256,6 +282,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.screamerTimeline?.kill();
     this.screamerTimeline = null;
     this.flash.style.opacity = "0";
+    this.flashBackdrop.style.opacity = "0";
   }
 
   public update(): void {
@@ -415,6 +442,7 @@ export default class SensesOverlay extends EventEmitter<{
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.clearScreamers();
     this.setShaking(false);
+    this.flashBackdrop.remove();
     this.flash.remove();
     this.thought.remove();
     this.debugFolder?.dispose();

@@ -123,6 +123,13 @@ body {
   display: grid;
   place-items: center;
 }
+.screamer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #080605;
+  opacity: 0;
+  will-change: opacity;
+}
 .screamer {
   grid-area: 1 / 1;
   position: relative;
