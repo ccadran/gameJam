@@ -66,6 +66,82 @@ export default class MadnessDebug {
       })
     );
 
+    const preflashes = folder.addFolder({
+      title: "Preflashes",
+      expanded: false,
+    });
+    const timing = eyes.preflashTiming;
+    const look = world.sensesOverlay.preflashLook;
+    preflashes.addBinding(timing, "enabled", {
+      label: "Enable two preflashes",
+    });
+    preflashes.addBinding(timing, "duration", {
+      label: "Duration (s)",
+      min: 0.04,
+      max: 0.4,
+      step: 0.01,
+    });
+    preflashes.addBinding(timing, "betweenMin", {
+      label: "Between min (s)",
+      min: 0.05,
+      max: 2,
+      step: 0.01,
+    });
+    preflashes.addBinding(timing, "betweenMax", {
+      label: "Between max (s)",
+      min: 0.05,
+      max: 2,
+      step: 0.01,
+    });
+    preflashes.addBinding(timing, "beforeMin", {
+      label: "Before screamer min (s)",
+      min: 0.05,
+      max: 3,
+      step: 0.01,
+    });
+    preflashes.addBinding(timing, "beforeMax", {
+      label: "Before screamer max (s)",
+      min: 0.05,
+      max: 3,
+      step: 0.01,
+    });
+    preflashes.addBinding(look, "opacity", { min: 0, max: 1 });
+    preflashes.addBinding(look, "minSize", {
+      label: "Min size (% short side)",
+      min: 5,
+      max: 45,
+      step: 1,
+    });
+    preflashes.addBinding(look, "maxSize", {
+      label: "Max size (% short side)",
+      min: 5,
+      max: 45,
+      step: 1,
+    });
+    preflashes.addBinding(look, "placement", {
+      options: {
+        "All edges": "all",
+        "Left and right": "sides",
+        "Top and bottom": "topBottom",
+        Left: "left",
+        Right: "right",
+        Top: "top",
+        Bottom: "bottom",
+      },
+    });
+    preflashes.addBinding(look, "edgeDepth", {
+      label: "Edge strip depth (%)",
+      min: 18,
+      max: 40,
+      step: 1,
+    });
+    preflashes.addBinding(look, "margin", {
+      label: "Screen margin (%)",
+      min: 0,
+      max: 10,
+      step: 0.5,
+    });
+
     const flash = folder.addFolder({
       title: "Flash & Afterimages",
       expanded: false,
