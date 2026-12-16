@@ -1,7 +1,9 @@
+import { MathUtils } from "three";
 import EventEmitter from "../../Utils/EventEmitter";
 import SenseCover from "./SenseCover";
 
 export default class Eyes extends EventEmitter<{
+  preflash: void;
   screamer: { intensity: number };
   madness: void;
   exhausted: void;
@@ -16,6 +18,14 @@ export default class Eyes extends EventEmitter<{
   public maxInterval = 40;
   public minInterval = 4;
   public intervalJitter = 0.3;
+  public readonly preflashTiming = {
+    enabled: true,
+    duration: 0.08,
+    betweenMin: 0.2,
+    betweenMax: 0.45,
+    beforeMin: 0.3,
+    beforeMax: 0.65,
+  };
   // A screamer seen with open eyes haunts the doll with the thought for `hauntDuration` seconds
   // (`haunt` rises 0 → 1), adding `hauntPenalty` to the madness along the way: covering the eyes
   // ends it at once and stops the rise, letting it run to the end adds the whole penalty
@@ -32,7 +42,9 @@ export default class Eyes extends EventEmitter<{
   public haunted = false;
   public haunt = 0;
   public recoveryElapsed = 0;
+  public preflashRemaining = 0;
   private recoveryStart = 0;
+  private screamerPhase: "idle" | "secondPreflash" | "mainFlash" = "idle";
 
   constructor() {
     super();
@@ -40,9 +52,34 @@ export default class Eyes extends EventEmitter<{
   }
 
   public triggerScreamer(): void {
-    // One reaction window per haunt: a new flash would look like a fresh 4 s
-    if (this.haunted) return;
+    if (
+      !this.enabled ||
+      this.mad ||
+      this.haunted ||
+      this.screamerPhase !== "idle"
+    )
+      return;
 
+    const timing = this.preflashTiming;
+    if (timing.enabled) {
+      this.screamerPhase = "secondPreflash";
+      this.showPreflash(
+        MathUtils.randFloat(timing.betweenMin, timing.betweenMax)
+      );
+    } else {
+      this.showScreamer();
+    }
+  }
+
+  private showPreflash(gap: number): void {
+    this.preflashRemaining = this.preflashTiming.duration;
+    this.nextScreamerIn = this.preflashRemaining + gap;
+    this.trigger("preflash");
+  }
+
+  private showScreamer(): void {
+    this.screamerPhase = "idle";
+    this.preflashRemaining = 0;
     const attenuation = this.cover.covered ? this.coveredAttenuation : 1;
     const intensity = (0.5 + 0.5 * this.madness) * attenuation;
 
@@ -59,6 +96,11 @@ export default class Eyes extends EventEmitter<{
       this.haunted = false;
       this.haunt = 0;
       this.recoveryElapsed = 0;
+      if (this.screamerPhase !== "idle") {
+        this.screamerPhase = "idle";
+        this.preflashRemaining = 0;
+        this.nextScreamerIn = this.rollInterval();
+      }
       return;
     }
     if (this.mad) return;
@@ -83,15 +125,32 @@ export default class Eyes extends EventEmitter<{
 
     this.updateHaunt(delta);
 
-    // The countdown to the next screamer waits for the haunt to end
-    if (!this.haunted) {
-      this.nextScreamerIn -= delta;
-      if (this.nextScreamerIn <= 0) this.triggerScreamer();
-    }
-
     if (this.madness >= 1) {
       this.mad = true;
+      this.preflashRemaining = 0;
       this.trigger("madness");
+      return;
+    }
+
+    // The next sequence waits until the current haunt has ended.
+    if (!this.haunted) this.updateScreamer(delta);
+  }
+
+  private updateScreamer(delta: number): void {
+    this.preflashRemaining = Math.max(0, this.preflashRemaining - delta);
+    this.nextScreamerIn -= delta;
+    if (this.nextScreamerIn > 0) return;
+
+    const timing = this.preflashTiming;
+    if (this.screamerPhase === "idle") {
+      this.triggerScreamer();
+    } else if (this.screamerPhase === "secondPreflash" && timing.enabled) {
+      this.screamerPhase = "mainFlash";
+      this.showPreflash(
+        MathUtils.randFloat(timing.beforeMin, timing.beforeMax)
+      );
+    } else {
+      this.showScreamer();
     }
   }
 
@@ -127,6 +186,8 @@ export default class Eyes extends EventEmitter<{
     this.mad = false;
     this.runTime = 0;
     this.growthStage = 1;
+    this.screamerPhase = "idle";
+    this.preflashRemaining = 0;
     this.haunted = false;
     this.haunt = 0;
     this.nextScreamerIn = this.rollInterval();

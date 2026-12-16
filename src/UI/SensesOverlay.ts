@@ -1,10 +1,12 @@
 import gsap from "gsap";
+import { MathUtils } from "three";
 import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type { GamePhase } from "../Game/Game";
 import type Senses from "../Game/Senses/Senses";
 import type SenseCover from "../Game/Senses/SenseCover";
 import EventEmitter from "../Utils/EventEmitter";
+import type Sizes from "../Utils/Sizes";
 import type Time from "../Utils/Time";
 import EyeCoverOverlay from "./EyeCoverOverlay";
 
@@ -34,6 +36,16 @@ const SCREAMER_FRAMES = Array.from(
   }
 );
 
+const PREFLASH_EDGES = {
+  all: ["left", "right", "top", "bottom"],
+  sides: ["left", "right"],
+  topBottom: ["top", "bottom"],
+  left: ["left"],
+  right: ["right"],
+  top: ["top"],
+  bottom: ["bottom"],
+} as const;
+
 const VISIBLE_PHASES: readonly GamePhase[] = ["playing", "paused", "dying"];
 
 export default class SensesOverlay extends EventEmitter<{
@@ -57,14 +69,25 @@ export default class SensesOverlay extends EventEmitter<{
     thoughtDuration: 1.2,
   };
 
+  public readonly preflashLook = {
+    opacity: 0.6,
+    minSize: 16,
+    maxSize: 28,
+    placement: "all" as keyof typeof PREFLASH_EDGES,
+    edgeDepth: 33,
+    margin: 2.5,
+  };
+
   private senses: Senses;
   private time: Time;
+  private sizes: Sizes;
   private canvas: HTMLCanvasElement;
   private root: HTMLElement;
   private breathingVignette: HTMLElement;
   private madnessVignette: HTMLElement;
   private flashBackdrop: HTMLElement;
   private flash: HTMLElement;
+  private preflash: HTMLElement;
   private flashImage: HTMLImageElement;
   private flashPose = { frame: 0 };
   private thought: HTMLElement;
@@ -91,6 +114,7 @@ export default class SensesOverlay extends EventEmitter<{
     const experience = new Experience();
     this.senses = senses;
     this.time = experience.time;
+    this.sizes = experience.sizes;
     this.canvas = experience.canvas;
 
     this.root = this.getElement("senses-overlay");
@@ -100,12 +124,22 @@ export default class SensesOverlay extends EventEmitter<{
     this.flashBackdrop = document.createElement("div");
     this.flashBackdrop.className = "screamer-backdrop";
     const flash = this.createScreamerSprite();
+    const preflash = this.createScreamerSprite();
     const thought = this.createScreamerSprite();
+    this.preflash = preflash.frame;
+    this.preflash.classList.add("screamer--preflash");
+    this.preflash.hidden = true;
+    preflash.image.style.transform = SCREAMER_FRAMES[THOUGHT_FRAME];
     this.flash = flash.frame;
     this.flashImage = flash.image;
     this.thought = thought.frame;
     thought.image.style.transform = SCREAMER_FRAMES[THOUGHT_FRAME];
-    screamers.append(this.flashBackdrop, this.flash, this.thought);
+    screamers.append(
+      this.flashBackdrop,
+      this.preflash,
+      this.flash,
+      this.thought
+    );
     this.views = {
       ears: this.createView("ears", senses.ears.cover),
       mouth: this.createView("mouth", senses.mouth.cover),
@@ -156,11 +190,13 @@ export default class SensesOverlay extends EventEmitter<{
 
   private setListeners(experience: Experience): void {
     this.unsubscribers.push(
+      this.senses.eyes.on("preflash", () => this.playPreflash()),
       this.senses.eyes.on("screamer", ({ intensity }) =>
         this.playScreamer(intensity)
       ),
       this.senses.ears.on("screamStart", () => this.setShaking(true)),
       this.senses.ears.on("screamEnd", () => this.setShaking(false)),
+      this.sizes.on("resize", () => (this.preflash.hidden = true)),
       experience.game.on("phase", ({ to }) => this.onPhase(to))
     );
   }
@@ -201,7 +237,10 @@ export default class SensesOverlay extends EventEmitter<{
       this.clearScreamers();
       this.clearThoughts();
     }
-    if (phase !== "playing" && phase !== "paused") this.setShaking(false);
+    if (phase !== "playing" && phase !== "paused") {
+      this.preflash.hidden = true;
+      this.setShaking(false);
+    }
   }
 
   private setShaking(shaking: boolean): void {
@@ -211,6 +250,40 @@ export default class SensesOverlay extends EventEmitter<{
 
   private applyShakeAmplitude(): void {
     this.canvas.style.setProperty("--shake", `${this.settings.shake}px`);
+  }
+
+  private playPreflash(): void {
+    const look = this.preflashLook;
+    const { width, height } = this.sizes;
+    const edges = PREFLASH_EDGES[look.placement];
+    const edge = edges[Math.floor(Math.random() * edges.length)];
+    const horizontal = edge === "top" || edge === "bottom";
+    const depth = (horizontal ? height : width) * (look.edgeDepth / 100);
+    const shortSide = Math.min(width, height);
+    const margin = shortSide * (look.margin / 100);
+    // Keep the entire sprite in the chosen edge strip, including in narrow viewports.
+    const size = Math.min(
+      (MathUtils.randFloat(look.minSize, look.maxSize) / 100) * shortSide,
+      depth - margin
+    );
+    const inset = margin + size / 2;
+    const along = MathUtils.randFloat(
+      inset,
+      (horizontal ? width : height) - inset
+    );
+    const inward = MathUtils.randFloat(inset, depth - size / 2);
+    const x = horizontal ? along : edge === "left" ? inward : width - inward;
+    const y = horizontal ? (edge === "top" ? inward : height - inward) : along;
+    const eyes = this.senses.eyes;
+    const opacity =
+      look.opacity * (eyes.cover.covered ? eyes.coveredAttenuation : 1);
+
+    const style = this.preflash.style;
+    style.width = `${size}px`;
+    style.left = `${x}px`;
+    style.top = `${y}px`;
+    style.opacity = String(opacity);
+    this.preflash.hidden = false;
   }
 
   private playScreamer(intensity: number): void {
@@ -284,9 +357,17 @@ export default class SensesOverlay extends EventEmitter<{
     this.screamerTimeline = null;
     this.flash.style.opacity = "0";
     this.flashBackdrop.style.opacity = "0";
+    this.preflash.hidden = true;
   }
 
   public update(): void {
+    const eyes = this.senses.eyes;
+    if (
+      !this.preflash.hidden &&
+      (eyes.preflashRemaining === 0 || !eyes.preflashTiming.enabled)
+    ) {
+      this.preflash.hidden = true;
+    }
     this.updateSense(this.views.ears);
     this.updateSense(this.views.mouth);
     this.updateSense(this.views.eyes);
@@ -444,6 +525,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.clearScreamers();
     this.setShaking(false);
     this.flashBackdrop.remove();
+    this.preflash.remove();
     this.flash.remove();
     this.thought.remove();
     this.debugFolder?.dispose();

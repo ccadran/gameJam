@@ -147,6 +147,11 @@ body {
     height: 400%;
   }
 }
+.screamer--preflash {
+  grid-area: auto;
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
 .sense-icons {
   position: absolute;
   left: 50%;
