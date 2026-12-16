@@ -22,6 +22,8 @@ export default class Player extends EventEmitter<{
   footstep: THREE.Vector3;
   grabbed: { id: string };
   used: { targetId: string; itemId: string | null };
+  // grab or use pressed with nothing to act on
+  missed: void;
 }> {
   public readonly settings = {
     speed: 1.2,
@@ -359,21 +361,22 @@ export default class Player extends EventEmitter<{
   }
 
   private updateInteractions(): void {
-    if (this.input.grab.justPressed && this.heldItem === null) {
-      const target = this.findAimed(this.grabbables);
+    if (this.input.grab.justPressed) {
+      const target =
+        this.heldItem === null ? this.findAimed(this.grabbables) : null;
       if (target) {
         target.taken = true;
         target.object.visible = false;
         this.heldItem = target.id;
         this.trigger("grabbed", { id: target.id });
-      }
+      } else this.trigger("missed");
     }
 
     if (this.input.use.justPressed) {
       const target = this.findAimed(this.usables);
       if (target) {
         this.trigger("used", { targetId: target.id, itemId: this.heldItem });
-      }
+      } else this.trigger("missed");
     }
   }
 
