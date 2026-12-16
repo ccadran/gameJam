@@ -161,6 +161,7 @@ export default class MadnessDebug {
     flash.addBinding(overlay, "flashFadeIn", { min: 0, max: 3 });
     flash.addBinding(overlay, "flashDuration", { min: 0.02, max: 1 });
     flash.addBinding(overlay, "flashFadeOut", { min: 0, max: 1 });
+    flash.addBinding(overlay, "ghostFadeOut", { min: 0.05, max: 0.8 });
     flash.addBinding(overlay, "flashDarkness", { min: 0, max: 1 });
 
     const effects = folder.addFolder({ title: "Vision", expanded: false });
