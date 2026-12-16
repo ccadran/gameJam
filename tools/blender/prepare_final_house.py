@@ -344,8 +344,12 @@ def set_lights():
 
 def set_audio():
     # Each sound (sounds.ts) plays from the centre of its object: the radio on the upstairs
-    # bedroom wardrobe, the wall clock (renamed by prepare_furniture())
-    for obj_name, sound_name in (("Radio", "radio"), ("horlogeMural_decor", "clock")):
+    # bedroom wardrobe, the wall clock and the living room TV (renamed by prepare_furniture())
+    for obj_name, sound_name in (
+        ("Radio", "radio"),
+        ("horlogeMural_decor", "clock"),
+        ("tele_decor", "tv"),
+    ):
         obj = OBJECTS[obj_name]
         corners = [obj.matrix_world @ Vector(v) for v in obj.bound_box]
         sound = marker(f"AUDIO_{sound_name}", sum(corners, Vector()) / 8)

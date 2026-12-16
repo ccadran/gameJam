@@ -35,6 +35,12 @@ const FALLBACK_MARKERS: readonly {
     sound: "clock",
     position: new THREE.Vector3(-5.34, 1.85, 4.43),
   },
+  // The living room TV (tele_decor)
+  {
+    name: "AUDIO_tv",
+    sound: "tv",
+    position: new THREE.Vector3(-1.36, 1.17, 2.0),
+  },
 ];
 const OPEN_CUTOFF = 20000;
 const SONG_REAR_CUTOFF = 3600;

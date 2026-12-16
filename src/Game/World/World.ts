@@ -4,6 +4,7 @@ import * as THREE from "three";
 import Environment from "./Environment";
 import House from "./House";
 import HouseLights from "./HouseLights";
+import TvScreen from "./TvScreen";
 import Collisions from "./Collisions";
 import Player from "../Player/Player";
 import Senses from "../Senses/Senses";
@@ -23,6 +24,7 @@ export default class World {
   environment: Environment;
   house: House;
   houseLights: HouseLights;
+  private tvScreen: TvScreen;
   collisions: Collisions;
   acoustics: AcousticOcclusion;
   doors: Doors;
@@ -47,6 +49,7 @@ export default class World {
       this.house,
       this.environment.lights.ambientLight
     );
+    this.tvScreen = new TvScreen(this.house);
     this.collisions = new Collisions(this.house);
     this.doors = new Doors(this.house);
     this.acoustics = new AcousticOcclusion(
@@ -183,6 +186,7 @@ export default class World {
     this.gameAudio.destroy();
     this.sensesOverlay.destroy();
     this.senses.destroy();
+    this.tvScreen.destroy();
     this.houseLights.destroy();
     this.house.destroy();
     this.environment.destroy();
