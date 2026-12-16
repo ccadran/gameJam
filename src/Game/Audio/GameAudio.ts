@@ -49,6 +49,9 @@ interface MarkerRinger {
   nextIn: number;
 }
 
+// Longer than the preflashes plus the gaps before the screamer: a warning that outlives it is stray
+const WARNING_TIMEOUT = 4;
+
 export default class GameAudio {
   public readonly settings = {
     ambienceFade: 1.5,
@@ -61,14 +64,14 @@ export default class GameAudio {
     tinnitusMuffle: 250,
     tinnitusVolume: 0.45,
     thoughtsCoverFade: 0.5,
-    // The thoughts start with the first preflash, quiet, and swell to `warningPeak` over
-    // `warningRamp` seconds; the screamer then jumps them to `thoughtsStartVolume`. While haunted
+    // The thoughts start with the first preflash, fading in to a low `warningPeak` over
+    // `warningRamp` seconds and staying there; the screamer then jumps them to `thoughtsStartVolume`. While haunted
     // they loop, from that share of their volume up to the full volume as eyes.haunt rises, along
     // haunt^curve; they fade out over thoughtsCoverFade when the haunt ends (eyes covered or
     // time up)
     warningStartVolume: 0,
     warningPeak: 0.12,
-    warningRamp: 2.5,
+    warningRamp: 0.15,
     thoughtsStartVolume: 1,
     thoughtsCurve: 2.5,
     earsCoverMuffle: 600,
@@ -336,7 +339,7 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "thoughtsCoverFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(s, "warningStartVolume", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "warningPeak", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "warningRamp", { min: 0.2, max: 5 });
+    this.debugFolder.addBinding(s, "warningRamp", { min: 0.05, max: 2 });
     this.debugFolder.addBinding(s, "thoughtsStartVolume", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "thoughtsCurve", { min: 1, max: 5 });
     this.debugFolder
@@ -577,17 +580,16 @@ export default class GameAudio {
     const s = this.settings;
     this.warningTime += this.time.delta;
     // No screamer followed (night terror switched off, covered eyes): let it fade out
-    if (this.warningTime > s.warningRamp + 1.5 || !this.thoughts.isPlaying) {
+    if (this.warningTime > WARNING_TIMEOUT || !this.thoughts.isPlaying) {
       this.warningTime = -1;
       this.audio.stopVoice(this.thoughts, s.thoughtsCoverFade);
       return;
     }
-    // Eased in (squared), so it creeps in rather than starting at a fixed slope
-    const progress = Math.min(1, this.warningTime / s.warningRamp);
+    // A short fade in to `warningPeak`, held until the screamer
     this.thoughtsLevel = THREE.MathUtils.lerp(
       s.warningStartVolume,
       s.warningPeak,
-      progress * progress
+      Math.min(1, this.warningTime / s.warningRamp)
     );
     this.thoughts.setVolume(
       this.audio.getVolume("anxiousThoughts") * this.thoughtsLevel
