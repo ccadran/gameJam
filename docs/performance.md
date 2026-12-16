@@ -33,9 +33,14 @@ Visual check: screenshots before/after (film grain off) differ by 2.4/255 on ave
 - **Floor culling** (`FloorVisibility`): other floors are not drawn, except next to the stairs or the cellar ladder.
 - **Textures** (`prepare_final_house.py`, `downscale_textures`): textures of objects up to 0.5 m are capped at 512 px, up to 2.5 m at 1024 px (keys stay at 1024, seen in the hand). Walls, floors, ceilings, stairs and doors keep their size.
 
+## KTX2 textures (16/12)
+
+- `house.glb` textures are KTX2 (`pnpm ktx2`, see CLAUDE.md): 11 UASTC (normal maps, 2048 px walls, floors, doors) + 76 ETC1S. They stay compressed on the GPU instead of being decoded to RGBA: about 4 times less texture memory than the 0.54 GB above (not measured).
+- `house.glb` grows from 26.5 MB to 43.2 MB (UASTC is heavier than WebP on disk). Loaded from the cabinet's disk, so it should not matter much.
+- `SurfaceTuning`'s "texture resolution" setting draws the image on a canvas: it does not work on compressed textures.
+
 Not done yet:
 
 - Pixel ratio: a Retina Mac renders at 2, four times the pixels of the cabinet's screen at 1, through the 4× multisampled half-float target. If a Mac still lags, lower "Performance > max pixel ratio" to 1.5 to compare.
-- KTX2 textures (GPU-compressed, about 4 times less memory again): needs `KTX2Loader` and the basis transcoder in `public/`, and the `toktx` tool to convert.
 - Draw calls: most props have their own material (87 materials), so merging by material barely helps; an atlas would.
 - Measure on the cabinet itself.
