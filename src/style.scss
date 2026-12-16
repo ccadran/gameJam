@@ -417,15 +417,46 @@ $font-menu: "Spectral", serif;
 .senses-screamers {
   position: absolute;
   inset: 0;
+  display: grid;
+  place-items: center;
 }
-.screamer {
+.screamer-backdrop {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  background: #080605;
   opacity: 0;
-  will-change: opacity, transform;
+  will-change: opacity;
+}
+.screamer {
+  grid-area: 1 / 1;
+  position: relative;
+  width: min(94vh, 85vw);
+  aspect-ratio: 1;
+  overflow: hidden;
+  opacity: 0;
+  will-change: opacity;
+
+  img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 400%;
+    height: 400%;
+    filter: brightness(var(--screamer-brightness, 1));
+  }
+}
+.screamer--echo {
+  mix-blend-mode: screen;
+
+  img {
+    filter: sepia(1) hue-rotate(170deg) saturate(1.8)
+      brightness(var(--screamer-brightness, 1));
+  }
+}
+.screamer--preflash {
+  grid-area: auto;
+  position: absolute;
+  transform: translate(-50%, -50%);
 }
 .sense-icons {
   position: absolute;

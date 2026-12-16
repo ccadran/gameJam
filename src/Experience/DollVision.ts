@@ -6,11 +6,12 @@ import {
 } from "three/examples/jsm/postprocessing/Pass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import Experience from "./Experience";
+import ScreamerLayer from "./ScreamerLayer";
 
 // The doll's vision, the whole post-process, kept to as few full-screen passes as possible (it
 // runs on an arcade cabinet). The scene renders into a multisampled target with mipmaps, then:
-// - the glass eyes, on linear colours: along every edge, slow organic waves distort and blur the
-//   image; the centre stays sharp (and costs a single texture read);
+// - the glass eyes, on linear colours: madness brings in waves that distort and blur the edges;
+//   the centre stays sharp (and costs a single texture read);
 // - the ghost trails, the screamers' afterimage, only while the doll has some madness;
 // - one final pass to the canvas: tone mapping and sRGB, then the look of three.js'
 //   "postprocessing / advanced" example (top-right view, without its bloom and vignette): film
@@ -132,17 +133,28 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-// Ghost trails: a plain mix of the current view with the previous result (the stock afterimage
-// blend keeps the max of both, which only trails bright spots: almost nothing in a dark house)
 const trailFragmentShader = /* glsl */ `
   uniform float damp;
+  uniform vec3 uLuminanceWeights;
   uniform sampler2D tOld;
   uniform sampler2D tNew;
 
   varying vec2 vUv;
 
   void main() {
-    gl_FragColor = mix(texture2D(tNew, vUv), texture2D(tOld, vUv), damp);
+    vec4 current = texture2D(tNew, vUv);
+    vec4 history = texture2D(tOld, vUv);
+
+    // Keep dark trails and limit how much a bright history can lift the current pixel.
+    // The capped result also becomes the next history, so a light can't linger over a dark wall.
+    float luminanceGain = dot(history.rgb - current.rgb, uLuminanceWeights);
+    float maxGain = dot(current.rgb, uLuminanceWeights) * 0.15;
+    float weight = damp;
+    if (luminanceGain * damp > maxGain) {
+      weight = maxGain / luminanceGain;
+    }
+
+    gl_FragColor = mix(current, history, weight);
   }
 `;
 
@@ -241,6 +253,7 @@ export default class DollVision {
   private trailFresh = false;
   private finalMaterial: THREE.RawShaderMaterial;
   private finalQuad: FullScreenQuad;
+  public readonly screamer: ScreamerLayer;
   private debugFolder: FolderApi | null = null;
 
   public enabled = true;
@@ -249,7 +262,8 @@ export default class DollVision {
   // the pass is off. The damp is tuned for 60 fps and rescaled to the frame's length, so the
   // trails last as long whatever the framerate
   public trailLevel = 0;
-  public trailSettings = { maxDamp: 0.993, curve: 0.35 };
+  public trailSettings = { enabled: false, maxDamp: 0.993, curve: 0.35 };
+  public edgeIntensity = 1.2;
   // Debug only: forces the level over whatever gameplay sets, to test the trails at will
   private trailOverride = { enabled: false, level: 0.5 };
   public look = {
@@ -286,7 +300,7 @@ export default class DollVision {
         tDiffuse: { value: null },
         uTime: { value: 0 },
         uAspect: { value: 1 },
-        uIntensity: { value: 1.2 },
+        uIntensity: { value: 0 },
         uBlur: { value: 8.5 },
         uWaveAmplitude: { value: 0.05 },
         uWaveFrequency: { value: 10 },
@@ -298,11 +312,15 @@ export default class DollVision {
       },
     });
 
+    const luminanceWeights = THREE.ColorManagement.getLuminanceCoefficients(
+      new THREE.Vector3()
+    );
     this.trailMaterial = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader: trailFragmentShader,
       uniforms: {
         damp: { value: 0 },
+        uLuminanceWeights: { value: luminanceWeights },
         tOld: { value: null },
         tNew: { value: null },
       },
@@ -319,11 +337,7 @@ export default class DollVision {
       uniforms: {
         tDiffuse: { value: null },
         toneMappingExposure: { value: 1 },
-        uLuminanceWeights: {
-          value: THREE.ColorManagement.getLuminanceCoefficients(
-            new THREE.Vector3()
-          ),
-        },
+        uLuminanceWeights: { value: luminanceWeights },
         uTime: { value: 0 },
         uFilm: { value: 0 },
         uGrayscale: { value: false },
@@ -334,6 +348,7 @@ export default class DollVision {
     });
     this.finalQuad = new FullScreenQuad(this.finalMaterial);
 
+    this.screamer = new ScreamerLayer(renderer);
     this.resize();
     this.setDebug();
   }
@@ -365,12 +380,13 @@ export default class DollVision {
     const folder = ui.addFolder({ title: "Doll vision", expanded: false });
     this.debugFolder = folder;
     folder.addBinding(this, "enabled");
+    this.screamer.setDebug(folder);
 
     // ShaderPass clones the uniforms it is given: bind its own copies
     const u = this.eyes.uniforms;
     const eyes = folder.addFolder({ title: "Glass eyes" });
     eyes.addBinding(this.eyes, "enabled");
-    eyes.addBinding(u.uIntensity, "value", {
+    eyes.addBinding(this, "edgeIntensity", {
       label: "intensity",
       min: 0,
       max: 2,
@@ -418,6 +434,7 @@ export default class DollVision {
       min: 0,
       max: 1,
     });
+    trails.addBinding(this.trailSettings, "enabled");
     trails.addBinding(this.trailOverride, "enabled", { label: "override" });
     trails.addBinding(this.trailOverride, "level", {
       label: "override level",
@@ -442,6 +459,7 @@ export default class DollVision {
     // Resizing reallocates the history: start again from the current view
     this.trailFresh = true;
     this.eyes.uniforms.uAspect.value = width / height;
+    this.screamer.resize(w, h);
   }
 
   public clearTrails(): void {
@@ -454,7 +472,7 @@ export default class DollVision {
     const level = this.trailOverride.enabled
       ? this.trailOverride.level
       : this.trailLevel;
-    if (level <= 0.001) {
+    if (!this.trailSettings.enabled || level <= 0.001) {
       this.trailsOn = false;
       return;
     }
@@ -515,12 +533,16 @@ export default class DollVision {
     renderer.render(this.experience.scene, camera);
     let read = this.sceneTarget;
 
-    if (this.eyes.enabled) {
+    const edgeIntensity = this.edgeIntensity * this.trailLevel;
+    if (this.eyes.enabled && edgeIntensity > 0.001) {
+      this.eyes.uniforms.uIntensity.value = edgeIntensity;
       this.eyes.uniforms.uTime.value = elapsed;
       read = this.runPass(this.eyes, this.eyesTarget, read, delta);
     }
     this.updateTrails(delta);
     if (this.trailsOn) read = this.blendTrails(read);
+
+    if (this.screamer.active) read = this.screamer.render(read, delta);
 
     this.updateFinal(delta);
     this.finalMaterial.uniforms.tDiffuse.value = read.texture;
@@ -530,6 +552,7 @@ export default class DollVision {
 
   public destroy(): void {
     this.debugFolder?.dispose();
+    this.screamer.destroy();
     this.eyes.dispose();
     this.trailQuad.dispose();
     this.trailMaterial.dispose();
