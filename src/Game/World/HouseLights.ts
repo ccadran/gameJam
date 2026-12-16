@@ -3,7 +3,7 @@ import Experience from "../../Experience/Experience";
 import type House from "./House";
 import type { FolderApi } from "tweakpane";
 
-type HouseLight = {
+export type HouseLight = {
   id: string;
   instance: THREE.PointLight;
   intensity: number;
@@ -45,6 +45,12 @@ export default class HouseLights {
         data.distance ?? 0
       );
       instance.castShadow = Boolean(data.castShadow);
+      const radius: unknown = data.shadowRadius;
+      const intensity: unknown = data.shadowIntensity;
+      if (typeof radius === "number" && Number.isFinite(radius))
+        instance.shadow.radius = Math.max(0, radius);
+      if (typeof intensity === "number" && Number.isFinite(intensity))
+        instance.shadow.intensity = THREE.MathUtils.clamp(intensity, 0, 1);
       this.configureShadow(instance);
       marker.add(instance);
 
@@ -57,6 +63,13 @@ export default class HouseLights {
         nextFlickerIn: 0,
       });
     }
+  }
+
+  public setDistance(light: HouseLight, distance: number): void {
+    light.instance.distance = distance;
+    const camera = light.instance.shadow.camera;
+    camera.far = distance || 10;
+    camera.updateProjectionMatrix();
   }
 
   private configureShadow(light: THREE.PointLight): void {

@@ -145,6 +145,7 @@ export default class Player extends EventEmitter<{
   }
 
   public setPose(position: THREE.Vector3, yaw: number): void {
+    this.cellarLadder?.reset();
     this.position.copy(position);
     this.previousPosition.copy(position);
     this.yaw = yaw;
@@ -157,7 +158,6 @@ export default class Player extends EventEmitter<{
   }
 
   public reset(): void {
-    this.cellarLadder?.reset();
     this.heldItem = null;
     this.sneaking = false;
     this.stepLoudness = 1;
@@ -213,7 +213,7 @@ export default class Player extends EventEmitter<{
     nose.position.set(0, s.eyeHeight, -s.radius);
   }
 
-  public update(): void {
+  public update(interact = true): void {
     if (this.enabled) {
       const delta = this.time.delta;
       this.updateLook(delta);
@@ -230,7 +230,7 @@ export default class Player extends EventEmitter<{
         this.updateBody(delta);
       }
       this.syncCamera();
-      if (!climbing) this.updateInteractions();
+      if (!climbing && interact) this.updateInteractions();
     }
     this.updateDebugMarker();
   }

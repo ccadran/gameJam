@@ -1,0 +1,796 @@
+import * as THREE from "three";
+import type Experience from "../Experience/Experience";
+import Doors from "../Game/Interactables/Doors";
+import Player from "../Game/Player/Player";
+import Collisions from "../Game/World/Collisions";
+import Environment from "../Game/World/Environment";
+import House from "../Game/World/House";
+import HouseLights, { type HouseLight } from "../Game/World/HouseLights";
+import CeilingTuning from "./CeilingTuning";
+import LightPositionGizmo from "./LightPositionGizmo";
+import {
+  AMBIENT_MAX,
+  DISTANCE_MAX,
+  INTENSITY_MAX,
+  SHADOW_RADIUS_MAX,
+  readProfile,
+  type AmbientSettings,
+  type CeilingSettings,
+  type LampPosition,
+  type LampSettings,
+  type LightProfile,
+} from "./lightProfile";
+import { FLOORS, ROOMS, type LightingRoom } from "./rooms";
+import "./lights.scss";
+
+const STORAGE_KEY = "hush.lights.v1";
+
+const PANEL = `
+  <header class="lights-header">
+    <div><p>HUSH</p><h1>Éclairage</h1></div>
+    <a href="#">Retour au jeu</a>
+  </header>
+  <div class="lights-workspace">
+    <nav class="lights-tabs" aria-label="Vue des réglages">
+      <button type="button" data-view="room" aria-pressed="true">Par pièce</button>
+      <button type="button" data-view="overview" aria-pressed="false">Vue d’ensemble</button>
+    </nav>
+    <section class="lights-ambient" aria-label="Lumière ambiante">
+      <h2>Ambiance globale</h2>
+      <div class="lights-ambient-fields"></div>
+      <p class="lights-shadow-count"></p>
+    </section>
+    <div class="lights-scroll">
+      <div class="lights-room-picker">
+        <label for="lights-room">Pièce</label>
+        <div>
+          <select id="lights-room"></select>
+          <button type="button" data-room-step="-1" aria-label="Pièce précédente">‹</button>
+          <button type="button" data-room-step="1" aria-label="Pièce suivante">›</button>
+        </div>
+      </div>
+      <details class="lights-ceiling">
+        <summary>Plafond · RDC et étage</summary>
+        <div class="lights-ceiling-fields"></div>
+      </details>
+      <section class="lights-position" aria-label="Position de la lampe" hidden>
+        <div class="lights-position-header">
+          <h2></h2>
+          <button type="button" data-aim>Viser</button>
+        </div>
+        <div class="lights-position-fields">
+          <label class="lights-field"><span>X</span><input aria-label="Position X en mètres" type="number" step="0.05" data-axis="0"></label>
+          <label class="lights-field"><span>Y</span><input aria-label="Position Y en mètres" type="number" step="0.05" data-axis="1"></label>
+          <label class="lights-field"><span>Z</span><input aria-label="Position Z en mètres" type="number" step="0.05" data-axis="2"></label>
+        </div>
+        <p>Repère du jeu · Y vertical · Lumière omnidirectionnelle</p>
+      </section>
+      <section class="lights-content" aria-label="Réglages des lampes"></section>
+    </div>
+    <footer class="lights-footer">
+      <button class="lights-primary" type="button" data-copy>Copier tous les réglages</button>
+      <button type="button" data-reset>Réinitialiser</button>
+      <details class="lights-exchange">
+        <summary>Importer ou consulter le JSON</summary>
+        <label for="lights-profile">JSON des réglages</label>
+        <textarea id="lights-profile" rows="5" spellcheck="false"></textarea>
+        <button type="button" data-import>Importer les réglages</button>
+      </details>
+      <p class="lights-status" role="status"></p>
+    </footer>
+  </div>
+`;
+
+export default class LightsEditor {
+  private readonly root = document.createElement("aside");
+  private readonly viewportHint = document.createElement("div");
+  private readonly environment: Environment;
+  private readonly house: House;
+  private readonly houseLights: HouseLights;
+  private readonly ceiling: CeilingTuning;
+  private readonly doors: Doors;
+  private readonly collisions: Collisions;
+  private readonly player: Player;
+  private readonly defaults: LightProfile;
+  private readonly lights = new Map<string, HouseLight>();
+  private readonly rooms: readonly LightingRoom[];
+  private readonly roomSelect: HTMLSelectElement;
+  private readonly content: HTMLElement;
+  private readonly gizmo: LightPositionGizmo;
+  private readonly positionInputs: readonly HTMLInputElement[];
+  private readonly lightPosition = new THREE.Vector3();
+  private profile: LightProfile;
+  private roomIndex = 0;
+  private overview = false;
+  private isolated: string | null = null;
+  private selectedLamp: string | null = null;
+
+  constructor(experience: Experience) {
+    this.environment = new Environment();
+    this.house = new House();
+    this.ceiling = new CeilingTuning(this.house);
+    this.houseLights = new HouseLights(
+      this.house,
+      this.environment.lights.ambientLight
+    );
+    this.doors = new Doors(this.house);
+    this.collisions = new Collisions(this.house);
+    this.player = new Player(this.collisions, this.house);
+    this.player.settings.bobHeight = 0;
+    this.player.settings.bobSway = 0;
+    this.player.settings.bobRoll = 0;
+    this.player.settings.pitchLimit = 85;
+
+    for (const light of this.houseLights.lights)
+      this.lights.set(light.id, light);
+    const assigned = new Set(ROOMS.flatMap((room) => Object.keys(room.lights)));
+    const unassigned = [...this.lights.keys()].filter(
+      (id) => !assigned.has(id)
+    );
+    this.rooms = unassigned.length
+      ? [
+          ...ROOMS,
+          {
+            ...ROOMS[0],
+            id: "other",
+            label: "Autres lampes",
+            lights: Object.fromEntries(unassigned.map((id) => [id, id])),
+          },
+        ]
+      : ROOMS;
+
+    const ambient = this.environment.lights.ambientLight;
+    this.defaults = {
+      version: 1,
+      ambient: {
+        color: `#${ambient.color.getHexString()}`,
+        intensity: ambient.intensity,
+      },
+      ceiling: this.ceiling.getDefaults(),
+      lights: Object.fromEntries(
+        [...this.lights].map(([id, light]) => [
+          id,
+          {
+            color: `#${light.instance.color.getHexString()}`,
+            position: light.instance
+              .getWorldPosition(this.lightPosition)
+              .toArray(),
+            intensity: light.intensity,
+            distance: light.instance.distance,
+            castShadow: light.instance.castShadow,
+            shadowRadius: light.instance.shadow.radius,
+            shadowIntensity: light.instance.shadow.intensity,
+            flicker: light.flicker,
+          },
+        ])
+      ),
+    };
+    this.profile = structuredClone(this.defaults);
+    const restored = this.restore();
+
+    this.root.className = "lights-panel";
+    this.root.lang = "fr";
+    this.root.setAttribute("aria-label", "Éditeur d’éclairage");
+    this.root.innerHTML = PANEL;
+    document.body.append(this.root);
+    this.root.addEventListener("keydown", (event) => event.stopPropagation());
+
+    this.viewportHint.className = "lights-viewport-hint";
+    this.viewportHint.lang = "fr";
+    this.viewportHint.textContent =
+      "ZQSD / WASD pour se déplacer · Flèches pour regarder";
+    experience.canvas.parentElement?.append(this.viewportHint);
+    experience.canvas.setAttribute("aria-label", "Vue à hauteur du joueur");
+    experience.canvas.tabIndex = 0;
+
+    this.roomSelect = this.ui("#lights-room");
+    this.content = this.ui(".lights-content");
+    this.positionInputs = [
+      ...this.root.querySelectorAll<HTMLInputElement>("[data-axis]"),
+    ];
+    this.gizmo = new LightPositionGizmo(
+      experience,
+      (position) => this.moveLamp(position),
+      () => this.save()
+    );
+    this.bindPanel();
+    this.applyProfile();
+    this.selectRoom(0);
+    this.status(restored);
+  }
+
+  private ui<T extends HTMLElement = HTMLElement>(selector: string): T {
+    return this.root.querySelector<T>(selector)!;
+  }
+
+  private bindPanel(): void {
+    this.root
+      .querySelectorAll<HTMLButtonElement>("[data-view]")
+      .forEach((button) => {
+        button.addEventListener("click", () =>
+          this.setOverview(button.dataset.view === "overview")
+        );
+      });
+    for (const floor of FLOORS) {
+      const group = document.createElement("optgroup");
+      group.label = floor;
+      this.rooms.forEach((room, index) => {
+        if (room.floor === floor)
+          group.append(new Option(room.label, String(index)));
+      });
+      this.roomSelect.append(group);
+    }
+    this.roomSelect.addEventListener("change", () =>
+      this.selectRoom(Number(this.roomSelect.value))
+    );
+    this.root
+      .querySelectorAll<HTMLButtonElement>("[data-room-step]")
+      .forEach((button) => {
+        button.addEventListener("click", () =>
+          this.selectRoom(this.roomIndex + Number(button.dataset.roomStep))
+        );
+      });
+    this.positionInputs.forEach((input, axis) => {
+      input.addEventListener("input", () => {
+        if (!this.selectedLamp || !Number.isFinite(input.valueAsNumber)) return;
+        const position = this.profile.lights[this.selectedLamp].position;
+        position[axis] = input.valueAsNumber;
+        this.moveLamp(position, input);
+      });
+      input.addEventListener("blur", () => this.updatePositionFields());
+    });
+    this.ui("[data-aim]").addEventListener("click", () => this.aimAtLamp());
+    this.ui("[data-copy]").addEventListener("click", () => void this.copy());
+    this.ui("[data-import]").addEventListener("click", () =>
+      this.importProfile()
+    );
+    this.ui("[data-reset]").addEventListener("click", () => {
+      if (
+        !window.confirm(
+          "Rétablir les réglages d’origine des lampes et du plafond ?"
+        )
+      )
+        return;
+      this.profile = structuredClone(this.defaults);
+      this.setIsolation(null);
+      this.applyProfile();
+      this.renderSettings();
+      this.save("Réglages d’origine rétablis.");
+    });
+  }
+
+  private selectRoom(index: number): void {
+    this.roomIndex = THREE.MathUtils.clamp(index, 0, this.rooms.length - 1);
+    const room = this.rooms[this.roomIndex];
+    const position = new THREE.Vector3(...room.position);
+    this.collisions.resolve(
+      position,
+      this.player.settings.radius,
+      position.y + 0.05,
+      position.y + this.player.settings.height
+    );
+    position.y =
+      this.collisions.getFloorHeight(position.x, position.z, position.y) ??
+      position.y;
+    this.player.setPose(position, room.yaw);
+    this.roomSelect.value = String(this.roomIndex);
+    this.ui<HTMLButtonElement>('[data-room-step="-1"]').disabled =
+      this.roomIndex === 0;
+    this.ui<HTMLButtonElement>('[data-room-step="1"]').disabled =
+      this.roomIndex === this.rooms.length - 1;
+    this.setIsolation(null);
+    this.selectLamp(null);
+    this.renderSettings();
+  }
+
+  private setOverview(overview: boolean): void {
+    this.overview = overview;
+    document.body.classList.toggle("lights-mode--overview", overview);
+    this.ui(".lights-room-picker").hidden = overview;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(
+      "[data-view]"
+    )) {
+      button.setAttribute(
+        "aria-pressed",
+        String((button.dataset.view === "overview") === overview)
+      );
+    }
+    this.renderSettings();
+  }
+
+  private renderSettings(): void {
+    const ambient = this.profile.ambient;
+    this.ui(".lights-ambient-fields").replaceChildren(
+      this.field(
+        "Couleur ambiante",
+        this.colorInput(ambient.color, (value) =>
+          this.editAmbient("color", value)
+        )
+      ),
+      this.field(
+        "Intensité ambiante",
+        this.numberInput(ambient.intensity, AMBIENT_MAX, (value) =>
+          this.editAmbient("intensity", value)
+        )
+      )
+    );
+    const ceiling = this.profile.ceiling;
+    this.ui(".lights-ceiling").hidden =
+      !this.overview && this.rooms[this.roomIndex].floor === FLOORS[2];
+    this.ui(".lights-ceiling-fields").replaceChildren(
+      this.field(
+        "Teinte",
+        this.colorInput(ceiling.color, (value) =>
+          this.editCeiling("color", value)
+        )
+      ),
+      this.field(
+        "Rugosité",
+        this.numberInput(
+          ceiling.roughness,
+          1,
+          (value) => this.editCeiling("roughness", value),
+          0.01
+        )
+      ),
+      this.field(
+        "Texture (%)",
+        this.numberInput(
+          ceiling.textureStrength * 100,
+          100,
+          (value) => this.editCeiling("textureStrength", value / 100),
+          1
+        )
+      )
+    );
+    this.content.replaceChildren();
+    if (this.overview) this.renderOverview();
+    else this.renderRoom(this.rooms[this.roomIndex]);
+    this.updateStatusControls();
+    this.updatePositionFields();
+  }
+
+  private renderRoom(room: LightingRoom): void {
+    const heading = document.createElement("h2");
+    heading.className = "lights-room-heading";
+    heading.textContent = room.label;
+    this.content.append(heading);
+    let count = 0;
+    for (const [id, label] of Object.entries(room.lights)) {
+      if (!this.lights.has(id)) continue;
+      const card = document.createElement("fieldset");
+      card.className = "lights-card";
+      const title = document.createElement("legend");
+      title.textContent = label;
+      const fields = document.createElement("div");
+      fields.className = "lights-lamp-fields";
+      fields.append(
+        ...this.lampFields(id).map(([name, control]) =>
+          this.field(name, control)
+        )
+      );
+      card.append(title, fields, this.lampActions(id));
+      this.content.append(card);
+      count++;
+    }
+    if (count === 0) {
+      const empty = document.createElement("p");
+      empty.className = "lights-empty";
+      empty.textContent = "Aucune lampe attribuée à cette pièce.";
+      this.content.append(empty);
+    }
+  }
+
+  private renderOverview(): void {
+    const table = document.createElement("table");
+    table.className = "lights-table";
+    const header = table.createTHead().insertRow();
+    for (const label of [
+      "Lampe",
+      "Couleur",
+      "Intensité",
+      "Portée (m)",
+      "Ombres",
+      "Douceur",
+      "Opacité (%)",
+      "Scintillement",
+      "Actions",
+    ]) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      header.append(th);
+    }
+    for (const room of this.rooms) {
+      const lamps = Object.entries(room.lights).filter(([id]) =>
+        this.lights.has(id)
+      );
+      if (!lamps.length) continue;
+      const group = table.createTBody();
+      const heading = document.createElement("th");
+      heading.colSpan = 9;
+      heading.scope = "rowgroup";
+      heading.textContent =
+        room.floor === room.label
+          ? room.label
+          : `${room.floor} · ${room.label}`;
+      group.insertRow().append(heading);
+      for (const [id, label] of lamps) {
+        const row = group.insertRow();
+        const name = document.createElement("th");
+        name.scope = "row";
+        name.textContent = label;
+        row.append(name);
+        for (const [field, control] of this.lampFields(id)) {
+          control.setAttribute(
+            "aria-label",
+            `${room.label}, ${label} — ${field}`
+          );
+          row.insertCell().append(control);
+        }
+        row.insertCell().append(this.lampActions(id));
+      }
+    }
+    this.content.append(table);
+  }
+
+  private lampFields(id: string): [string, HTMLInputElement][] {
+    const lamp = this.profile.lights[id];
+    return [
+      [
+        "Couleur",
+        this.colorInput(lamp.color, (value) =>
+          this.editLamp(id, "color", value)
+        ),
+      ],
+      [
+        "Intensité",
+        this.numberInput(lamp.intensity, INTENSITY_MAX, (value) =>
+          this.editLamp(id, "intensity", value)
+        ),
+      ],
+      [
+        "Portée (m)",
+        this.numberInput(lamp.distance, DISTANCE_MAX, (value) =>
+          this.editLamp(id, "distance", value)
+        ),
+      ],
+      [
+        "Ombres",
+        this.checkbox(lamp.castShadow, (value) =>
+          this.editLamp(id, "castShadow", value)
+        ),
+      ],
+      [
+        "Douceur",
+        this.numberInput(
+          lamp.shadowRadius,
+          SHADOW_RADIUS_MAX,
+          (value) => this.editLamp(id, "shadowRadius", value),
+          0.25
+        ),
+      ],
+      [
+        "Opacité (%)",
+        this.numberInput(
+          lamp.shadowIntensity * 100,
+          100,
+          (value) => this.editLamp(id, "shadowIntensity", value / 100),
+          1
+        ),
+      ],
+      [
+        "Scintillement",
+        this.checkbox(lamp.flicker, (value) =>
+          this.editLamp(id, "flicker", value)
+        ),
+      ],
+    ];
+  }
+
+  private field(title: string, control: HTMLInputElement): HTMLLabelElement {
+    const label = document.createElement("label");
+    label.className = "lights-field";
+    const text = document.createElement("span");
+    text.textContent = title;
+    label.append(text, control);
+    return label;
+  }
+
+  private colorInput(
+    value: string,
+    apply: (value: string) => void
+  ): HTMLInputElement {
+    const input = document.createElement("input");
+    input.type = "color";
+    input.value = value;
+    input.addEventListener("input", () => apply(input.value));
+    return input;
+  }
+
+  private numberInput(
+    value: number,
+    max: number,
+    apply: (value: number) => void,
+    step = 0.05
+  ): HTMLInputElement {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(value);
+    let lastValid = value;
+    input.addEventListener("input", () => {
+      const next = input.valueAsNumber;
+      if (!Number.isFinite(next) || next < 0 || next > max) return;
+      lastValid = next;
+      apply(next);
+    });
+    input.addEventListener("blur", () => {
+      input.value = String(lastValid);
+    });
+    return input;
+  }
+
+  private checkbox(
+    value: boolean,
+    apply: (value: boolean) => void
+  ): HTMLInputElement {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = value;
+    input.addEventListener("change", () => apply(input.checked));
+    return input;
+  }
+
+  private lampActions(id: string): HTMLElement {
+    const actions = document.createElement("div");
+    actions.className = "lights-lamp-actions";
+    const move = document.createElement("button");
+    move.type = "button";
+    move.dataset.moveLamp = id;
+    move.textContent = "Déplacer";
+    move.setAttribute("aria-pressed", String(this.selectedLamp === id));
+    move.addEventListener("click", () =>
+      this.selectLamp(this.selectedLamp === id ? null : id)
+    );
+    actions.append(this.isolateButton(id), move);
+    return actions;
+  }
+
+  private selectLamp(id: string | null): void {
+    this.selectedLamp = id;
+    this.gizmo.select(id === null ? null : this.profile.lights[id].position);
+    const panel = this.ui(".lights-position");
+    panel.hidden = id === null;
+    if (id !== null) {
+      const room = this.rooms.find((room) => Object.hasOwn(room.lights, id));
+      this.ui(".lights-position h2").textContent = room?.lights[id] ?? id;
+      panel.scrollIntoView({ block: "nearest" });
+    }
+    for (const button of this.content.querySelectorAll<HTMLButtonElement>(
+      "[data-move-lamp]"
+    )) {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.moveLamp === id)
+      );
+    }
+    this.updatePositionFields();
+  }
+
+  private updatePositionFields(exclude?: HTMLInputElement): void {
+    if (this.selectedLamp === null) return;
+    const position = this.profile.lights[this.selectedLamp].position;
+    this.positionInputs.forEach((input, axis) => {
+      if (input !== exclude)
+        input.value = String(Number(position[axis].toFixed(3)));
+    });
+  }
+
+  private moveLamp(position: LampPosition, input?: HTMLInputElement): void {
+    if (this.selectedLamp === null) return;
+    this.profile.lights[this.selectedLamp].position = position;
+    this.applyPosition(this.selectedLamp);
+    this.updatePositionFields(input);
+    if (input) {
+      this.gizmo.setPosition(position);
+      this.save();
+    }
+  }
+
+  private applyPosition(id: string): void {
+    const { instance } = this.lights.get(id)!;
+    this.lightPosition.fromArray(this.profile.lights[id].position);
+    instance.parent?.worldToLocal(this.lightPosition);
+    instance.position.copy(this.lightPosition);
+  }
+
+  private aimAtLamp(): void {
+    if (this.selectedLamp === null) return;
+    const [x, y, z] = this.profile.lights[this.selectedLamp].position;
+    const { position, settings } = this.player;
+    const dx = x - position.x;
+    const dz = z - position.z;
+    this.player.yaw = Math.atan2(-dx, -dz);
+    this.player.pitch = Math.atan2(
+      y - position.y - settings.eyeHeight,
+      Math.hypot(dx, dz)
+    );
+  }
+
+  private isolateButton(id: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.isolate = id;
+    button.addEventListener("click", () =>
+      this.setIsolation(this.isolated === id ? null : id)
+    );
+    return button;
+  }
+
+  private setIsolation(id: string | null): void {
+    this.isolated = id;
+    for (const [lightId, light] of this.lights)
+      light.instance.visible = id === null || id === lightId;
+    this.applyAmbient();
+    this.updateStatusControls();
+  }
+
+  private updateStatusControls(): void {
+    const count = Object.values(this.profile.lights).filter(
+      (lamp) => lamp.castShadow
+    ).length;
+    this.ui(".lights-shadow-count").textContent =
+      count === 1 ? "1 lampe avec ombres" : `${count} lampes avec ombres`;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(
+      "[data-isolate]"
+    )) {
+      const isolated = this.isolated === button.dataset.isolate;
+      button.setAttribute("aria-pressed", String(isolated));
+      button.textContent = isolated ? "Tout rallumer" : "Isoler";
+    }
+  }
+
+  private editAmbient<K extends keyof AmbientSettings>(
+    key: K,
+    value: AmbientSettings[K]
+  ): void {
+    this.profile.ambient[key] = value;
+    this.applyAmbient();
+    this.save();
+  }
+
+  private editLamp<K extends keyof LampSettings>(
+    id: string,
+    key: K,
+    value: LampSettings[K]
+  ): void {
+    this.profile.lights[id][key] = value;
+    this.applyLamp(id);
+    if (key === "castShadow") this.updateStatusControls();
+    this.save();
+  }
+
+  private editCeiling<K extends keyof CeilingSettings>(
+    key: K,
+    value: CeilingSettings[K]
+  ): void {
+    this.profile.ceiling[key] = value;
+    this.ceiling.apply(this.profile.ceiling);
+    this.save();
+  }
+
+  private applyProfile(): void {
+    this.applyAmbient();
+    this.ceiling.apply(this.profile.ceiling);
+    for (const id of this.lights.keys()) {
+      this.applyLamp(id);
+      this.applyPosition(id);
+    }
+    if (this.selectedLamp !== null) {
+      this.gizmo.setPosition(this.profile.lights[this.selectedLamp].position);
+    }
+  }
+
+  private applyAmbient(): void {
+    const light = this.environment.lights.ambientLight;
+    light.color.set(this.profile.ambient.color);
+    light.intensity =
+      this.isolated === null ? this.profile.ambient.intensity : 0;
+  }
+
+  private applyLamp(id: string): void {
+    const light = this.lights.get(id)!;
+    const settings = this.profile.lights[id];
+    light.intensity = settings.intensity;
+    light.instance.color.set(settings.color);
+    if (light.instance.distance !== settings.distance)
+      this.houseLights.setDistance(light, settings.distance);
+    light.instance.castShadow = settings.castShadow;
+    light.instance.shadow.radius = settings.shadowRadius;
+    light.instance.shadow.intensity = settings.shadowIntensity;
+    light.flicker = settings.flicker;
+  }
+
+  private restore(): string {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        this.profile = readProfile(saved, this.defaults);
+        return "Réglages locaux restaurés.";
+      }
+      return "Sauvegarde automatique dans ce navigateur.";
+    } catch {
+      return "Réglages locaux indisponibles. L’export JSON reste accessible.";
+    }
+  }
+
+  private status(message: string): void {
+    const status = this.ui(".lights-status");
+    if (status.textContent !== message) status.textContent = message;
+  }
+
+  private save(message = "Réglages sauvegardés dans ce navigateur."): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.profile));
+      this.status(message);
+    } catch {
+      this.status(
+        "Sauvegarde locale indisponible. Copie le JSON pour garder tes réglages."
+      );
+    }
+  }
+
+  private async copy(): Promise<void> {
+    const json = JSON.stringify(this.profile, null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+      this.status("Réglages copiés.");
+    } catch {
+      const field = this.ui<HTMLTextAreaElement>("#lights-profile");
+      this.ui<HTMLDetailsElement>(".lights-exchange").open = true;
+      field.value = json;
+      field.focus();
+      field.select();
+      this.status("JSON sélectionné. Utilise le raccourci de copie.");
+    }
+  }
+
+  private importProfile(): void {
+    try {
+      this.profile = readProfile(
+        this.ui<HTMLTextAreaElement>("#lights-profile").value,
+        this.defaults
+      );
+    } catch (error) {
+      this.status(
+        error instanceof SyntaxError
+          ? "JSON invalide."
+          : (error as Error).message
+      );
+      return;
+    }
+    this.setIsolation(null);
+    this.applyProfile();
+    this.renderSettings();
+    this.save("Réglages importés.");
+  }
+
+  public update(): void {
+    this.houseLights.update();
+    if (!this.gizmo.dragging) this.player.update(false);
+  }
+
+  public destroy(): void {
+    this.gizmo.destroy();
+    this.player.destroy();
+    this.doors.destroy();
+    this.houseLights.destroy();
+    this.house.destroy();
+    this.environment.destroy();
+    this.viewportHint.remove();
+    this.root.remove();
+  }
+}
