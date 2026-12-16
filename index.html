@@ -42,8 +42,45 @@
     </div>
     <div id="eyelids"></div>
     <div id="veil"></div>
-    <div id="screen-title" class="screen">
-      <p class="screen__text">Press any button</p>
+    <div id="screen-title" class="screen screen--title">
+      <div id="title-panel" class="title-panel">
+        <h1 class="title-brand">
+          <img
+            src="/images/ui/hush-logo.webp"
+            alt="HUSH"
+            width="485"
+            height="303"
+          />
+        </h1>
+        <div class="title-views">
+          <!-- The selected item's mark (a needle, see TitleMenu) -->
+          <div class="title-marker" aria-hidden="true"><span></span></div>
+          <nav class="title-menu">
+            <p class="title-menu__item" data-action="play">Play</p>
+            <p class="title-menu__item" data-action="credits">Credits</p>
+            <p class="title-menu__item" data-action="quit">Quit</p>
+          </nav>
+          <section class="title-credits">
+            <p class="title-label">Credits</p>
+            <ul class="title-credits__names">
+              <li>Wesson</li>
+              <li>Kyliann</li>
+              <li>Mathis</li>
+              <li>Clario</li>
+              <li>Alan</li>
+              <li>Gautier</li>
+              <li>Léo</li>
+            </ul>
+            <p class="title-menu__item" data-action="back">Back</p>
+          </section>
+          <section class="title-quit">
+            <p class="title-label">Quit</p>
+            <p class="title-quit__question">Are you sure you want to leave?</p>
+            <p class="title-menu__item" data-action="stay">No</p>
+            <p class="title-menu__item" data-action="leave">Yes</p>
+          </section>
+        </div>
+      </div>
     </div>
     <div id="screen-victory" class="screen">
       <p class="screen__text">You escaped</p>
