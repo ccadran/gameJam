@@ -55,6 +55,7 @@ export default class SensesOverlay extends EventEmitter<{
     trembleBelow: 0.3,
     flashFadeIn: 0.1,
     flashDuration: 0.8,
+    flashFadeOut: 0.15,
     flashDarkness: 0.78,
     breathingStrength: 0.55,
     breathingCalmRate: 0.25,
@@ -71,7 +72,7 @@ export default class SensesOverlay extends EventEmitter<{
 
   public readonly preflashLook = {
     opacity: 0.15,
-    fadeIn: 0.15,
+    fadeIn: 0.2,
     minSize: 40,
     maxSize: 65,
     placement: "all" as keyof typeof PREFLASH_EDGES,
@@ -215,6 +216,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.debugFolder.addBinding(s, "trembleBelow", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "flashFadeIn", { min: 0, max: 3 });
     this.debugFolder.addBinding(s, "flashDuration", { min: 0.02, max: 1 });
+    this.debugFolder.addBinding(s, "flashFadeOut", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "breathingStrength", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "breathingCalmRate", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "breathingPanicRate", { min: 0, max: 3 });
@@ -315,6 +317,7 @@ export default class SensesOverlay extends EventEmitter<{
     const duration = s.flashFadeIn + s.flashDuration;
     const moveDuration = Math.min(0.15, s.flashDuration);
     const release = Math.min(0.08, s.flashDuration);
+    const fadeOut = Math.min(s.flashFadeOut, s.flashDuration);
 
     this.clearScreamers();
     this.clearThoughts();
@@ -344,8 +347,8 @@ export default class SensesOverlay extends EventEmitter<{
         this.flashPose,
         {
           frame: SCREAMER_LAST_FRAME,
-          duration: s.flashFadeIn + moveDuration,
-          ease: "power2.out",
+          duration,
+          ease: "none",
           onUpdate: this.updateFlashFrame,
         },
         0
@@ -356,6 +359,11 @@ export default class SensesOverlay extends EventEmitter<{
         s.flashFadeIn
       )
       .to(backdrop, { opacity: 0, duration: release }, duration - release)
+      .to(
+        flash,
+        { opacity: 0, duration: fadeOut, ease: "sine.in" },
+        duration - fadeOut
+      )
       .set(flash, { opacity: 0 }, duration);
 
     this.screamerTimeline = timeline;

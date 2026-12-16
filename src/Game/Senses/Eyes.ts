@@ -20,10 +20,10 @@ export default class Eyes extends EventEmitter<{
   public intervalJitter = 0.3;
   public readonly preflashTiming = {
     enabled: true,
-    duration: 0.45,
-    betweenMin: 0.2,
-    betweenMax: 0.45,
-    beforeMin: 0.3,
+    duration: 0.71,
+    betweenMin: 0.47,
+    betweenMax: 0.62,
+    beforeMin: 0.53,
     beforeMax: 0.65,
   };
   // A screamer seen with open eyes haunts the doll with the thought for `hauntDuration` seconds
