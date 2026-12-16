@@ -347,8 +347,8 @@ export default class SensesOverlay extends EventEmitter<{
         this.flashPose,
         {
           frame: SCREAMER_LAST_FRAME,
-          duration,
-          ease: "none",
+          duration: s.flashFadeIn + moveDuration,
+          ease: "power2.out",
           onUpdate: this.updateFlashFrame,
         },
         0
