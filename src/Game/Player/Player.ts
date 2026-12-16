@@ -7,6 +7,7 @@ import EventEmitter from "../../Utils/EventEmitter";
 import type Collisions from "../World/Collisions";
 import type House from "../World/House";
 import type Usable from "./Usable";
+import CellarLadder from "./CellarLadder";
 
 const KEY_PREFIX = "KEY_";
 const FEET_CLEARANCE = 0.05;
@@ -22,6 +23,8 @@ export default class Player extends EventEmitter<{
   footstep: THREE.Vector3;
   grabbed: { id: string };
   used: { targetId: string; itemId: string | null };
+  // grab or use pressed with nothing to act on
+  missed: void;
 }> {
   public readonly settings = {
     speed: 1.2,
@@ -67,6 +70,7 @@ export default class Player extends EventEmitter<{
   private spawn: THREE.Object3D;
   private grabbables: Grabbable[];
   private usables: Usable[] = [];
+  private cellarLadder: CellarLadder | null;
 
   private stepDistance = 0;
   private bobPhase = 0;
@@ -91,6 +95,7 @@ export default class Player extends EventEmitter<{
     this.collisions = collisions;
     this.spawn = house.getMarker("SPAWN_player");
     this.grabbables = this.findGrabbables(house);
+    this.cellarLadder = CellarLadder.fromHouse(house);
 
     this.setDebug();
     this.reset();
@@ -174,7 +179,12 @@ export default class Player extends EventEmitter<{
     this.syncCamera();
   }
 
+  public isBelowCellarHatch(y: number): boolean {
+    return this.cellarLadder?.containsHeight(y) ?? false;
+  }
+
   public reset(): void {
+    this.cellarLadder?.reset();
     this.heldItem = null;
     this.sneaking = false;
     this.stepLoudness = 1;
@@ -235,9 +245,20 @@ export default class Player extends EventEmitter<{
     if (this.enabled) {
       const delta = this.time.delta;
       this.updateLook(delta);
-      this.updateBody(delta);
+      const climbing = this.cellarLadder?.update(
+        this.position,
+        this.input.move,
+        this.yaw,
+        delta
+      );
+      if (climbing) {
+        this.bobWeight = 0;
+        this.stepDistance = 0;
+      } else {
+        this.updateBody(delta);
+      }
       this.syncCamera();
-      this.updateInteractions();
+      if (!climbing) this.updateInteractions();
     }
     this.updateDebugMarker();
   }
@@ -359,21 +380,22 @@ export default class Player extends EventEmitter<{
   }
 
   private updateInteractions(): void {
-    if (this.input.grab.justPressed && this.heldItem === null) {
-      const target = this.findAimed(this.grabbables);
+    if (this.input.grab.justPressed) {
+      const target =
+        this.heldItem === null ? this.findAimed(this.grabbables) : null;
       if (target) {
         target.taken = true;
         target.object.visible = false;
         this.heldItem = target.id;
         this.trigger("grabbed", { id: target.id });
-      }
+      } else this.trigger("missed");
     }
 
     if (this.input.use.justPressed) {
       const target = this.findAimed(this.usables);
       if (target) {
         this.trigger("used", { targetId: target.id, itemId: this.heldItem });
-      }
+      } else this.trigger("missed");
     }
   }
 

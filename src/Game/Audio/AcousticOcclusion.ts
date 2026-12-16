@@ -15,6 +15,9 @@ const MIX_RESPONSE = 4;
 const MAX_DETOUR = 4;
 const DETOUR_FADE_DISTANCE = 1;
 const ROUTE_CANDIDATES = 2;
+const FLOOR_LEAK = 0.13;
+const FLOOR_CUTOFF = 600;
+const STAIR_CUTOFF = 6500;
 
 const MATERIALS = ["none", "wood", "plaster", "masonry"] as const;
 type Material = (typeof MATERIALS)[number];
@@ -39,7 +42,12 @@ export default class AcousticOcclusion {
     hearing: 1,
     doorway: "",
   };
-  public readonly audible = { stepGain: 1, songGain: 1, cutoff: OPEN_CUTOFF };
+  public readonly audible = {
+    stepGain: 1,
+    songGain: 1,
+    cutoff: OPEN_CUTOFF,
+    screamCutoff: OPEN_CUTOFF,
+  };
   private readonly nannyMix = {
     stepVolume: 1,
     stepHalfDistance: 4,
@@ -48,10 +56,17 @@ export default class AcousticOcclusion {
   };
   private transmission = 1;
   private readonly route = new THREE.Vector3();
+  private readonly songRoute = new THREE.Vector3();
   private readonly source = new THREE.Vector3();
   private readonly listener = new THREE.Vector3();
   private readonly panningOffset = new THREE.Vector3();
   private routeBlend = 0;
+  private floorBlend = 0;
+  private screamCutoff = OPEN_CUTOFF;
+  private readonly stairs: {
+    lower: THREE.Vector3;
+    upper: THREE.Vector3;
+  } | null;
   private readonly profiles: Record<Material, Profile> = {
     none: { volume: 1, cutoff: OPEN_CUTOFF, hearing: 1 },
     wood: { volume: 0.52, cutoff: 2100, hearing: 0.65 },
@@ -89,6 +104,15 @@ export default class AcousticOcclusion {
 
   constructor(collisions: Collisions, house: House, doors: Doors) {
     this.collisions = collisions;
+    const [lower] = house.findByPrefix("ACOUSTIC_stairsLower");
+    const [upper] = house.findByPrefix("ACOUSTIC_stairsUpper");
+    this.stairs =
+      lower && upper
+        ? {
+            lower: lower.getWorldPosition(new THREE.Vector3()),
+            upper: upper.getWorldPosition(new THREE.Vector3()),
+          }
+        : null;
     for (const object of house.findByPrefix("COL_")) {
       const authored = object.userData.acousticMaterial as Material;
       const material = MATERIALS.includes(authored)
@@ -166,7 +190,7 @@ export default class AcousticOcclusion {
     });
     panel.addBinding(this.result, "doorway", {
       readonly: true,
-      label: "Sound via door",
+      label: "Sound route",
     });
 
     const materials = panel.addFolder({
@@ -262,7 +286,10 @@ export default class AcousticOcclusion {
       ? THREE.MathUtils.lerp(ROOM_LEAK, 1, this.result.volume)
       : 1;
     const cutoff = this.settings.mix
-      ? Math.max(ROOM_LEAK_CUTOFF, this.result.cutoff)
+      ? Math.max(
+          THREE.MathUtils.lerp(ROOM_LEAK_CUTOFF, FLOOR_CUTOFF, this.floorBlend),
+          this.result.cutoff
+        )
       : OPEN_CUTOFF;
 
     this.transmission = THREE.MathUtils.damp(
@@ -284,6 +311,14 @@ export default class AcousticOcclusion {
       MIX_RESPONSE,
       delta
     );
+    this.audible.screamCutoff = THREE.MathUtils.damp(
+      this.audible.screamCutoff,
+      this.settings.mix
+        ? Math.max(ROOM_LEAK_CUTOFF, this.screamCutoff)
+        : OPEN_CUTOFF,
+      MIX_RESPONSE,
+      delta
+    );
   }
 
   private samplePositions(
@@ -299,14 +334,17 @@ export default class AcousticOcclusion {
     const distance = this.sample(listener, source);
     this.panningOffset.set(0, 0, 0);
     if (
-      distance > MAX_ROUTE_DISTANCE ||
-      (this.result.volume >= 1 &&
-        this.result.cutoff >= OPEN_CUTOFF &&
-        this.result.hearing >= 1)
-    )
-      return;
-
-    this.tryPortals(distance);
+      distance <= MAX_ROUTE_DISTANCE &&
+      (this.result.volume < 1 ||
+        this.result.cutoff < OPEN_CUTOFF ||
+        this.result.hearing < 1)
+    ) {
+      this.tryPortals(distance);
+    }
+    this.screamCutoff = this.result.cutoff;
+    this.songRoute.copy(this.route);
+    this.floorBlend = 0;
+    this.tryStairs(player.y, nanny.y, distance);
     if (!this.result.doorway) return;
 
     // Preserve the source's range while panning it towards the opening.
@@ -337,7 +375,69 @@ export default class AcousticOcclusion {
   public getSongAim(listener: THREE.Vector3, target: THREE.Vector3): void {
     target.copy(listener);
     if (this.settings.mix && this.routeBlend > 0) {
-      target.lerp(this.route, this.routeBlend);
+      target.lerp(this.songRoute, this.routeBlend);
+    }
+  }
+
+  public getStairSeparation(playerY: number, nannyY: number): number {
+    if (!this.stairs || nannyY >= this.stairs.lower.y) return 0;
+    const { lower, upper } = this.stairs;
+    return THREE.MathUtils.smoothstep(playerY, lower.y + 0.4, upper.y - 0.75);
+  }
+
+  private tryStairs(
+    playerY: number,
+    nannyY: number,
+    directDistance: number
+  ): void {
+    if (!this.stairs) return;
+    const upstairs = this.getStairSeparation(playerY, nannyY);
+    if (upstairs === 0) return;
+    const { lower, upper } = this.stairs;
+    this.floorBlend = upstairs;
+
+    this.clearTrace();
+    this.collisions.traceAcousticSegment(
+      this.listener,
+      upper,
+      this.applyObstacle
+    );
+    this.collisions.traceAcousticSegment(
+      lower,
+      this.source,
+      this.applyObstacle
+    );
+    const routeDistance =
+      this.listener.distanceTo(upper) +
+      upper.distanceTo(lower) +
+      lower.distanceTo(this.source);
+    const detour = Math.max(0, routeDistance - directDistance);
+    const stairVolume = (0.72 * this.trace.volume) / (1 + detour / 7);
+    const floorVolume = FLOOR_LEAK * this.result.volume;
+    const stairBlend =
+      upstairs * THREE.MathUtils.smoothstep(stairVolume, 0, 0.24);
+    const floorCutoff = Math.min(this.result.cutoff, FLOOR_CUTOFF);
+    const stairCutoff = Math.max(
+      FLOOR_CUTOFF,
+      Math.min(STAIR_CUTOFF, this.trace.cutoff)
+    );
+
+    this.result.volume = THREE.MathUtils.lerp(
+      this.result.volume,
+      Math.min(1, floorVolume + stairVolume),
+      upstairs
+    );
+    this.result.cutoff = THREE.MathUtils.lerp(
+      this.result.cutoff,
+      floorCutoff,
+      upstairs
+    );
+    this.result.cutoff *= (stairCutoff / floorCutoff) ** stairBlend;
+    if (stairBlend > 0) {
+      this.result.doorway = "stairs";
+      this.route.lerp(upper, upstairs);
+      this.songRoute.lerp(lower, upstairs);
+      this.routeBlend = THREE.MathUtils.lerp(this.routeBlend, 1, stairBlend);
     }
   }
 

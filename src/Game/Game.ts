@@ -44,9 +44,13 @@ export default class Game extends EventEmitter<{
     this.unsubscribeReady = experience.resources.on("ready", () => {
       const world = new World();
       this.world = world;
+      const wakeUpMarker = world.house.getMarker("SPAWN_wakeup");
+      const wakeUpDoor: unknown = wakeUpMarker.userData.door;
       this.wakeUp = new WakeUpSequence(
         world.house,
-        world.doors.get("bedroom"),
+        world.doors.get(
+          typeof wakeUpDoor === "string" ? wakeUpDoor : "bedroom"
+        ),
         this.screens,
         new Eyelids()
       );
@@ -149,9 +153,8 @@ export default class Game extends EventEmitter<{
     this.setPhase("dying");
     this.trigger("death", { cause });
 
-    // Caught: stay in the dark until the capture sound is over, so it is heard alone
-    const hold =
-      cause === "caught" ? (this.audio.getDuration("capture") ?? 0) : 0;
+    // Stay in the dark until the capture sound is over, so it is heard alone
+    const hold = this.audio.getDuration("capture") ?? 0;
     this.death.play(() => this.playWakeUp(), hold);
   }
 

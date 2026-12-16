@@ -1,9 +1,12 @@
 import * as THREE from "three";
+import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
 import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
 const DEBUG_VIEW_HEIGHT_RATIO = 0.6;
+const FLOOR_LAYERS = { ground: 1, upper: 2, cellar: 3 } as const;
+type DebugFloor = keyof typeof FLOOR_LAYERS | "all";
 
 export default class House {
   experience: Experience;
@@ -12,6 +15,11 @@ export default class House {
   ceilings: THREE.Object3D[];
   surfaceTuning: SurfaceTuning;
   private unsubscribeDebugCamera: () => void;
+  private debugFolder?: FolderApi;
+  private debugView: { floor: DebugFloor; showCeilings: boolean } = {
+    floor: "ground",
+    showCeilings: false,
+  };
 
   constructor() {
     this.experience = new Experience();
@@ -23,11 +31,14 @@ export default class House {
     this.ceilings = this.findByPrefix("CEILING_");
 
     const camera = this.experience.camera;
-    this.showCeilings(!camera.useDebugCamera);
-    this.unsubscribeDebugCamera = camera.on("debugCameraChange", (active) =>
-      this.showCeilings(!active)
+    if (camera.debugInstance) {
+      this.setDebugFloors();
+      this.frameDebugCamera();
+    }
+    this.unsubscribeDebugCamera = camera.on("debugCameraChange", () =>
+      this.applyDebugView()
     );
-    if (camera.debugInstance) this.frameDebugCamera();
+    this.applyDebugView();
   }
 
   private setModel(): void {
@@ -70,8 +81,52 @@ export default class House {
     return found;
   }
 
-  private showCeilings(visible: boolean): void {
-    for (const ceiling of this.ceilings) ceiling.visible = visible;
+  private setDebugFloors(): void {
+    const { camera, debug } = this.experience;
+    this.instance.traverse((object) => {
+      const floor: unknown = object.userData.debugFloor;
+      if (floor === "ground" || floor === "upper" || floor === "cellar") {
+        object.layers.set(FLOOR_LAYERS[floor]);
+      }
+    });
+    camera.instance.layers.enable(FLOOR_LAYERS.ground);
+    camera.instance.layers.enable(FLOOR_LAYERS.upper);
+    camera.instance.layers.enable(FLOOR_LAYERS.cellar);
+
+    this.debugFolder = (debug.acousticsUi ?? debug.ui)?.addFolder({
+      title: "House view",
+    });
+    this.debugFolder
+      ?.addBinding(this.debugView, "floor", {
+        label: "floor",
+        options: {
+          "Ground floor": "ground",
+          Upstairs: "upper",
+          Cellar: "cellar",
+          All: "all",
+        },
+      })
+      .on("change", () => this.applyDebugView());
+    this.debugFolder
+      ?.addBinding(this.debugView, "showCeilings", { label: "show ceilings" })
+      .on("change", () => this.applyDebugView());
+  }
+
+  private applyDebugView(): void {
+    const camera = this.experience.camera;
+    for (const ceiling of this.ceilings) {
+      ceiling.visible = !camera.useDebugCamera || this.debugView.showCeilings;
+    }
+    if (this.debugFolder) this.debugFolder.disabled = !camera.useDebugCamera;
+
+    const layers = camera.debugInstance?.layers;
+    if (!layers) return;
+    layers.set(0);
+    if (this.debugView.floor === "all") {
+      for (const layer of Object.values(FLOOR_LAYERS)) layers.enable(layer);
+    } else {
+      layers.enable(FLOOR_LAYERS[this.debugView.floor]);
+    }
   }
 
   private frameDebugCamera(): void {
@@ -96,6 +151,7 @@ export default class House {
 
   public destroy(): void {
     this.unsubscribeDebugCamera();
+    this.debugFolder?.dispose();
     this.surfaceTuning.destroy();
     this.scene.remove(this.instance);
   }

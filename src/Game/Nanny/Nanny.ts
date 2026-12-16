@@ -121,6 +121,7 @@ export default class Nanny extends EventEmitter<{
   private debugView: NannyDebugView | null = null;
   private debugHud: NannyDebugHud | null = null;
   private debugFolder: FolderApi | null = null;
+  private freezeBinding: ReturnType<FolderApi["addBinding"]> | null = null;
   private unsubscribeFootstep: () => void;
 
   private spawnPosition = new THREE.Vector3();
@@ -150,6 +151,7 @@ export default class Nanny extends EventEmitter<{
   private bestInvestigateDistance = Infinity;
   private retriedInvestigation = false;
   private listeningAfterBlockedInvestigation = false;
+  private lockedInvestigationDoor: Door | null = null;
   private stepDistance = 0;
   private lean = 0;
   private speed = 0;
@@ -224,6 +226,14 @@ export default class Nanny extends EventEmitter<{
     const ui = debug.ui;
     if (!ui) return;
 
+    this.freezeBinding = ui
+      .addBinding(this, "frozen", { label: "Freeze nanny", index: 0 })
+      .on("change", ({ value }) => {
+        if (!value) return;
+        this.captureTime = -1;
+        this.senses.nannyNear = false;
+        this.stand();
+      });
     this.debugHud = new NannyDebugHud(debug);
     this.debugFolder = ui.addFolder({ title: "Nanny", expanded: false });
     const s = this.settings;
@@ -265,12 +275,17 @@ export default class Nanny extends EventEmitter<{
     const scream = this.debugFolder.addFolder({ title: "Scream" });
     scream.addBinding(s, "screamMinInterval", { min: 1, max: 120 });
     scream.addBinding(s, "screamMaxInterval", { min: 1, max: 120 });
-    scream
-      .addButton({ title: "Scream now" })
-      .on("click", () => (this.nextScreamIn = 0));
+    scream.addButton({ title: "Scream now" }).on("click", () => {
+      if (
+        this.experience.game.phase !== "playing" ||
+        this.senses.ears.phase !== "idle"
+      )
+        return;
+      this.senses.ears.triggerScream();
+      this.scheduleScream();
+    });
 
     const animation = this.debugFolder.addFolder({ title: "Animation" });
-    animation.addBinding(this, "frozen", { label: "freeze AI" });
     this.body.setDebug(animation);
 
     this.debugFolder
@@ -318,6 +333,7 @@ export default class Nanny extends EventEmitter<{
     this.stepDistance = 0;
     this.stuckTime = 0;
     this.listeningAfterBlockedInvestigation = false;
+    this.lockedInvestigationDoor = null;
     this.listenTime = 0;
     this.captureTime = -1;
     this.pauseTime = 0;
@@ -352,8 +368,28 @@ export default class Nanny extends EventEmitter<{
     );
   }
 
+  public get playerOnDifferentFloor(): boolean {
+    return (
+      this.player.isBelowCellarHatch(this.player.position.y) ||
+      this.acoustics.getStairSeparation(
+        this.player.position.y,
+        this.position.y
+      ) === 1
+    );
+  }
+
   public hear(position: THREE.Vector3, loudness: number): void {
-    if (loudness <= 0 || this.frozen || this.captureTime >= 0) return;
+    if (
+      loudness <= 0 ||
+      this.frozen ||
+      this.captureTime >= 0 ||
+      this.player.isBelowCellarHatch(position.y)
+    )
+      return;
+
+    const stairHearing =
+      1 - this.acoustics.getStairSeparation(position.y, this.position.y);
+    if (stairHearing === 0) return;
 
     const distance = position.distanceTo(this.position);
     if (
@@ -368,8 +404,8 @@ export default class Nanny extends EventEmitter<{
     }
 
     if (
-      this.state === "listen" &&
-      this.listeningAfterBlockedInvestigation &&
+      ((this.state === "listen" && this.listeningAfterBlockedInvestigation) ||
+        this.lockedInvestigationDoor?.isLocked) &&
       this.destination.distanceTo(position) < REPATH_DISTANCE
     )
       return;
@@ -377,7 +413,10 @@ export default class Nanny extends EventEmitter<{
     const transmission = this.acoustics.settings.hearing
       ? this.acoustics.result.hearing
       : 1;
-    if (distance <= this.settings.hearingRadius * loudness * transmission) {
+    if (
+      distance <=
+      this.settings.hearingRadius * loudness * transmission * stairHearing
+    ) {
       this.investigate(position);
     }
   }
@@ -422,8 +461,9 @@ export default class Nanny extends EventEmitter<{
     return this.collisions.isSegmentClear(this.position, noise, 0, y, y + 0.1);
   }
 
-  private investigate(noise: THREE.Vector3): void {
+  private investigate(noise: THREE.Vector3, replan = false): void {
     if (
+      !replan &&
       this.state === "investigate" &&
       this.destination.distanceTo(noise) < REPATH_DISTANCE
     ) {
@@ -435,6 +475,7 @@ export default class Nanny extends EventEmitter<{
     this.setState("investigate");
     this.retriedInvestigation = false;
     this.listeningAfterBlockedInvestigation = false;
+    this.lockedInvestigationDoor = null;
     this.pauseTime = 0;
     this.destination.copy(noise);
     this.hasDestination = true;
@@ -558,6 +599,16 @@ export default class Nanny extends EventEmitter<{
 
   private arrive(): void {
     if (this.state === "investigate") {
+      for (const door of this.doors.doors) {
+        if (
+          door.isLocked &&
+          this.isDoorWithinReach(door) &&
+          this.crossesLeaf(door, this.destination)
+        ) {
+          this.lockedInvestigationDoor = door;
+          break;
+        }
+      }
       this.listenTime = 0;
       this.setState("listen");
       return;
@@ -602,6 +653,14 @@ export default class Nanny extends EventEmitter<{
     if (!next) return this.target;
 
     this.steer.lerpVectors(this.target, next, 0.5 * (1 - distance / radius));
+    const towardX = this.target.x - this.position.x;
+    const towardZ = this.target.z - this.position.z;
+    const steerProgress =
+      (this.steer.x - this.position.x) * towardX +
+      (this.steer.z - this.position.z) * towardZ;
+    // A sharp return can bring the steering point back under her feet.
+    if (steerProgress < 0.5 * distance * distance) return this.target;
+
     return this.graph.isWalkable(this.position, this.steer)
       ? this.steer
       : this.target;
@@ -615,6 +674,15 @@ export default class Nanny extends EventEmitter<{
       this.stand();
       this.updateBody(delta);
       return;
+    }
+
+    const playerOnDifferentFloor = this.playerOnDifferentFloor;
+    if (playerOnDifferentFloor) {
+      this.captureTime = -1;
+      if (this.state !== "patrol") {
+        this.lockedInvestigationDoor = null;
+        this.resumePatrol();
+      }
     }
 
     if (this.captureTime >= 0) {
@@ -632,11 +700,18 @@ export default class Nanny extends EventEmitter<{
 
     if (screaming) {
       this.stand();
+    } else if (
+      (this.state === "investigate" || this.state === "listen") &&
+      this.closeBlockingDoor(this.destination, true)
+    ) {
+      this.investigate(this.destination, true);
+      this.stand();
     } else if (this.state === "listen") {
       this.stand();
       this.listenTime += delta;
       if (this.listenTime >= s.listenDuration) {
-        if (s.searchRooms > 0) this.startSearch();
+        if (s.searchRooms > 0 && !this.lockedInvestigationDoor?.isLocked)
+          this.startSearch();
         else this.resumePatrol();
       }
     } else if (this.pauseTime > 0) {
@@ -656,8 +731,8 @@ export default class Nanny extends EventEmitter<{
       this.hear(this.player.position, this.senses.mouth.breathing);
     }
     if (this.captureTime < 0 && !this.experience.debug.acousticsUi)
-      this.checkPlayer();
-    this.updateScream(delta);
+      this.checkPlayer(playerOnDifferentFloor);
+    this.updateScream(delta, playerOnDifferentFloor);
 
     this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
     this.debugHud?.update(
@@ -665,7 +740,8 @@ export default class Nanny extends EventEmitter<{
       this.playerDistance,
       s.hearingRadius,
       s.killRadius,
-      this.nextScreamIn
+      this.nextScreamIn,
+      playerOnDifferentFloor
     );
   }
 
@@ -698,6 +774,10 @@ export default class Nanny extends EventEmitter<{
       clip = "listen";
     } else if (stepping > WALKING_SPEED) clip = "walk";
     this.body.animate(clip, stepping, delta);
+    const ears = this.senses.ears;
+    if (ears.phase === "scream") {
+      this.body.applyScream(ears.screamElapsed, ears.screamDuration);
+    }
     this.body.setPose(
       this.position,
       this.yaw,
@@ -787,7 +867,8 @@ export default class Nanny extends EventEmitter<{
       this.position,
       s.radius,
       this.position.y + FEET_CLEARANCE,
-      this.position.y + s.height
+      this.position.y + s.height,
+      true
     );
     const floor = this.collisions.getFloorHeight(
       this.position.x,
@@ -891,28 +972,46 @@ export default class Nanny extends EventEmitter<{
   }
 
   // An open leaf lying across her way: she pushes it shut, as she isn't walking through that doorway
-  private closeBlockingDoor(): boolean {
+  private closeBlockingDoor(
+    toward = this.target,
+    requireDirectRoute = false
+  ): boolean {
     for (const door of this.doors.doors) {
       if (!door.isOpen || door.holdOpen) continue;
-      if (door.isCrossedBy(this.position, this.target)) continue;
-      if (this.crossesLeaf(door)) {
-        door.close();
-        return true;
-      }
+      if (!this.isDoorWithinReach(door)) continue;
+      if (door.isCrossedBy(this.position, toward)) continue;
+      if (!this.crossesLeaf(door, toward)) continue;
+      // Ignore moving leaves while ruling out walls or stairs between her and the noise.
+      if (
+        requireDirectRoute &&
+        !this.graph.isWalkable(this.position, toward, false, true)
+      )
+        continue;
+      door.close();
+      return true;
     }
     return false;
   }
 
-  private crossesLeaf(door: Door): boolean {
+  private crossesLeaf(door: Door, toward: THREE.Vector3): boolean {
     return (
       door.collider !== null &&
-      Math.abs(door.aimPoint.y - this.position.y) <= this.settings.height &&
       this.collisions.segmentCrosses(
         door.collider,
         this.position,
-        this.target,
+        toward,
         this.settings.radius
       )
+    );
+  }
+
+  private isDoorWithinReach(door: Door): boolean {
+    const dx = door.aimPoint.x - this.position.x;
+    const dz = door.aimPoint.z - this.position.z;
+    const reach = this.settings.doorReach;
+    return (
+      dx * dx + dz * dz <= reach * reach &&
+      Math.abs(door.aimPoint.y - this.position.y) <= this.settings.height
     );
   }
 
@@ -944,25 +1043,21 @@ export default class Nanny extends EventEmitter<{
 
   // Only the doorways her way goes through: a door she pushed shut beside her stays shut
   private openDoorsAhead(): void {
-    const reach = this.settings.doorReach;
     for (const door of this.doors.doors) {
       if (door.isLocked || door.isOpen) continue;
-      const dx = door.aimPoint.x - this.position.x;
-      const dz = door.aimPoint.z - this.position.z;
-      if (dx * dx + dz * dz > reach * reach) continue;
-      if (Math.abs(door.aimPoint.y - this.position.y) > this.settings.height) {
-        continue;
-      }
+      if (!this.isDoorWithinReach(door)) continue;
       if (door.isCrossedBy(this.position, this.target))
         door.open(this.position);
     }
   }
 
-  private checkPlayer(): void {
+  private checkPlayer(playerOnDifferentFloor: boolean): void {
     const s = this.settings;
     const player = this.player.position;
     this.playerDistance = player.distanceTo(this.position);
-    this.senses.nannyNear = this.playerDistance <= s.killRadius;
+    this.senses.nannyNear =
+      !playerOnDifferentFloor && this.playerDistance <= s.killRadius;
+    if (playerOnDifferentFloor) return;
 
     const horizontal = Math.hypot(
       player.x - this.position.x,
@@ -977,11 +1072,15 @@ export default class Nanny extends EventEmitter<{
     }
   }
 
-  private updateScream(delta: number): void {
+  private updateScream(delta: number, playerOnDifferentFloor: boolean): void {
     if (this.state !== "patrol" || !this.abilities.screams) return;
 
     this.nextScreamIn = Math.max(0, this.nextScreamIn - delta);
-    if (this.nextScreamIn > 0 || !this.isPlayerOutsideHearingRadius()) return;
+    if (
+      this.nextScreamIn > 0 ||
+      (!playerOnDifferentFloor && !this.isPlayerOutsideHearingRadius())
+    )
+      return;
 
     this.senses.ears.triggerScream();
     this.scheduleScream();
@@ -996,6 +1095,7 @@ export default class Nanny extends EventEmitter<{
 
   public destroy(): void {
     this.unsubscribeFootstep();
+    this.freezeBinding?.dispose();
     this.debugFolder?.dispose();
     this.debugView?.destroy();
     this.debugHud?.destroy();
