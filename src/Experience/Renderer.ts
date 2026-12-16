@@ -12,6 +12,9 @@ export default class Renderer {
 
   public instance!: THREE.WebGLRenderer;
   public dollVision!: DollVision;
+  // Off while the game warms up behind the loading screen: a frame drawn meanwhile would
+  // compile every shader at once, synchronously
+  public enabled = true;
 
   constructor() {
     this.experience = new Experience();
@@ -47,7 +50,45 @@ export default class Renderer {
     this.dollVision.resize();
   }
 
+  // Everything the first frames would otherwise do on the fly, done once behind the loading
+  // screen: upload every texture, compile every material (in parallel where the driver allows),
+  // then draw one whole frame, post-process included, with every object shown and none culled:
+  // the hidden ones (keys, helpers) and the ones out of a light's reach (the nanny) compile
+  // their shadow shaders too
+  public async warmUp(): Promise<void> {
+    const renderer = this.instance;
+    const hidden: THREE.Object3D[] = [];
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((object) => {
+      if (!object.visible) {
+        hidden.push(object);
+        object.visible = true;
+      }
+      if (object.frustumCulled) {
+        culled.push(object);
+        object.frustumCulled = false;
+      }
+      if (!(object instanceof THREE.Mesh)) return;
+      const materials: THREE.Material[] = Array.isArray(object.material)
+        ? object.material
+        : [object.material];
+      for (const material of materials) {
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) renderer.initTexture(value);
+        }
+      }
+    });
+    try {
+      await renderer.compileAsync(this.scene, this.camera.instance);
+      this.dollVision.warmUp(this.camera.instance);
+    } finally {
+      for (const object of hidden) object.visible = false;
+      for (const object of culled) object.frustumCulled = true;
+    }
+  }
+
   public update(): void {
+    if (!this.enabled) return;
     const camera = this.camera.active;
     // The debug orbit camera sees the scene untouched
     if (this.dollVision.enabled && camera === this.camera.instance) {

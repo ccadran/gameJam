@@ -29,7 +29,11 @@ interface Loaders {
   audioLoader: THREE.AudioLoader;
 }
 
-export default class Resources extends EventEmitter<{ ready: void }> {
+// progress: the share of files loaded, 0–1
+export default class Resources extends EventEmitter<{
+  progress: number;
+  ready: void;
+}> {
   private sources: readonly Source[];
   private sounds: readonly SoundDefinition[];
   private loaders!: Loaders;
@@ -131,6 +135,7 @@ export default class Resources extends EventEmitter<{ ready: void }> {
 
   private sourceLoaded(): void {
     this.loaded++;
+    this.trigger("progress", this.loaded / this.toLoad);
 
     if (this.loaded === this.toLoad) {
       // Everything is loaded up front, so the decoder workers are no longer needed

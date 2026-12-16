@@ -3,12 +3,15 @@ import gsap from "gsap";
 import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type AudioManager from "../Audio/AudioManager";
+import type Renderer from "../Experience/Renderer";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
+import LoadingScreen from "../UI/LoadingScreen";
 import ObjectiveBanner from "../UI/ObjectiveBanner";
 import Screens from "../UI/Screens";
 import TitleMenu from "../UI/TitleMenu";
+import preloadPage from "../UI/preloadPage";
 import World from "./World/World";
 import WakeUpSequence from "./Sequences/WakeUpSequence";
 import DeathSequence from "./Sequences/DeathSequence";
@@ -20,6 +23,10 @@ export type DeathCause = "caught" | "madness";
 
 const TITLE_FADE_IN = 2;
 const TITLE_FADE_OUT = 1.4;
+// How much of the loading thread each step draws: the files, then the warm-up
+const LOADED_FILES = 0.8;
+const BUILT_WORLD = 0.85;
+const PRELOADED_PAGE = 0.9;
 
 export default class Game extends EventEmitter<{
   phase: { from: GamePhase; to: GamePhase };
@@ -30,6 +37,8 @@ export default class Game extends EventEmitter<{
 
   private input: InputState;
   private audio: AudioManager;
+  private renderer: Renderer;
+  private loading = new LoadingScreen();
   private screens = new Screens();
   private world: World | null = null;
   private wakeUp: WakeUpSequence | null = null;
@@ -43,6 +52,7 @@ export default class Game extends EventEmitter<{
   // confirm the selected title menu item
   private skipTitleInput = false;
   private unsubscribeReady: () => void;
+  private unsubscribeProgress: () => void;
   private unsubscribeMenuSelect: () => void;
   private unsubscribeMenuNavigate: () => void;
   private debugFolder: FolderApi | null = null;
@@ -53,6 +63,7 @@ export default class Game extends EventEmitter<{
     const experience = new Experience();
     this.input = experience.input.state;
     this.audio = experience.audio;
+    this.renderer = experience.renderer;
     this.titleMenu = new TitleMenu();
     this.objective = new ObjectiveBanner();
     this.unsubscribeMenuSelect = this.titleMenu.on("selected", () =>
@@ -64,23 +75,47 @@ export default class Game extends EventEmitter<{
     this.screens.setVeil(1);
     this.setExitOverlay();
 
+    this.unsubscribeProgress = experience.resources.on("progress", (share) =>
+      this.loading.setProgress(share * LOADED_FILES)
+    );
     this.unsubscribeReady = experience.resources.on("ready", () => {
-      const world = new World();
-      this.world = world;
-      const wakeUpMarker = world.house.getMarker("SPAWN_wakeup");
-      const wakeUpDoor: unknown = wakeUpMarker.userData.door;
-      this.wakeUp = new WakeUpSequence(
-        world.house,
-        world.doors.get(
-          typeof wakeUpDoor === "string" ? wakeUpDoor : "bedroom"
-        ),
-        this.screens,
-        new Eyelids()
-      );
-      this.death = new DeathSequence(this.screens);
-      this.setDebug();
-      this.showTitle();
+      void this.prepare();
     });
+  }
+
+  // Once the files are in: build the world and warm everything up behind the loading screen,
+  // so the title and the first run don't hitch, then fade the loader out into the title. A
+  // failed warm-up step still ends on the title rather than on the loader
+  private async prepare(): Promise<void> {
+    this.renderer.enabled = false;
+    // Building the world blocks for a moment: let a frame of the loader paint first
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => setTimeout(resolve))
+    );
+    const world = new World();
+    this.world = world;
+    const wakeUpMarker = world.house.getMarker("SPAWN_wakeup");
+    const wakeUpDoor: unknown = wakeUpMarker.userData.door;
+    this.wakeUp = new WakeUpSequence(
+      world.house,
+      world.doors.get(typeof wakeUpDoor === "string" ? wakeUpDoor : "bedroom"),
+      this.screens,
+      new Eyelids()
+    );
+    this.death = new DeathSequence(this.screens);
+    this.setDebug();
+    try {
+      this.loading.setProgress(BUILT_WORLD);
+      await preloadPage();
+      this.loading.setProgress(PRELOADED_PAGE);
+      world.stageTitle();
+      await this.renderer.warmUp();
+    } catch (error) {
+      console.error("Warm-up failed", error);
+    }
+    this.renderer.enabled = true;
+    await this.loading.finish();
+    this.showTitle();
   }
 
   private setExitOverlay(): void {
@@ -249,6 +284,8 @@ export default class Game extends EventEmitter<{
 
   public destroy(): void {
     this.unsubscribeReady();
+    this.unsubscribeProgress();
+    this.loading.destroy();
     Axis.removeEventListener("exit:attempted", this.onExitAttempted);
     Axis.removeEventListener("exit:canceled", this.onExitCanceled);
     this.wakeUp?.stop();
