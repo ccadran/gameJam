@@ -4,6 +4,8 @@ import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
 // The layer is drawn below full resolution: it is blurred by the echoes anyway
 const LAYER_RESOLUTION = 0.75;
+// Seconds the echoes keep running after the nanny is gone: long enough to fade to nothing
+const TAIL = 2;
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -311,7 +313,7 @@ export default class ScreamerLayer {
     delta: number
   ): THREE.WebGLRenderTarget {
     const look = this.look;
-    if (this.isVisible()) this.tail = 0.9;
+    if (this.isVisible()) this.tail = TAIL;
     else this.tail = Math.max(0, this.tail - delta);
     if (!this.wasActive) this.clearHistory();
     this.wasActive = true;

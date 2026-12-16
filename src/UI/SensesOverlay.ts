@@ -60,6 +60,7 @@ export default class SensesOverlay extends EventEmitter<{
     flashFadeIn: 0.1,
     flashDuration: 0.8,
     flashFadeOut: 0.15,
+    ghostFadeOut: 0.6,
     flashDarkness: 0.2,
     screamerBrightness: 0.6,
     ghostOpacity: 0.75,
@@ -375,8 +376,12 @@ export default class SensesOverlay extends EventEmitter<{
     const darkness = s.flashDarkness * (covered ? intensity : 1);
     const duration = s.flashFadeIn + s.flashDuration;
     const moveDuration = Math.min(0.15, s.flashDuration);
-    const release = Math.min(0.08, s.flashDuration);
-    const fadeOut = Math.min(s.flashFadeOut, s.flashDuration);
+    // The WebGL nanny dissolves slowly and keeps creeping towards the screen while she does
+    const fadeOut = gl
+      ? Math.min(s.ghostFadeOut, duration - s.flashFadeIn - moveDuration)
+      : Math.min(s.flashFadeOut, s.flashDuration);
+    const release = gl ? fadeOut : Math.min(0.08, s.flashDuration);
+    const fadeEase = gl ? "sine.inOut" : "sine.in";
 
     this.clearScreamers();
     pose.frame = 0;
@@ -417,14 +422,30 @@ export default class SensesOverlay extends EventEmitter<{
         { scale: 1.82, duration: moveDuration, ease: "power2.out" },
         s.flashFadeIn
       )
-      .to(backdrop, { opacity: 0, duration: release }, duration - release)
+      .to(
+        backdrop,
+        { opacity: 0, duration: release, ease: fadeEase },
+        duration - release
+      )
       .to(
         flash,
-        { opacity: 0, duration: fadeOut, ease: "sine.in" },
+        { opacity: 0, duration: fadeOut, ease: fadeEase },
         duration - fadeOut
       )
       .set(flash, { opacity: 0 }, duration);
-    if (!gl) this.addGhost(timeline, opacity, duration, moveDuration, fadeOut);
+    if (gl) {
+      timeline.to(
+        flash,
+        {
+          scale: 1.9,
+          duration: duration - s.flashFadeIn - moveDuration,
+          ease: "none",
+        },
+        s.flashFadeIn + moveDuration
+      );
+    } else {
+      this.addGhost(timeline, opacity, duration, moveDuration, fadeOut);
+    }
 
     this.screamerTimeline = timeline;
   }
