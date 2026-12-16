@@ -145,6 +145,7 @@ body {
     left: 0;
     width: 400%;
     height: 400%;
+    filter: brightness(var(--screamer-brightness, 1));
   }
 }
 .screamer--preflash {

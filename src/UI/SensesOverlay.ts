@@ -59,6 +59,10 @@ export default class SensesOverlay extends EventEmitter<{
     flashDuration: 0.8,
     flashFadeOut: 0.15,
     flashDarkness: 0.2,
+    screamerBrightness: 0.6,
+    ghostOpacity: 0.4,
+    ghostDelay: 0.12,
+    ghostDrift: 4,
     breathingStrength: 0.55,
     breathingCalmRate: 0.25,
     breathingPanicRate: 1.1,
@@ -95,6 +99,9 @@ export default class SensesOverlay extends EventEmitter<{
   private preflash: HTMLElement;
   private flashImage: HTMLImageElement;
   private flashPose = { frame: 0 };
+  private ghost: HTMLElement;
+  private ghostImage: HTMLImageElement;
+  private ghostPose = { frame: 0 };
   private thought: HTMLElement;
   private eyeCover: EyeCoverOverlay;
   private views: Record<SenseName, SenseView>;
@@ -125,18 +132,22 @@ export default class SensesOverlay extends EventEmitter<{
     this.canvas = experience.canvas;
 
     this.root = this.getElement("senses-overlay");
+    this.applyScreamerBrightness();
     this.breathingVignette = this.getElement("senses-breathing");
     this.madnessVignette = this.getElement("senses-madness");
     const screamers = this.getElement("senses-screamers");
     this.flashBackdrop = document.createElement("div");
     this.flashBackdrop.className = "screamer-backdrop";
     const flash = this.createScreamerSprite();
+    const ghost = this.createScreamerSprite();
     const preflash = this.createScreamerSprite();
     const thought = this.createScreamerSprite();
     this.preflash = preflash.frame;
     this.preflash.classList.add("screamer--preflash");
     this.preflash.hidden = true;
     preflash.image.style.transform = SCREAMER_FRAMES[THOUGHT_FRAME];
+    this.ghost = ghost.frame;
+    this.ghostImage = ghost.image;
     this.flash = flash.frame;
     this.flashImage = flash.image;
     this.thought = thought.frame;
@@ -144,6 +155,7 @@ export default class SensesOverlay extends EventEmitter<{
     screamers.append(
       this.flashBackdrop,
       this.preflash,
+      this.ghost,
       this.flash,
       this.thought
     );
@@ -234,6 +246,12 @@ export default class SensesOverlay extends EventEmitter<{
     this.debugFolder.addBinding(s, "thoughtIntervalEnd", { min: 0.2, max: 10 });
     this.debugFolder.addBinding(s, "thoughtDuration", { min: 0.1, max: 5 });
     this.debugFolder
+      .addBinding(s, "screamerBrightness", { min: 0.1, max: 1 })
+      .on("change", () => this.applyScreamerBrightness());
+    this.debugFolder.addBinding(s, "ghostOpacity", { min: 0, max: 1 });
+    this.debugFolder.addBinding(s, "ghostDelay", { min: 0, max: 0.4 });
+    this.debugFolder.addBinding(s, "ghostDrift", { min: 0, max: 15 });
+    this.debugFolder
       .addBinding(s, "shake", { min: 0, max: 30 })
       .on("change", () => this.applyShakeAmplitude());
   }
@@ -254,6 +272,13 @@ export default class SensesOverlay extends EventEmitter<{
   private setShaking(shaking: boolean): void {
     this.applyShakeAmplitude();
     this.canvas.classList.toggle("is-shaking", shaking);
+  }
+
+  private applyScreamerBrightness(): void {
+    this.root.style.setProperty(
+      "--screamer-brightness",
+      String(this.settings.screamerBrightness)
+    );
   }
 
   private applyShakeAmplitude(): void {
@@ -355,6 +380,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.clearScreamers();
     this.clearThoughts();
     this.flashPose.frame = 0;
+    this.ghostPose.frame = 0;
     this.updateFlashFrame();
 
     const timeline = gsap.timeline({ onComplete: this.onScreamerEnd });
@@ -398,13 +424,71 @@ export default class SensesOverlay extends EventEmitter<{
         duration - fadeOut
       )
       .set(flash, { opacity: 0 }, duration);
+    this.addGhost(timeline, opacity, duration, moveDuration, fadeOut);
 
     this.screamerTimeline = timeline;
+  }
+
+  private addGhost(
+    timeline: gsap.core.Timeline,
+    opacity: number,
+    duration: number,
+    moveDuration: number,
+    fadeOut: number
+  ): void {
+    const s = this.settings;
+    const ghost = this.ghost;
+    const delay = Math.min(s.ghostDelay, duration - s.flashFadeIn - fadeOut);
+    const drift = s.ghostDrift * (Math.random() < 0.5 ? -1 : 1);
+    timeline
+      .set(ghost, { opacity: 0, scale: 1.28, yPercent: -14, xPercent: 0 }, 0)
+      .to(
+        ghost,
+        {
+          opacity: opacity * s.ghostOpacity,
+          scale: 1.72,
+          yPercent: -19,
+          duration: s.flashFadeIn,
+          ease: "power3.out",
+        },
+        delay
+      )
+      .to(
+        this.ghostPose,
+        {
+          frame: SCREAMER_LAST_FRAME,
+          duration: s.flashFadeIn + moveDuration,
+          ease: "power2.out",
+          onUpdate: this.updateGhostFrame,
+        },
+        delay
+      )
+      .to(
+        ghost,
+        { scale: 1.82, duration: moveDuration, ease: "power2.out" },
+        delay + s.flashFadeIn
+      )
+      .to(
+        ghost,
+        { xPercent: drift, duration: duration - delay, ease: "none" },
+        delay
+      )
+      .to(
+        ghost,
+        { opacity: 0, duration: fadeOut, ease: "sine.in" },
+        duration - fadeOut
+      )
+      .set(ghost, { opacity: 0 }, duration);
   }
 
   private onScreamerEnd = (): void => {
     this.screamerTimeline = null;
     this.trigger("screamerEnd");
+  };
+
+  private updateGhostFrame = (): void => {
+    this.ghostImage.style.transform =
+      SCREAMER_FRAMES[Math.round(this.ghostPose.frame)];
   };
 
   private updateFlashFrame = (): void => {
@@ -416,6 +500,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.screamerTimeline?.kill();
     this.screamerTimeline = null;
     this.flash.style.opacity = "0";
+    this.ghost.style.opacity = "0";
     this.flashBackdrop.style.opacity = "0";
     this.lastPreflash = null;
     this.hidePreflash();
@@ -584,6 +669,7 @@ export default class SensesOverlay extends EventEmitter<{
     this.setShaking(false);
     this.flashBackdrop.remove();
     this.preflash.remove();
+    this.ghost.remove();
     this.flash.remove();
     this.thought.remove();
     this.debugFolder?.dispose();
