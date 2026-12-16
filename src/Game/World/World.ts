@@ -19,9 +19,9 @@ import BalancingDebug from "./BalancingDebug";
 
 // Title backdrop until house.glb has a TITLE_camera marker (prepare_final_house.py adds it on
 // the next export): the living room at the doll's eye level, from beside the armchair by the
-// arch towards the sofa and the far corner
+// arch towards the sofa and the far corner, the TV and its glow just out of the frame
 const TITLE_FALLBACK_POSITION = new THREE.Vector3(-1.6, 1.05, 1.15);
-const TITLE_FALLBACK_TARGET = new THREE.Vector3(-4.5, 1.0, 4.8);
+const TITLE_FALLBACK_TARGET = new THREE.Vector3(-5.0, 1.0, 4.35);
 
 export default class World {
   experience: Experience;
