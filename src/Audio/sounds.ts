@@ -100,6 +100,15 @@ const sounds = [
     maxDistance: 3,
   },
   {
+    name: "tv",
+    files: ["/sounds/ambience/tv.ogg"],
+    bus: "ambience",
+    volume: 0.5,
+    loop: true,
+    refDistance: 0.5,
+    maxDistance: 2,
+  },
+  {
     name: "clock",
     files: ["/sounds/ambience/clock.ogg"],
     bus: "ambience",
