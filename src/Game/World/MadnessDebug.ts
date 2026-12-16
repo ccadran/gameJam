@@ -71,6 +71,7 @@ export default class MadnessDebug {
     });
     flash.addBinding(overlay, "flashFadeIn", { min: 0, max: 3 });
     flash.addBinding(overlay, "flashDuration", { min: 0.02, max: 1 });
+    flash.addBinding(overlay, "flashDarkness", { min: 0, max: 1 });
     flash.addBinding(overlay, "thoughtOpacity", { min: 0, max: 1 });
     flash.addBinding(overlay, "thoughtDuration", { min: 0.1, max: 5 });
     flash.addBinding(overlay, "thoughtIntervalStart", { min: 0.2, max: 10 });
