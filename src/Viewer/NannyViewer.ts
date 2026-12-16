@@ -253,8 +253,15 @@ export default class NannyViewer {
     walk.addButton({ title: "patrol speed (0.7)" }).on("click", () => {
       p.gameSpeed = 0.7;
     });
-    walk.addButton({ title: "investigate speed (0.9)" }).on("click", () => {
-      p.gameSpeed = 0.9;
+    walk.addButton({ title: "investigate speed (1.4)" }).on("click", () => {
+      p.gameSpeed = 1.4;
+    });
+    walk.addButton({ title: "walk clip speed (0.65)" }).on("click", () => {
+      p.walkSpeed = 0.65;
+    });
+    // Estimated from the jog's foot travel, to check on the moving floor
+    walk.addButton({ title: "run clip speed (2.3)" }).on("click", () => {
+      p.walkSpeed = 2.3;
     });
     walk
       .addButton({ title: "Match timeScale to game speed" })
