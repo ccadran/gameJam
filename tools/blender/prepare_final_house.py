@@ -318,18 +318,8 @@ def deduplicate_images():
 
 
 def set_lights():
-    keep = {
-        "LIGHT_salon_lustre", "LIGHT_cuisine_suspendu", "LIGHT_entrance_suspendu",
-        "LIGHT_stairs_suspendu", "LIGHT_salleMannequin_suspendu", "LIGHT_bureau_chevetHigh",
-        "LIGHT_spawn_suspendu", "LIGHT_spawn_chevet", "LIGHT_nurse_suspendu.001",
-        "LIGHT_cave_suspendu", "LIGHT_cave_chevet",
-    }
-    for obj in list(MARKERS.objects):
-        if not obj.name.startswith("LIGHT_"):
-            continue
-        if obj.name not in keep:
-            remove(obj.name)
-        else:
+    for obj in MARKERS.objects:
+        if obj.name.startswith("LIGHT_"):
             obj["castShadow"] = obj.name == "LIGHT_salon_lustre"
     for name, position in (
         ("LIGHT_upstairsHall", (1.05, -1.80, 5.38)),
