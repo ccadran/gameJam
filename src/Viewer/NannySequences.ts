@@ -8,7 +8,13 @@ import NannyBody, { type NannyClip } from "../Game/Nanny/NannyBody";
 type Step =
   | { kind: "idle"; duration: number }
   | { kind: "walk"; duration: number; speed: number; turn?: number }
-  | { kind: "goto"; distance: number; speed: number; turn: number }
+  | {
+      kind: "goto";
+      distance: number;
+      speed: number;
+      turn: number;
+      clip?: NannyClip;
+    }
   | { kind: "listen"; duration: number }
   | { kind: "scream"; duration: number }
   | { kind: "capture"; turn: number; hold: number };
@@ -17,6 +23,7 @@ export const NANNY_SEQUENCES = {
   patrol: "Patrol (walk, arc turn, pause, pivot)",
   scream: "Scream while patrolling",
   investigate: "Investigate then listen",
+  investigateRun: "Investigate running (run clip, not in game yet)",
   capture: "Listen then capture from behind",
 } as const;
 export type NannySequence = keyof typeof NANNY_SEQUENCES;
@@ -33,6 +40,8 @@ export default class NannySequences {
   public readonly settings = {
     patrolSpeed: 0.7,
     investigateSpeed: 1.4,
+    // Only used by the running sequence: the game doesn't play the run clip yet
+    runSpeed: 2.3,
     turnSpeed: 160,
     turnAcceleration: 5,
     arcTurn: 0.35,
@@ -115,6 +124,19 @@ export default class NannySequences {
           { kind: "listen", duration: s.listenDuration },
           { kind: "walk", duration: 3, speed: patrol, turn: 180 },
         ];
+      case "investigateRun":
+        return [
+          { kind: "walk", duration: 2, speed: patrol },
+          {
+            kind: "goto",
+            distance: 6,
+            speed: s.runSpeed,
+            turn: 120,
+            clip: "run",
+          },
+          { kind: "listen", duration: s.listenDuration },
+          { kind: "walk", duration: 3, speed: patrol, turn: 180 },
+        ];
       case "capture":
         return [
           { kind: "walk", duration: 1.5, speed: patrol },
@@ -163,8 +185,9 @@ export default class NannySequences {
         if (this.stepTime >= step.duration) this.next();
         break;
       case "goto": {
+        const s = this.settings;
         // In game she slows near the noise so she can turn tightly enough
-        const distance = this.remaining + this.settings.listenDistance;
+        const distance = this.remaining + s.listenDistance;
         const speed = Math.min(
           step.speed,
           distance * INVESTIGATE_APPROACH_RATE
@@ -174,6 +197,8 @@ export default class NannySequences {
           this.stepStartYaw + step.turn * DEG,
           delta
         );
+        // Back to the walk once she slows down for the noise
+        if (step.clip && speed > s.patrolSpeed) clip = step.clip;
         if (this.remaining <= 0) this.next();
         break;
       }

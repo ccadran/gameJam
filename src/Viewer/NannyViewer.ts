@@ -277,6 +277,7 @@ export default class NannyViewer {
       max: 3,
       step: 0.05,
     });
+    sequences.addBinding(ss, "runSpeed", { min: 0.5, max: 5, step: 0.05 });
     sequences.addBinding(ss, "listenDuration", { min: 0.5, max: 6 });
     sequences.addBinding(ss, "screamDuration", { min: 0.5, max: 6 });
     sequences.addBinding(ss, "leanAngle", { min: 0, max: 60 });

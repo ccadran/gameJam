@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { FolderApi } from "tweakpane";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-export const NANNY_CLIPS = ["idle", "walk", "listen", "scream"] as const;
+export const NANNY_CLIPS = ["idle", "walk", "run", "listen", "scream"] as const;
 export type NannyClip = (typeof NANNY_CLIPS)[number];
 
 const LEAN_BONE = "mixamorigSpine";
@@ -23,6 +23,8 @@ export default class NannyBody {
     fade: 0.35,
     // Speed at which the walk clip's feet don't slide (Injured Walk, stride 0.75)
     walkSpeed: 0.65,
+    // Estimated from the jog's foot travel (Jog Forward), to check on the viewer's moving floor
+    runSpeed: 2.3,
     timeScale: 1,
   };
 
@@ -118,6 +120,7 @@ export default class NannyBody {
     });
     folder.addBinding(s, "timeScale", { min: 0, max: 3 });
     folder.addBinding(s, "walkSpeed", { min: 0.1, max: 3 });
+    folder.addBinding(s, "runSpeed", { min: 0.5, max: 5 });
     folder.addBinding(s, "fade", { min: 0, max: 2 });
     folder
       .addButton({ title: "Replay clip" })
@@ -130,10 +133,13 @@ export default class NannyBody {
     const action = this.actions.get(name)!;
     if (action !== this.current) this.play(action);
 
-    const rate =
-      name === "walk" && this.override === "auto"
-        ? speed / this.settings.walkSpeed
-        : 1;
+    const stride =
+      name === "walk"
+        ? this.settings.walkSpeed
+        : name === "run"
+          ? this.settings.runSpeed
+          : 0;
+    const rate = stride > 0 && this.override === "auto" ? speed / stride : 1;
     action.timeScale = rate * this.settings.timeScale;
     // The mixer skips writes for unchanged tracks, including stationary bones.
     if (this.screamApplied) {
