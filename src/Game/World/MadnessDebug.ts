@@ -164,6 +164,41 @@ export default class MadnessDebug {
     flash.addBinding(overlay, "ghostFadeOut", { min: 0.05, max: 0.8 });
     flash.addBinding(overlay, "flashDarkness", { min: 0, max: 1 });
 
+    const sound = folder.addFolder({ title: "Sound", expanded: false });
+    const audio = world.gameAudio.settings;
+    sound.addBinding(audio, "warningDelay", {
+      label: "start after 1st preflash (s)",
+      min: 0,
+      max: 2,
+    });
+    sound.addBinding(audio, "warningRamp", {
+      label: "fade in (s)",
+      min: 0.05,
+      max: 2,
+    });
+    sound.addBinding(audio, "warningStartVolume", {
+      label: "fade in from",
+      min: 0,
+      max: 1,
+    });
+    sound.addBinding(audio, "warningPeak", {
+      label: "level until screamer",
+      min: 0,
+      max: 1,
+      step: 0.01,
+    });
+    sound.addBinding(audio, "thoughtsStartVolume", {
+      label: "level at screamer",
+      min: 0,
+      max: 1,
+      step: 0.01,
+    });
+    sound.addBinding(audio, "thoughtsCoverFade", {
+      label: "fade out (s)",
+      min: 0,
+      max: 5,
+    });
+
     const effects = folder.addFolder({ title: "Vision", expanded: false });
     effects.addBinding(vision, "edgeIntensity", { min: 0, max: 2 });
     effects.addBinding(vision.trailSettings, "maxDamp", { min: 0, max: 0.999 });

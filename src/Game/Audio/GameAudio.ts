@@ -338,24 +338,6 @@ export default class GameAudio {
     this.debugFolder
       .addBinding(s, "tinnitusVolume", { min: 0, max: 1 })
       .on("change", () => this.applyBusLevels(0.1));
-    this.debugFolder.addBinding(s, "thoughtsCoverFade", {
-      label: "thoughts fade out (s)",
-      min: 0,
-      max: 5,
-    });
-    this.debugFolder.addBinding(s, "warningStartVolume", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "warningPeak", { min: 0, max: 1 });
-    this.debugFolder.addBinding(s, "warningDelay", {
-      label: "warning delay after preflash (s)",
-      min: 0,
-      max: 2,
-    });
-    this.debugFolder.addBinding(s, "warningRamp", {
-      label: "warning fade in (s)",
-      min: 0.05,
-      max: 2,
-    });
-    this.debugFolder.addBinding(s, "thoughtsStartVolume", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "thoughtsCurve", { min: 1, max: 5 });
     this.debugFolder
       .addBinding(s, "earsCoverMuffle", { min: 100, max: 4000 })
