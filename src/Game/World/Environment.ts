@@ -23,7 +23,8 @@ export default class Environment {
   }
 
   initFog() {
-    const color = "grey";
+    // A brighter fog color lifts unlit surfaces as they recede into the distance.
+    const color = 0x141217;
     const near = 5;
     const far = 20;
     this.fog = new THREE.Fog(color, near, far);
