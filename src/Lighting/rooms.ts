@@ -120,7 +120,6 @@ export const ROOMS: readonly LightingRoom[] = [
     position: [0.89, 3.095807, 1.75],
     yaw: 0,
     lights: {
-      upstairsHall: "Lampe du couloir",
       etageCouloir_wall001: "Applique 1",
       etageCouloir_wall002: "Applique 2",
       etageCouloir_wall003: "Applique 3",
@@ -135,7 +134,7 @@ export const ROOMS: readonly LightingRoom[] = [
     floor: FLOORS[1],
     position: [1.1, 3.095807, -2.75],
     yaw: 0,
-    lights: { upstairsLanding: "Lampe du palier" },
+    lights: {},
   },
   {
     id: "nurse",
@@ -155,7 +154,7 @@ export const ROOMS: readonly LightingRoom[] = [
     floor: FLOORS[1],
     position: [4.57, 3.095807, -5.56],
     yaw: 3.14,
-    lights: { upstairsStairs: "Lampe de l’escalier" },
+    lights: {},
   },
   {
     id: "cellar",

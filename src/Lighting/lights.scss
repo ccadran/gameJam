@@ -19,6 +19,11 @@
     14px/1.45 system-ui,
     sans-serif;
 
+  // Game UI, never driven here
+  #objective {
+    display: none;
+  }
+
   &.lights-mode--overview {
     grid-template-columns: minmax(0, 1fr) min(1020px, 72vw);
   }

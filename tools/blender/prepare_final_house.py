@@ -386,15 +386,6 @@ def set_lights():
     for obj in MARKERS.objects:
         if obj.name.startswith("LIGHT_"):
             obj["castShadow"] = obj.name == "LIGHT_salon_lustre"
-    for name, position in (
-        ("LIGHT_upstairsHall", (1.05, -1.80, 5.38)),
-        ("LIGHT_upstairsLanding", (1.15, 4.20, 5.30)),
-        ("LIGHT_upstairsStairs", (4.67, 4.97, 5.37)),
-    ):
-        lamp = marker(name, position)
-        for key, value in dict(type="point", color="#ffd9a0", intensity=2.6,
-                               distance=5.5, flicker=False, castShadow=False).items():
-            lamp[key] = value
 
 
 def set_audio():

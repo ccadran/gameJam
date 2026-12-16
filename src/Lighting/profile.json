@@ -354,36 +354,6 @@
       "shadowRadius": 1,
       "shadowIntensity": 1,
       "position": [3.0999999046325684, 2.22519850730896, -2.5]
-    },
-    "upstairsHall": {
-      "color": "#ffd9a0",
-      "intensity": 0,
-      "distance": 4.55,
-      "flicker": true,
-      "castShadow": false,
-      "shadowRadius": 1,
-      "shadowIntensity": 0.5,
-      "position": [1.0499999523162842, 5.2197238203179355, 1.7999999523162842]
-    },
-    "upstairsLanding": {
-      "color": "#ffd9a0",
-      "intensity": 1,
-      "distance": 1,
-      "flicker": false,
-      "castShadow": false,
-      "shadowRadius": 1,
-      "shadowIntensity": 0.5,
-      "position": [1.149999976158142, 5.300000190734863, -4.199999809265137]
-    },
-    "upstairsStairs": {
-      "color": "#ffd9a0",
-      "intensity": 2.6,
-      "distance": 5.5,
-      "flicker": false,
-      "castShadow": false,
-      "shadowRadius": 1,
-      "shadowIntensity": 1,
-      "position": [4.670000076293945, 5.369999885559082, -4.96999979019165]
     }
   },
   "presets": {}
