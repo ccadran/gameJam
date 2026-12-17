@@ -16,14 +16,13 @@ export default class DeathCameraTrack {
   public keys: CameraKey[] = DeathCameraTrack.defaults();
 
   public static defaults(): CameraKey[] {
-    // Found with the playground's analysis: no hand in view once she holds the
-    // doll, no roll, and no sudden turn of the gaze. During the wind-up (hands
-    // overhead) the doll looks up and past her, instead of at the back of her
-    // head, which the hands pass over.
+    // Found with the playground's analysis: no hand in view and no body in
+    // view once she holds the doll. During the wind-up (hands overhead) the
+    // doll looks up instead of at the back of her head.
     return [
       { time: 0.2, position: [0, 0, 0], look: [0, 0.15, 0] },
-      { time: 0.7, position: [0, 0.2, 0.3], look: [0, 1.2, 1] },
-      { time: 1.35, position: [0, 0.2, 0.3], look: [0, 1.2, 1] },
+      { time: 0.7, position: [0, 0.2, 0], look: [0, 1.2, 0] },
+      { time: 1.35, position: [0, 0.2, 0], look: [0, 1.2, 0] },
       { time: 1.8, position: [0, 0, 0], look: [0, 0.15, 0] },
       { time: 4.63, position: [0, 0, 0], look: [0, 0.15, 0] },
     ];
