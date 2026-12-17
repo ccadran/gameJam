@@ -84,7 +84,7 @@ export default class DeathGameOver {
   public readonly settings = {
     enabled: true,
     start: 0.63,
-    duration: 4,
+    duration: 2.5,
     warp: 0.2,
     split: 0.012,
     grain: 0.2,
