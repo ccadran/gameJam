@@ -72,12 +72,18 @@ export default class MadnessDebug {
     const timing = eyes.preflashTiming;
     const look = world.sensesOverlay.preflashLook;
     preflashes.addBinding(timing, "enabled", {
-      label: "Enable two preflashes",
+      label: "Enable preflashes",
+    });
+    preflashes.addBinding(timing, "count", {
+      label: "Count",
+      min: 1,
+      max: 5,
+      step: 1,
     });
     preflashes.addBinding(timing, "duration", {
       label: "Duration (s)",
       min: 0.04,
-      max: 1,
+      max: 2,
       step: 0.01,
     });
     preflashes.addBinding(timing, "betweenMin", {
