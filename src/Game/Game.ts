@@ -15,6 +15,8 @@ import preloadPage from "../UI/preloadPage";
 import World from "./World/World";
 import WakeUpSequence from "./Sequences/WakeUpSequence";
 import DeathSequence from "./Sequences/DeathSequence";
+import CaptureSequence from "./Sequences/CaptureSequence";
+import type Time from "../Utils/Time";
 
 export type GamePhase =
   "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying" | "victory";
@@ -43,6 +45,8 @@ export default class Game extends EventEmitter<{
   private world: World | null = null;
   private wakeUp: WakeUpSequence | null = null;
   private death: DeathSequence | null = null;
+  private capture: CaptureSequence | null = null;
+  private time: Time;
   private leavingTitle = false;
   private objective: ObjectiveBanner;
   // Only the run started from the title shows the objective, not the retries after a death
@@ -62,6 +66,7 @@ export default class Game extends EventEmitter<{
     super();
     const experience = new Experience();
     this.input = experience.input.state;
+    this.time = experience.time;
     this.audio = experience.audio;
     this.renderer = experience.renderer;
     this.titleMenu = new TitleMenu();
@@ -103,6 +108,7 @@ export default class Game extends EventEmitter<{
       new Eyelids()
     );
     this.death = new DeathSequence(this.screens);
+    this.capture = new CaptureSequence(world.nanny, world.player, this.screens);
     this.setDebug();
     try {
       this.loading.setProgress(BUILT_WORLD);
@@ -144,7 +150,7 @@ export default class Game extends EventEmitter<{
 
   private setDebug(): void {
     const ui = new Experience().debug.ui;
-    if (!ui || !this.wakeUp || !this.death) return;
+    if (!ui || !this.wakeUp || !this.death || !this.capture) return;
 
     this.debugFolder = ui.addFolder({ title: "Game", expanded: false });
     this.debugFolder.addBinding(this, "phase", { readonly: true });
@@ -174,6 +180,10 @@ export default class Game extends EventEmitter<{
     death.addBinding(d, "pitch", { min: -90, max: 90 });
     death.addBinding(d, "roll", { min: -90, max: 90 });
     death.addBinding(d, "fadeOut", { min: 0.1, max: 4 });
+
+    this.capture.setDebug(
+      this.debugFolder.addFolder({ title: "Death by the nanny" })
+    );
   }
 
   private setPhase(phase: GamePhase): void {
@@ -231,7 +241,11 @@ export default class Game extends EventEmitter<{
 
     // Stay in the dark until the capture sound is over, so it is heard alone
     const hold = this.audio.getDuration("capture") ?? 0;
-    this.death.play(() => this.playWakeUp(), hold);
+    if (cause === "caught" && this.capture) {
+      this.capture.play(() => this.playWakeUp(), hold);
+    } else {
+      this.death.play(() => this.playWakeUp(), hold);
+    }
   }
 
   public win(): void {
@@ -261,6 +275,7 @@ export default class Game extends EventEmitter<{
   }
 
   public reset(): void {
+    this.capture?.stop();
     this.objective.hide();
     this.world?.reset();
   }
@@ -281,6 +296,9 @@ export default class Game extends EventEmitter<{
       case "playing":
         this.world?.update();
         break;
+      case "dying":
+        this.capture?.update(this.time.delta);
+        break;
     }
     this.world?.updateView();
   }
@@ -293,6 +311,7 @@ export default class Game extends EventEmitter<{
     Axis.removeEventListener("exit:canceled", this.onExitCanceled);
     this.wakeUp?.stop();
     this.death?.stop();
+    this.capture?.stop();
     this.screens.destroy();
     this.unsubscribeMenuSelect();
     this.unsubscribeMenuNavigate();
