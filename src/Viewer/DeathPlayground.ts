@@ -15,6 +15,9 @@ const CHEST_BONE = "mixamorigSpine2";
 const DOLL_EYE_HEIGHT = 1.1;
 const FRAME_RATE = 30;
 const PATH_RATE = 60;
+const MAX_PITCH = THREE.MathUtils.degToRad(85);
+const wrapAngle = (angle: number): number =>
+  Math.atan2(Math.sin(angle), Math.cos(angle));
 const EDIT_BURST = 500;
 const MAX_UNDO = 100;
 const UNDOABLE = [
@@ -92,6 +95,7 @@ class DeathPlayground {
   private readonly up = new THREE.Vector3();
   private readonly back = new THREE.Vector3();
   private readonly matrix = new THREE.Matrix4();
+  private readonly euler = new THREE.Euler();
   private readonly modelQuaternion = new THREE.Quaternion();
   private readonly startPosition = new THREE.Vector3();
   private readonly startQuaternion = new THREE.Quaternion();
@@ -117,6 +121,7 @@ class DeathPlayground {
     dressRadius: 0.55,
     chestRadius: 0.3,
     headRadius: 0.35,
+    noRoll: false,
     nearDistance: 0.15,
     handsSeen: "",
     status: "",
@@ -378,8 +383,9 @@ class DeathPlayground {
     target: THREE.Vector3,
     quaternion: THREE.Quaternion
   ): void {
-    // Looking steeply up at her, world up is unstable: tilt it away from her
     this.view.subVectors(target, position).normalize();
+    if (this.params.noRoll) return this.orientNoRoll(quaternion);
+    // Looking steeply up at her, world up is unstable: tilt it away from her
     const steep = THREE.MathUtils.smoothstep(this.view.y, 0.5, 0.95);
     this.up
       .set(0, 1, 0)
@@ -390,6 +396,20 @@ class DeathPlayground {
       .normalize();
     this.matrix.lookAt(position, target, this.up);
     quaternion.setFromRotationMatrix(this.matrix);
+  }
+
+  // Yaw and pitch only, never roll. Looking nearly straight up, the yaw of the
+  // gaze is unstable (a lookAt flips there), so it eases towards "facing her".
+  private orientNoRoll(quaternion: THREE.Quaternion): void {
+    const horizontal = Math.hypot(this.view.x, this.view.z);
+    const pitch = Math.min(Math.atan2(this.view.y, horizontal), MAX_PITCH);
+    const gazeYaw = Math.atan2(-this.view.x, -this.view.z);
+    this.euler.setFromQuaternion(this.modelQuaternion, "YXZ");
+    const towardsHer = Math.PI + this.euler.y;
+    const weight = THREE.MathUtils.smoothstep(horizontal, 0.15, 0.5);
+    const yaw = towardsHer + wrapAngle(gazeYaw - towardsHer) * weight;
+    this.euler.set(pitch, yaw, 0, "YXZ");
+    quaternion.setFromEuler(this.euler);
   }
 
   // The doll's camera at an attack time: its own pose until the grab, then
@@ -775,6 +795,10 @@ class DeathPlayground {
         label: "gaze off her (°)",
       })
       .on("change", startChange);
+
+    this.pane
+      .addBinding(p, "noRoll", { label: "no roll (yaw + pitch only)" })
+      .on("change", () => this.refreshCamera());
 
     const grab = this.pane.addFolder({ title: "Grab and body clearance" });
     const grabChange = () => {
