@@ -3,7 +3,7 @@ import "./render-scale-panel.scss";
 
 const MIN_RATIO = 0.5;
 const MAX_RATIO = 2;
-const RATIO_STEP = 0.25;
+const RATIO_STEPS_PER_UNIT = 10;
 const STICK_PRESS = 0.5;
 const STICK_RELEASE = 0.3;
 const FPS_SAMPLE_MS = 500;
@@ -74,10 +74,13 @@ export default class RenderScalePanel {
 
   private adjust(increase: boolean): void {
     const current = this.sizes.pixelRatio;
-    const steps = current / RATIO_STEP;
+    const steps = current * RATIO_STEPS_PER_UNIT;
     const next = increase ? Math.floor(steps) + 1 : Math.ceil(steps) - 1;
     const maximum = Math.min(MAX_RATIO, window.devicePixelRatio);
-    const target = Math.min(maximum, Math.max(MIN_RATIO, next * RATIO_STEP));
+    const target = Math.min(
+      maximum,
+      Math.max(MIN_RATIO, next / RATIO_STEPS_PER_UNIT)
+    );
     if (target === current) return;
     this.sizes.maxPixelRatio = target;
     this.sizes.resize();
