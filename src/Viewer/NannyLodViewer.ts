@@ -7,6 +7,10 @@ import { Pane } from "tweakpane";
 const SPACING = 1.7;
 const VARIANTS = [
   { label: "original", path: "/models/nanny.glb" },
+  { label: "95 %", path: "/models/nanny-lod/nanny_95.glb" },
+  { label: "90 %", path: "/models/nanny-lod/nanny_90.glb" },
+  { label: "85 %", path: "/models/nanny-lod/nanny_85.glb" },
+  { label: "80 %", path: "/models/nanny-lod/nanny_80.glb" },
   { label: "75 %", path: "/models/nanny-lod/nanny_75.glb" },
   { label: "50 %", path: "/models/nanny-lod/nanny_50.glb" },
   { label: "35 %", path: "/models/nanny-lod/nanny_35.glb" },

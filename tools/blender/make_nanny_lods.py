@@ -11,7 +11,7 @@ import sys
 
 import bpy
 
-RATIOS = (0.75, 0.5, 0.35, 0.25, 0.15)
+RATIOS = (0.95, 0.9, 0.85, 0.8, 0.75, 0.5, 0.35, 0.25, 0.15)
 
 source, out_dir = sys.argv[-2], sys.argv[-1]
 os.makedirs(out_dir, exist_ok=True)
