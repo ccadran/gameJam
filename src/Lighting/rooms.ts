@@ -157,6 +157,14 @@ export const ROOMS: readonly LightingRoom[] = [
     lights: {},
   },
   {
+    id: "exitCorridor",
+    label: "Couloir de sortie",
+    floor: FLOORS[0],
+    position: [7, 0, 4.45],
+    yaw: -1.57,
+    lights: { ending_chevalet001: "Lampe de chevet" },
+  },
+  {
     id: "cellar",
     label: "Cave",
     floor: FLOORS[2],

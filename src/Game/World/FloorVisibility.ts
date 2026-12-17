@@ -20,7 +20,7 @@ export default class FloorVisibility {
   private readonly segment = new THREE.Line3();
   private mask = -1;
   private debugFolder?: FolderApi;
-  public settings = { enabled: true, stairsRadius: 5, ladderRadius: 3.5 };
+  public settings = { enabled: true, stairsRadius: 6.5, ladderRadius: 3.5 };
   public readonly visible: Record<Floor, boolean> = {
     ground: true,
     upper: true,

@@ -14,6 +14,7 @@ const BINDINGS = {
   lookRight: ["ArrowRight"],
   grab: ["KeyE"],
   use: ["KeyF"],
+  brightness: ["KeyL"],
   ears: ["Digit1"],
   mouth: ["Digit2"],
   eyes: ["Digit3"],
@@ -33,6 +34,7 @@ export default class KeyboardSource implements InputSource {
     ears: 0,
     mouth: 0,
     eyes: 0,
+    brightness: false,
   };
 
   private held = new Set<string>();
@@ -83,6 +85,7 @@ export default class KeyboardSource implements InputSource {
     this.raw.look.y = this.axis("lookDown", "lookUp");
     this.raw.grab = this.isHeld("grab");
     this.raw.use = this.isHeld("use");
+    this.raw.brightness = this.isHeld("brightness");
     this.raw.ears = Number(this.isHeld("ears"));
     this.raw.mouth = Number(this.isHeld("mouth"));
     this.raw.eyes = Number(this.isHeld("eyes"));

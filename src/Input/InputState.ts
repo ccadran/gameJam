@@ -13,6 +13,7 @@ export interface RawInput {
   look: Axis2D;
   grab: boolean;
   use: boolean;
+  brightness: boolean;
   ears: number;
   mouth: number;
   eyes: number;
@@ -23,6 +24,9 @@ export interface InputState {
   look: Axis2D;
   grab: ButtonState;
   use: ButtonState;
+  brightness: ButtonState;
+  // -1 or 1 for one frame when the stick is pushed down or up while brightness is held
+  brightnessStep: number;
   ears: number;
   mouth: number;
   eyes: number;

@@ -280,6 +280,25 @@ def set_cellar():
     shader.inputs["Emission Strength"].default_value = .38
 
 
+def set_exit_corridor():
+    # Beyond the exit door the art team's corridor ("Ending") is only a visible floor with a
+    # radio at its far end: walk on it, stay between its sides, and keep the nanny inside
+    remove("FLOOR_porch")
+    floor("FLOOR_porch", [quad(5.4, 22.76, -5.5, -3.4, 0)])
+    for name, lo, hi in (
+        ("South", (5.60, -5.60), (22.86, -5.49)),
+        ("North", (5.60, -3.40), (22.86, -3.29)),
+        ("End", (22.76, -5.60), (22.86, -3.29)),
+    ):
+        box(f"COL_corridor{name}", (*lo, 0), (*hi, 2.8))
+    doorway = box("COL_exitDoorway", (5.45, -4.95, 0), (5.75, -4.0, 2.1))
+    doorway["nannyOnly"] = True
+    doorway["acousticMaterial"] = "none"
+    radio = OBJECTS["Radio.002"]
+    corners = [radio.matrix_world @ Vector(v) for v in radio.bound_box]
+    marker("ENDING_radio", sum(corners, Vector()) / 8)
+
+
 def prepare_furniture():
     scene = bpy.context.scene
     bpy.context.view_layer.update()
@@ -413,6 +432,7 @@ def main():
     set_title_camera()
     set_upstairs()
     set_cellar()
+    set_exit_corridor()
     prepare_furniture()
     set_lights()
     set_audio()

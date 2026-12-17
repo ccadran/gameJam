@@ -18,6 +18,11 @@ export type HouseLight = {
   flickerFactor: number;
   nextFlickerIn: number;
   muted: boolean;
+  // Driven by gameplay (the exit corridor's lamp): 0 = as authored, rising = flickers harder and
+  // more often, 1 = out
+  stress: number;
+  // Counts the outages (the light dropping to minFlicker), for a sound on each
+  outages: number;
 };
 
 type PoolSlot = {
@@ -35,6 +40,8 @@ type LampCluster = {
 };
 
 const POOL_SIZE = 16;
+const AMBIENT_STEP = 0.05;
+const AMBIENT_MAX = 1;
 const CASTER_RADIUS = 1.5;
 const CLUSTER_RADIUS = 0.6;
 const TIER = 10;
@@ -98,6 +105,18 @@ export default class HouseLights {
   private markerGeometry = new THREE.SphereGeometry(0.08, 8, 6);
   private markerWeights: Float32Array = new Float32Array(0);
   private unsubscribeDebugCamera: (() => void) | null = null;
+
+  // Stepped by the brightness button and the stick, so the cabinet can be tuned to its screen
+  public stepAmbient(direction: number): void {
+    const steps =
+      Math.round(this.ambientLight.intensity / AMBIENT_STEP) + direction;
+    this.ambientLight.intensity = THREE.MathUtils.clamp(
+      Math.round(steps * 100 * AMBIENT_STEP) / 100,
+      0,
+      AMBIENT_MAX
+    );
+    this.debugFolder?.refresh();
+  }
 
   constructor(house: House, ambientLight: THREE.AmbientLight) {
     this.experience = new Experience();
@@ -187,6 +206,8 @@ export default class HouseLights {
         flickerFactor: 1,
         nextFlickerIn: 0,
         muted: false,
+        stress: 0,
+        outages: 0,
       });
     }
   }
@@ -220,6 +241,10 @@ export default class HouseLights {
   }
 
   // The house is static: a shadow map is only redrawn when one of these moves within its range
+  public getLight(id: string): HouseLight | undefined {
+    return this.lights.find((light) => light.id === id);
+  }
+
   public addDynamicCaster(object: THREE.Object3D, animated = false): void {
     this.casters.push({
       object,
@@ -276,16 +301,20 @@ export default class HouseLights {
     const s = this.settings;
 
     for (const light of this.lights) {
-      if (light.flicker) {
+      const stress = light.stress;
+      if (stress >= 1) {
+        light.flickerFactor = 0;
+      } else if (light.flicker || stress > 0) {
         light.nextFlickerIn -= delta;
         if (light.nextFlickerIn <= 0) {
-          const outage = Math.random() < s.outageChance;
+          const outage = Math.random() < s.outageChance + stress * 0.5;
+          if (outage) light.outages++;
           light.flickerFactor = outage
             ? s.minFlicker
-            : 0.75 + Math.random() * 0.25;
+            : 1 - (0.25 + stress * 0.45) * Math.random();
           light.nextFlickerIn =
             (outage ? 0.05 + Math.random() * 0.15 : Math.random()) /
-            s.flickerRate;
+            (s.flickerRate * (1 + stress * 3));
         }
       } else {
         light.flickerFactor = 1;
@@ -334,7 +363,7 @@ export default class HouseLights {
       pooled++;
       const center = this.clusterCenter(c);
       // Lamps on hidden floors stay candidates: without shadows their light goes through floors
-      // Every lamp of the camera's floor gets a slot (no floor has more than 14 clusters), however
+      // Every lamp of the camera's floor gets a slot (no floor has more than 15 clusters, the ground floor with the exit corridor's lamp), however
       // far: guessing which ones light the view made lamps pop on in plain sight. The other floors
       // on screen (seen up or down the stairs) share the slots left
       const sameFloor = this.floorOf(center.y) === this.floorOf(this.viewer.y);

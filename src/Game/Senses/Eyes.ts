@@ -34,6 +34,9 @@ export default class Eyes extends EventEmitter<{
   public hauntPenalty = 0.3;
 
   public enabled = true;
+  // The exit corridor: no more screamers or haunting thoughts, the madness fades away
+  public calm = false;
+  public calmFade = 1.5;
   public madness = 0;
   public mad = false;
   public runTime = 0;
@@ -57,6 +60,7 @@ export default class Eyes extends EventEmitter<{
   public triggerScreamer(): void {
     if (
       !this.enabled ||
+      this.calm ||
       this.mad ||
       this.haunted ||
       this.screamerPhase !== "idle"
@@ -117,6 +121,14 @@ export default class Eyes extends EventEmitter<{
       return;
     }
     if (this.mad) return;
+    if (this.calm) {
+      this.madness = Math.max(0, this.madness - delta / this.calmFade);
+      this.haunted = false;
+      this.haunt = 0;
+      this.screamerPhase = "idle";
+      this.preflashRemaining = 0;
+      return;
+    }
 
     this.runTime += delta;
 
@@ -198,6 +210,7 @@ export default class Eyes extends EventEmitter<{
     this.recoveryStart = 0;
     this.madness = 0;
     this.mad = false;
+    this.calm = false;
     this.runTime = 0;
     this.growthStage = 1;
     this.screamerPhase = "idle";

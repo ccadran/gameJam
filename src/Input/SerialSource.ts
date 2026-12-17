@@ -18,6 +18,7 @@ export default class SerialSource implements InputSource {
     ears: 0,
     mouth: 0,
     eyes: 0,
+    brightness: false,
   };
 
   public readonly face = new FaceController();
