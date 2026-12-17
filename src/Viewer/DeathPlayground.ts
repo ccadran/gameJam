@@ -122,7 +122,7 @@ class DeathPlayground {
     dressRadius: 0.55,
     chestRadius: 0.3,
     headRadius: 0.35,
-    noRoll: false,
+    noRoll: true,
     nearDistance: 0.15,
     handsSeen: "",
     status: "",
@@ -378,22 +378,29 @@ class DeathPlayground {
         -along + Math.sqrt(along * along - outside)
       );
     }
-    this.pushOutOfSphere(position, this.chest, p.chestRadius);
-    this.pushOutOfSphere(position, this.head, p.headRadius);
+    this.pushOutOfSphere(position, this.chest, p.chestRadius, false);
+    this.pushOutOfSphere(position, this.head, p.headRadius, true);
   }
 
-  // Out of the sphere along the way she faces, never radially: with the hands
+  // Out of the sphere along a fixed way, never radially: with the hands
   // overhead the camera passes through the head's centre, where a radial push
-  // would throw it to the back of her head in a single frame.
+  // would throw it to the back of her head in a single frame. Above the
+  // sphere's centre it leaves upwards (over her head, next to her hands),
+  // below it, the way she faces.
   private pushOutOfSphere(
     position: THREE.Vector3,
     center: THREE.Vector3,
-    radius: number
+    radius: number,
+    overHead: boolean
   ): void {
     this.push.subVectors(position, center);
     const outside = this.push.lengthSq() - radius * radius;
     if (outside >= 0) return;
     this.front.set(0, 0, -1).applyQuaternion(this.modelQuaternion);
+    if (overHead) {
+      const up = THREE.MathUtils.smoothstep(this.push.y, -0.1, 0.15);
+      this.front.lerp(this.up.set(0, 1, 0), up).normalize();
+    }
     const along = this.push.dot(this.front);
     position.addScaledVector(
       this.front,
@@ -429,7 +436,7 @@ class DeathPlayground {
     const gazeYaw = Math.atan2(-this.view.x, -this.view.z);
     this.euler.setFromQuaternion(this.modelQuaternion, "YXZ");
     const towardsHer = Math.PI + this.euler.y;
-    const weight = THREE.MathUtils.smoothstep(horizontal, 0.15, 0.5);
+    const weight = THREE.MathUtils.smoothstep(horizontal, 0.45, 0.95);
     const yaw = towardsHer + wrapAngle(gazeYaw - towardsHer) * weight;
     this.euler.set(pitch, yaw, 0, "YXZ");
     quaternion.setFromEuler(this.euler);
