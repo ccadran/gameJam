@@ -216,14 +216,17 @@ export default class Game extends EventEmitter<{
   }
 
   private playWakeUp(): void {
-    if (!this.world || !this.wakeUp) return;
+    const { world, wakeUp } = this;
+    if (!world || !wakeUp) return;
 
     this.leavingTitle = false;
     this.reset();
-    this.world.player.enabled = false;
+    world.player.enabled = false;
     this.setPhase("wakeUp");
-    this.wakeUp.play(() => {
-      if (this.world) this.world.player.enabled = true;
+    wakeUp.play(() => {
+      const { player } = world;
+      player.setPose(player.position.add(wakeUp.arrivalShift), player.yaw);
+      player.enabled = true;
       this.setPhase("playing");
       if (this.objectivePending) {
         this.objectivePending = false;
