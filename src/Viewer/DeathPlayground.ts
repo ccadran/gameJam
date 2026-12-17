@@ -96,6 +96,7 @@ class DeathPlayground {
   private readonly back = new THREE.Vector3();
   private readonly matrix = new THREE.Matrix4();
   private readonly euler = new THREE.Euler();
+  private readonly front = new THREE.Vector3();
   private readonly modelQuaternion = new THREE.Quaternion();
   private readonly startPosition = new THREE.Vector3();
   private readonly startQuaternion = new THREE.Quaternion();
@@ -353,29 +354,51 @@ class DeathPlayground {
     position: THREE.Vector3,
     p: DeathPlayground["params"]
   ): void {
+    // The dress is a cylinder that fades out towards the chest, and the camera
+    // leaves it the way she faces: radially, a camera above her hips would be
+    // thrown to her back as it crosses the axis.
+    const dressRadius =
+      p.dressRadius *
+      (1 -
+        THREE.MathUtils.smoothstep(
+          position.y,
+          this.chest.y - 0.4,
+          this.chest.y
+        ));
     this.push.subVectors(position, this.hips);
     this.push.y = 0;
-    const dress = this.push.length();
-    if (dress < p.dressRadius) {
-      if (dress < 1e-4) this.push.set(0, 0, -1);
-      this.push.setLength(p.dressRadius);
-      position.x = this.hips.x + this.push.x;
-      position.z = this.hips.z + this.push.z;
+    const outside = this.push.lengthSq() - dressRadius * dressRadius;
+    if (outside < 0) {
+      this.front.set(0, 0, -1).applyQuaternion(this.modelQuaternion);
+      this.front.y = 0;
+      this.front.normalize();
+      const along = this.push.dot(this.front);
+      position.addScaledVector(
+        this.front,
+        -along + Math.sqrt(along * along - outside)
+      );
     }
     this.pushOutOfSphere(position, this.chest, p.chestRadius);
     this.pushOutOfSphere(position, this.head, p.headRadius);
   }
 
+  // Out of the sphere along the way she faces, never radially: with the hands
+  // overhead the camera passes through the head's centre, where a radial push
+  // would throw it to the back of her head in a single frame.
   private pushOutOfSphere(
     position: THREE.Vector3,
     center: THREE.Vector3,
     radius: number
   ): void {
     this.push.subVectors(position, center);
-    const distance = this.push.length();
-    if (distance >= radius) return;
-    if (distance < 1e-4) this.push.set(0, 0, -1);
-    position.copy(center).addScaledVector(this.push.normalize(), radius);
+    const outside = this.push.lengthSq() - radius * radius;
+    if (outside >= 0) return;
+    this.front.set(0, 0, -1).applyQuaternion(this.modelQuaternion);
+    const along = this.push.dot(this.front);
+    position.addScaledVector(
+      this.front,
+      -along + Math.sqrt(along * along - outside)
+    );
   }
 
   private orient(
