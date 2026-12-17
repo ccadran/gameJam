@@ -268,6 +268,11 @@ export default class TitleMenu extends EventEmitter<{
   // Play: the logo and the menu dissolve, the grain fades (.is-leaving) at the same pace
   public dissolve(duration: number): void {
     this.screen.style.setProperty("--title-leave", `${duration}s`);
+    const selected = this.items[this.view][this.selected];
+    this.screen.style.setProperty(
+      "--halo-from",
+      getComputedStyle(selected, "::before").opacity
+    );
     this.screen.classList.add("is-leaving");
     this.noise.to(0, duration);
   }

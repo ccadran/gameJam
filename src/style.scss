@@ -118,6 +118,13 @@ $font-menu: "Spectral", serif;
   }
   .title-menu__item {
     pointer-events: none;
+    // The noise mask is binary and independent of the content: over the soft halo it would
+    // leave hard-edged red patches after the text is gone, so the halo fades out on its own
+    // (opacity only) from wherever the pulse was (--halo-from, set by TitleMenu)
+    &.is-selected::before {
+      transition: none;
+      animation: menu-halo-out 0.35s ease-out forwards;
+    }
   }
 }
 // The logo stays; under it the views (menu, credits, quit confirmation) are stacked in the
@@ -254,6 +261,14 @@ $font-menu: "Spectral", serif;
 }
 .title-views.is-placed .title-marker {
   transition: translate 0.45s cubic-bezier(0.34, 1.3, 0.5, 1);
+}
+@keyframes menu-halo-out {
+  from {
+    opacity: var(--halo-from, 1);
+  }
+  to {
+    opacity: 0;
+  }
 }
 @keyframes menu-halo-pulse {
   0%,
