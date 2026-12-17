@@ -38,7 +38,9 @@ export default class Experience {
     this.canvas = canvas!;
     //SETUP
     this.debug = new Debug(lightsMode);
-    this.sizes = new Sizes(lightsMode ? this.canvas.parentElement : null);
+    this.sizes = lightsMode
+      ? new Sizes(this.canvas.parentElement, 2)
+      : new Sizes();
     this.time = new Time();
     this.input = new InputManager();
     this.scene = new THREE.Scene();
