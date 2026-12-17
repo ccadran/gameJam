@@ -5,6 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Pane, type FolderApi } from "tweakpane";
 import DeathCameraTrack, { type CameraKey } from "./DeathCameraTrack";
 import DeathPlayControls from "./DeathPlayControls";
+import DeathGameOver from "./DeathGameOver";
 import DeathShake from "./DeathShake";
 import DeathTimeline, { type Clearance } from "./DeathTimeline";
 
@@ -60,6 +61,7 @@ interface BodySample {
 // her hands, an analysis flags where the camera is in or against her body.
 class DeathPlayground {
   private renderer: THREE.WebGLRenderer;
+  private gameOver = new DeathGameOver();
   private scene = new THREE.Scene();
   private dollCamera = new THREE.PerspectiveCamera(75, 1, 0.1, 100);
   private cameraHelper = new THREE.CameraHelper(this.dollCamera);
@@ -984,6 +986,45 @@ class DeathPlayground {
     this.pane
       .addButton({ title: "To start" })
       .on("click", () => this.setTime(0));
+    const over = this.pane.addFolder({ title: "Game over look (doll view)" });
+    const look = this.gameOver.settings;
+    over.addBinding(look, "enabled", { label: "enabled" });
+    over.addBinding(look, "start", {
+      min: 0,
+      max: this.duration,
+      step: 0.01,
+      label: "starts at (s)",
+    });
+    over.addBinding(look, "duration", {
+      min: 0.5,
+      max: 8,
+      step: 0.1,
+      label: "duration (s)",
+    });
+    over.addBinding(look, "warp", {
+      min: 0,
+      max: 0.6,
+      step: 0.01,
+      label: "distortion",
+    });
+    over.addBinding(look, "split", {
+      min: 0,
+      max: 0.05,
+      step: 0.001,
+      label: "colour split",
+    });
+    over.addBinding(look, "grain", {
+      min: 0,
+      max: 1,
+      step: 0.01,
+      label: "grain",
+    });
+    over.addBinding(look, "chroma", {
+      min: 0,
+      max: 0.6,
+      step: 0.01,
+      label: "colour noise",
+    });
     const shake = this.pane.addFolder({ title: "Shake (after the freeze)" });
     const reshake = () => {
       this.sampleBody();
@@ -1185,6 +1226,11 @@ class DeathPlayground {
     const w = window.innerWidth;
     const h = window.innerHeight - 170;
     this.renderer.setSize(w, h);
+    const pixelRatio = this.renderer.getPixelRatio();
+    this.gameOver.setSize(
+      Math.round(w * pixelRatio),
+      Math.round(h * pixelRatio)
+    );
     for (const camera of [this.dollCamera, this.freeCamera]) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -1220,7 +1266,14 @@ class DeathPlayground {
     this.cameraHelper.update();
     this.controls.enabled = free;
     this.controls.update();
-    this.renderer.render(this.scene, free ? this.freeCamera : this.dollCamera);
+    if (free) this.renderer.render(this.scene, this.freeCamera);
+    else
+      this.gameOver.render(
+        this.renderer,
+        this.scene,
+        this.dollCamera,
+        this.playing && this.phase === "chase" ? 0 : this.params.time
+      );
     this.timeline.draw();
   }
 }
