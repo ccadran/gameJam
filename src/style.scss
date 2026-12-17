@@ -499,6 +499,7 @@ $font-menu: "Spectral", serif;
   left: 50%;
   bottom: 24px;
   display: flex;
+  align-items: center;
   gap: 24px;
   transform: translateX(-50%);
 }
@@ -516,14 +517,15 @@ $font-menu: "Spectral", serif;
   }
 }
 .sense-icon--ears {
+  width: 50px;
   mask-image: url("/images/senses/icon-ears.svg");
 }
 .sense-icon--mouth {
+  height: 32px;
   mask-image: url("/images/senses/icon-mouth.svg");
-  // Centred, the wide mouth sits higher than the ear and the eye
-  mask-position: center 75%;
 }
 .sense-icon--eyes {
+  height: 37px;
   mask-image: url("/images/senses/icon-eyes.svg");
 }
 .sense-icon__fill {
