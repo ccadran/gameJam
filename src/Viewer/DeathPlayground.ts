@@ -122,6 +122,7 @@ class DeathPlayground {
   private readonly raycaster = new THREE.Raycaster();
 
   private readonly scrub = { time: 0 };
+  private syncingScrub = false;
   private scrubBinding: { refresh: () => void } | null = null;
 
   public readonly params = {
@@ -951,7 +952,9 @@ class DeathPlayground {
         step: 0.01,
         label: "scrub (s)",
       })
-      .on("change", (e) => this.setTime(e.value));
+      .on("change", (e) => {
+        if (!this.syncingScrub) this.setTime(e.value);
+      });
     this.pane.addBinding(p, "time", { readonly: true, label: "attack time" });
     this.pane
       .addBinding(p, "timeScale", { min: 0.1, max: 2 })
@@ -1121,7 +1124,9 @@ class DeathPlayground {
       this.mixer.update(delta);
       this.params.time = this.action.time;
       this.scrub.time = this.action.time;
+      this.syncingScrub = true;
       this.scrubBinding?.refresh();
+      this.syncingScrub = false;
     }
     if (this.playing) {
       this.updatePlay(delta);
