@@ -5,6 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Pane, type FolderApi } from "tweakpane";
 import DeathCameraTrack, { type CameraKey } from "./DeathCameraTrack";
 import DeathPlayControls from "./DeathPlayControls";
+import DeathShake from "./DeathShake";
 import DeathTimeline, { type Clearance } from "./DeathTimeline";
 
 const MODEL = "/models/nanny.glb";
@@ -72,6 +73,8 @@ class DeathPlayground {
   private readonly stage = new THREE.Group();
   private walkAction: THREE.AnimationAction | null = null;
   private readonly driver = new DeathPlayControls();
+  private shake: DeathShake | null = null;
+  private readonly shakeAxis = new THREE.Vector3();
   private playing = false;
   private phase: "chase" | "death" = "chase";
   private readonly caughtPosition = new THREE.Vector3();
@@ -136,7 +139,7 @@ class DeathPlayground {
     pullDuration: 0.6,
     timeScale: 1,
     loop: false,
-    // The attack clip is cut here, in seconds
+    // The attack clip is frozen here (seconds) and she shakes the doll in place
     endTime: 0.63,
     // The camera is kept out of her body: dress (horizontal), chest and head (spheres)
     dressRadius: 0.55,
@@ -241,6 +244,10 @@ class DeathPlayground {
     this.mixer = new THREE.AnimationMixer(model);
     const walk = gltf.animations.find((c) => c.name === "walk");
     if (walk) this.walkAction = this.mixer.clipAction(walk);
+    const upperArms = [HAND_BONE, LEFT_HAND_BONE].map(
+      (name) => this.bone(name).parent?.parent ?? this.bone(name)
+    );
+    this.shake = new DeathShake(upperArms, this.bone(CHEST_BONE));
     const clip = gltf.animations.find((c) => c.name === "attack");
     if (!clip) throw new Error("attack clip missing from nanny.glb");
     this.duration = clip.duration;
@@ -286,9 +293,7 @@ class DeathPlayground {
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
-      this.action.time = Math.min(i / FRAME_RATE, this.duration);
-      this.mixer.update(0);
-      this.model.updateMatrixWorld(true);
+      this.poseAt(i / FRAME_RATE);
       rightHand.getWorldPosition(a);
       leftHand.getWorldPosition(b);
       a.toArray(body.rightHand, i * 3);
@@ -362,7 +367,11 @@ class DeathPlayground {
     this.sample(this.body.chest, time, this.chest);
     this.sample(this.body.hips, time, this.hips);
 
-    this.track.evaluate(time, this.offset, this.look);
+    this.track.evaluate(
+      Math.min(time, this.params.endTime),
+      this.offset,
+      this.look
+    );
     this.offset.z = -this.offset.z;
     position
       .copy(this.hands)
@@ -547,6 +556,7 @@ class DeathPlayground {
     this.action.paused = true;
     this.action.time = Math.min(Math.max(time, 0), this.duration);
     this.mixer.update(0);
+    this.shakeAfterFreeze();
     this.params.time = this.action.time;
   }
 
@@ -560,8 +570,7 @@ class DeathPlayground {
 
   public togglePause(): void {
     if (!this.action) return;
-    if (this.action.time >= this.params.endTime && this.action.paused)
-      this.play();
+    if (this.action.time >= this.duration && this.action.paused) this.play();
     else this.action.paused = !this.action.paused;
   }
 
@@ -656,18 +665,36 @@ class DeathPlayground {
     this.params.playStatus = "caught: R restart";
   }
 
-  // The clip is cut at `endTime` and held on that frame
-  private stopAtEnd(): void {
+  // The pose at a clip time, as the camera will see it: the clip frozen at
+  // `endTime`, then the shake on top. The stage is put back at the origin so
+  // that the bones are sampled in her own frame.
+  private poseAt(time: number): void {
+    if (!this.action || !this.mixer || !this.model) return;
+    const position = this.stage.position.clone();
+    const yaw = this.stage.rotation.y;
+    this.stage.position.set(0, 0, 0);
+    this.stage.rotation.y = 0;
+    this.action.time = Math.min(Math.max(time, 0), this.duration);
+    this.mixer.update(0);
+    this.shakeAfterFreeze();
+    this.model.updateMatrixWorld(true);
+    this.stage.position.copy(position);
+    this.stage.rotation.y = yaw;
+  }
+
+  // Past `endTime` the bones are those of the frozen frame plus the shake;
+  // the action's own clock keeps running underneath
+  private shakeAfterFreeze(): void {
     const action = this.action;
-    if (!action || action.paused || !action.isRunning()) return;
-    if (action.time < this.params.endTime) return;
-    if (this.params.loop) {
-      action.time = 0;
-      return;
-    }
+    if (!action || !this.mixer || !this.shake) return;
+    if (this.playing && this.phase === "chase") return;
+    const time = action.time;
+    if (time <= this.params.endTime) return;
     action.time = this.params.endTime;
-    action.paused = true;
-    this.mixer?.update(0);
+    this.mixer.update(0);
+    this.shakeAxis.set(1, 0, 0).applyAxisAngle(Y_AXIS, this.stage.rotation.y);
+    this.shake.apply(time - this.params.endTime, this.shakeAxis);
+    action.time = time;
   }
 
   private step(frames: number): void {
@@ -861,9 +888,7 @@ class DeathPlayground {
     const view = new THREE.Vector3();
     for (let i = 0; i < this.frameCount; i += 2) {
       const time = i / FRAME_RATE;
-      this.action.time = Math.min(time, this.duration);
-      this.mixer.update(0);
-      this.model.updateMatrixWorld(true);
+      this.poseAt(time);
       this.cameraPose(time, this.poseScratch, this.poseQuaternion);
       view.set(0, 0, -1).applyQuaternion(this.poseQuaternion);
 
@@ -959,12 +984,54 @@ class DeathPlayground {
     this.pane
       .addButton({ title: "To start" })
       .on("click", () => this.setTime(0));
-    this.pane.addBinding(p, "endTime", {
-      min: 0.05,
-      max: this.duration,
-      step: 0.01,
-      label: "attack stops at (s)",
-    });
+    const shake = this.pane.addFolder({ title: "Shake (after the freeze)" });
+    const reshake = () => {
+      this.sampleBody();
+      this.refreshCamera();
+    };
+    shake
+      .addBinding(p, "endTime", {
+        min: 0.05,
+        max: this.duration,
+        step: 0.01,
+        label: "freeze and shake from (s)",
+      })
+      .on("change", reshake);
+    if (this.shake) {
+      const settings = this.shake.settings;
+      shake
+        .addBinding(settings, "frequency", {
+          min: 0.5,
+          max: 10,
+          step: 0.05,
+          label: "shakes per second",
+        })
+        .on("change", reshake);
+      shake
+        .addBinding(settings, "armAmplitude", {
+          min: 0,
+          max: 80,
+          step: 0.5,
+          label: "arms (°)",
+        })
+        .on("change", reshake);
+      shake
+        .addBinding(settings, "spineAmplitude", {
+          min: 0,
+          max: 40,
+          step: 0.5,
+          label: "chest (°)",
+        })
+        .on("change", reshake);
+      shake
+        .addBinding(settings, "rampIn", {
+          min: 0,
+          max: 1,
+          step: 0.01,
+          label: "ramp up (s)",
+        })
+        .on("change", reshake);
+    }
     this.pane
       .addBinding(p, "loop", { label: "loop" })
       .on("change", () => this.setLoop());
@@ -1145,7 +1212,7 @@ class DeathPlayground {
     const delta = this.clock.getDelta();
     if (this.action && this.mixer) {
       this.mixer.update(delta);
-      this.stopAtEnd();
+      this.shakeAfterFreeze();
       this.params.time = this.action.time;
       this.scrub.time = this.action.time;
       this.syncingScrub = true;
