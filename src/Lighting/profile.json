@@ -325,6 +325,16 @@
       "shadowIntensity": 0.5,
       "position": [-2.2670533657073975, 1.8475006818771362, 5.7701735496521]
     },
+    "ending_chevalet001": {
+      "color": "#ffd9a0",
+      "intensity": 2,
+      "distance": 3,
+      "flicker": false,
+      "castShadow": false,
+      "shadowRadius": 1,
+      "shadowIntensity": 0.5,
+      "position": [22.017, 1.247, 4.628]
+    },
     "spawn_chevet": {
       "color": "#ffd9a0",
       "intensity": 1,

@@ -102,6 +102,8 @@ export default class Nanny extends EventEmitter<{
     screams: true,
   };
 
+  // Once the players open the exit door she is never heard again this run, nor screams
+  public silenced = false;
   public readonly position = new THREE.Vector3();
   public yaw = 0;
   public state: NannyState = "patrol";
@@ -335,6 +337,7 @@ export default class Nanny extends EventEmitter<{
 
   public reset(position = this.spawnPosition): void {
     this.voice.stop();
+    this.silenced = false;
     this.scareGraceRemaining = 0;
     this.senses.eyes.scareHold = false;
     this.position.copy(position);
@@ -1102,6 +1105,7 @@ export default class Nanny extends EventEmitter<{
     if (
       this.state !== "patrol" ||
       !this.abilities.screams ||
+      this.silenced ||
       this.scareGraceRemaining > 0
     )
       return;

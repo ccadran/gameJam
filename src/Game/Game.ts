@@ -19,7 +19,7 @@ import DeathSequence from "./Sequences/DeathSequence";
 export type GamePhase =
   "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying" | "victory";
 
-export type DeathCause = "caught" | "madness";
+export type DeathCause = "caught" | "madness" | "corridor";
 
 const TITLE_FADE_IN = 2;
 const TITLE_FADE_OUT = 1.4;

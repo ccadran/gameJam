@@ -25,13 +25,14 @@ SILENCE = 10 ** (-60 / 20)
 
 # Crossfade length in seconds: long for ambiences and drones, short for sounds with a pulse.
 # heartbeat and breathing start and end in silence: they already loop cleanly. Rhythmic sounds
-# (panic_breathing) must not be crossfaded: cut them by hand in the pauses, on whole cycles
+# (panic_breathing) must not be crossfaded: cut them by hand in the pauses, on whole cycles.
+# radio.ogg is not a loop: the exit corridor plays it once and the run ends with it
 LOOPS = {
     "ambience/house.ogg": 2.0,
     "ambience/cellar.ogg": 2.0,
+    "ambience/corridor.ogg": 2.0,
     "ambience/title.ogg": 2.0,
     "ambience/fireplace.ogg": 1.0,
-    "ambience/radio.ogg": 1.5,
     "ambience/violin.ogg": 1.5,
     "ambience/tv.ogg": 1.0,
     "ambience/clock.ogg": 0.05,
