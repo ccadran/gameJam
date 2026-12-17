@@ -117,6 +117,9 @@ $font-menu: "Spectral", serif;
 // Entrance: the halo and the needle wait for the items (is-intro-hold); the halo's own
 // transition and the marker's one bring them in once released
 .screen--title.is-intro-hold {
+  .title-menu__item.is-selected {
+    color: #fff;
+  }
   .title-menu__item::before {
     opacity: 0;
     animation: none;

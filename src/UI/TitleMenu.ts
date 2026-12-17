@@ -12,14 +12,17 @@ type TitleView = "menu" | "credits" | "quit";
 const STICK_PRESS = 0.5;
 const STICK_RELEASE = 0.3;
 
-// Entrance, in seconds after INTRO_DELAY (the screen itself fades in over 0.6 s): the logo fades
-// in, then the menu items one after the other, then the halo and the needle
-const INTRO_DELAY = 0.4;
-const INTRO_LOGO = 0.9;
-const INTRO_ITEMS_AT = 0.7;
-const INTRO_ITEM = 0.6;
-const INTRO_STAGGER = 0.18;
-const INTRO_REVEAL = 0.7;
+// Entrance, in seconds (tunable in the "Title intro" debug folder): after `delay` (the screen
+// itself fades in over 0.6 s) the logo fades in over `logo`, the menu items follow `itemsAt`
+// later, one every `stagger`, then the halo and the needle come in
+export const INTRO_DEFAULTS = {
+  delay: 0.4,
+  logo: 0.9,
+  itemsAt: 0.7,
+  item: 0.6,
+  stagger: 0.18,
+  reveal: 0.7,
+};
 
 // The needle left of the selected item. Sizes in vw like the rest of the title; `gap` is the
 // space before the first letter, `middle` the height of its point in the text box, from its top
@@ -62,6 +65,7 @@ export default class TitleMenu extends EventEmitter<{
   private markerY: number | null = null;
   private tipAnimation: Animation | null = null;
   private brand: HTMLElement;
+  public introSettings = { ...INTRO_DEFAULTS };
   private intro: gsap.core.Timeline | null = null;
   private entering = false;
 
@@ -293,22 +297,23 @@ export default class TitleMenu extends EventEmitter<{
     this.screen.classList.add("is-entering", "is-intro-hold");
 
     const items = this.items.menu;
+    const t = this.introSettings;
     gsap.set([this.brand, items], { opacity: 0 });
     this.intro = gsap
-      .timeline({ delay: INTRO_DELAY, onComplete: () => this.cancelIntro() })
-      .to(this.brand, { opacity: 1, duration: INTRO_LOGO, ease: "power1.out" })
+      .timeline({ delay: t.delay, onComplete: () => this.cancelIntro() })
+      .to(this.brand, { opacity: 1, duration: t.logo, ease: "power1.out" })
       .to(
         items,
         {
           opacity: 1,
-          duration: INTRO_ITEM,
-          stagger: INTRO_STAGGER,
+          duration: t.item,
+          stagger: t.stagger,
           ease: "power1.out",
         },
-        INTRO_ITEMS_AT
+        t.itemsAt
       )
       .call(() => this.screen.classList.remove("is-intro-hold"))
-      .to({}, { duration: INTRO_REVEAL });
+      .to({}, { duration: t.reveal });
   }
 
   private cancelIntro(): void {

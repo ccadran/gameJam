@@ -132,6 +132,30 @@ export default class Game extends EventEmitter<{
     wakeUp.addBinding(w, "doorDuration", { min: 0.1, max: 4 });
     wakeUp.addBinding(w, "getUpDuration", { min: 0.1, max: 4 });
 
+    const title = this.debugFolder.addFolder({ title: "Title intro" });
+    const intro = this.titleMenu.introSettings;
+    title.addBinding(intro, "delay", { min: 0, max: 3, step: 0.05 });
+    title.addBinding(intro, "logo", { min: 0.1, max: 4, step: 0.05 });
+    title.addBinding(intro, "itemsAt", {
+      label: "items at",
+      min: 0,
+      max: 4,
+      step: 0.05,
+    });
+    title.addBinding(intro, "item", { min: 0.1, max: 3, step: 0.05 });
+    title.addBinding(intro, "stagger", { min: 0, max: 1, step: 0.02 });
+    title.addBinding(intro, "reveal", {
+      label: "halo + needle",
+      min: 0,
+      max: 3,
+      step: 0.05,
+    });
+    title.addButton({ title: "replay" }).on("click", () => {
+      if (this.phase !== "title" || this.leavingTitle) return;
+      this.titleMenu.reset();
+      this.titleMenu.enter();
+    });
+
     const death = this.debugFolder.addFolder({ title: "Death" });
     const d = this.death.settings;
     death.addBinding(d, "duration", { min: 0.1, max: 4 });
