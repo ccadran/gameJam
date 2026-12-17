@@ -62,6 +62,10 @@ interface BodySample {
 class DeathPlayground {
   private renderer: THREE.WebGLRenderer;
   private gameOver = new DeathGameOver();
+  // Keeps running after the clip has ended, so the game over look can last longer than the clip
+  private overClock = 0;
+  private clipRunning = false;
+  private afterClip = false;
   private scene = new THREE.Scene();
   private dollCamera = new THREE.PerspectiveCamera(75, 1, 0.1, 100);
   private cameraHelper = new THREE.CameraHelper(this.dollCamera);
@@ -191,7 +195,10 @@ class DeathPlayground {
     this.resize();
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("keydown", (e) => this.onKey(e));
-    this.load().then(() => this.setDebug());
+    this.load().then(() => {
+      this.setDebug();
+      this.gameOver.warmUp(this.renderer, this.scene, this.dollCamera);
+    });
     this.renderer.setAnimationLoop(() => this.update());
   }
 
@@ -997,7 +1004,7 @@ class DeathPlayground {
     });
     over.addBinding(look, "duration", {
       min: 0.5,
-      max: 8,
+      max: 15,
       step: 0.1,
       label: "duration (s)",
     });
@@ -1250,6 +1257,16 @@ class DeathPlayground {
       this.mixer.update(delta);
       this.shakeAfterFreeze();
       this.params.time = this.action.time;
+      if (this.action.time < this.duration - 0.001) {
+        this.overClock = this.action.time;
+        this.afterClip = false;
+        this.clipRunning = !this.action.paused;
+      } else {
+        if (this.clipRunning) this.afterClip = true;
+        this.clipRunning = false;
+        if (this.afterClip) this.overClock += delta * this.action.timeScale;
+        else this.overClock = Math.max(this.overClock, this.duration);
+      }
       this.scrub.time = this.action.time;
       this.syncingScrub = true;
       this.scrubBinding?.refresh();
@@ -1278,7 +1295,7 @@ class DeathPlayground {
         this.renderer,
         this.scene,
         this.dollCamera,
-        this.playing && this.phase === "chase" ? 0 : this.params.time
+        this.playing && this.phase === "chase" ? 0 : this.overClock
       );
     this.timeline.draw();
   }

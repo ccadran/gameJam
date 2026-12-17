@@ -137,10 +137,27 @@ export default class DeathGameOver {
     time: number
   ): void {
     const progress = this.settings.enabled ? this.progress(time) : 0;
-    if (progress <= 0) {
-      renderer.render(scene, camera);
-      return;
-    }
+    if (progress <= 0) renderer.render(scene, camera);
+    else this.draw(renderer, scene, camera, progress);
+  }
+
+  // The first frame with the look compiles its shader and allocates its
+  // target, which would be a visible hitch when the animation starts: do it
+  // once up front (the next normal frame overwrites this one)
+  public warmUp(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera
+  ): void {
+    this.draw(renderer, scene, camera, 0.01);
+  }
+
+  private draw(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    progress: number
+  ): void {
     const u = this.material.uniforms;
     u.uProgress.value = progress;
     u.uWarp.value = this.settings.warp;
