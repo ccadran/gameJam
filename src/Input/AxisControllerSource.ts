@@ -16,6 +16,7 @@ export default class AxisControllerSource implements InputSource {
     ears: 0,
     mouth: 0,
     eyes: 0,
+    brightness: false,
   };
 
   public readonly face = new FaceController();

@@ -217,6 +217,9 @@ export default class World {
       1.5
     );
     this.houseLights.update();
+    if (this.experience.input.state.brightness.justPressed) {
+      this.houseLights.cycleAmbient();
+    }
     this.player.update();
     this.nanny.update();
     this.senses.update();

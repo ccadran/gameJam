@@ -13,6 +13,7 @@ export interface RawInput {
   look: Axis2D;
   grab: boolean;
   use: boolean;
+  brightness: boolean;
   ears: number;
   mouth: number;
   eyes: number;
@@ -23,6 +24,7 @@ export interface InputState {
   look: Axis2D;
   grab: ButtonState;
   use: ButtonState;
+  brightness: ButtonState;
   ears: number;
   mouth: number;
   eyes: number;
