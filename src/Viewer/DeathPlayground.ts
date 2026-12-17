@@ -108,6 +108,9 @@ class DeathPlayground {
   private readonly poseQuaternion = new THREE.Quaternion();
   private readonly raycaster = new THREE.Raycaster();
 
+  private readonly scrub = { time: 0 };
+  private scrubBinding: { refresh: () => void } | null = null;
+
   public readonly params = {
     view: "doll" as "doll" | "free",
     time: 0,
@@ -118,6 +121,7 @@ class DeathPlayground {
     grabTime: 0.2,
     pullDuration: 0.6,
     timeScale: 1,
+    loop: false,
     // The camera is kept out of her body: dress (horizontal), chest and head (spheres)
     dressRadius: 0.55,
     chestRadius: 0.3,
@@ -535,7 +539,21 @@ class DeathPlayground {
   }
 
   public togglePause(): void {
-    if (this.action) this.action.paused = !this.action.paused;
+    if (!this.action) return;
+    if (this.action.time >= this.duration && this.action.paused) this.play();
+    else this.action.paused = !this.action.paused;
+  }
+
+  private step(frames: number): void {
+    this.setTime(this.params.time + frames / FRAME_RATE);
+  }
+
+  private setLoop(): void {
+    if (!this.action) return;
+    this.action.setLoop(
+      this.params.loop ? THREE.LoopRepeat : THREE.LoopOnce,
+      Infinity
+    );
   }
 
   private keysChanged(): void {
@@ -603,8 +621,17 @@ class DeathPlayground {
   }
 
   private onKey(event: KeyboardEvent): void {
-    if (!(event.ctrlKey || event.metaKey)) return;
-    if ((event.target as HTMLElement).tagName === "TEXTAREA") return;
+    const tag = (event.target as HTMLElement).tagName;
+    if (!(event.ctrlKey || event.metaKey)) {
+      if (["INPUT", "TEXTAREA", "BUTTON", "SELECT"].includes(tag)) return;
+      if (event.code === "Space") this.togglePause();
+      else if (event.code === "ArrowLeft") this.step(-1);
+      else if (event.code === "ArrowRight") this.step(1);
+      else return;
+      event.preventDefault();
+      return;
+    }
+    if (tag === "TEXTAREA") return;
     const key = event.key.toLowerCase();
     if (key === "z" && !event.shiftKey) this.undo();
     else if ((key === "z" && event.shiftKey) || key === "y") this.redo();
@@ -789,8 +816,28 @@ class DeathPlayground {
     });
     this.pane.addButton({ title: "Play death" }).on("click", () => this.play());
     this.pane
-      .addButton({ title: "Pause / resume" })
+      .addButton({ title: "Pause / resume (Space)" })
       .on("click", () => this.togglePause());
+    this.pane
+      .addButton({ title: "◀ frame (←)" })
+      .on("click", () => this.step(-1));
+    this.pane
+      .addButton({ title: "frame ▶ (→)" })
+      .on("click", () => this.step(1));
+    this.pane
+      .addButton({ title: "To start" })
+      .on("click", () => this.setTime(0));
+    this.pane
+      .addBinding(p, "loop", { label: "loop" })
+      .on("change", () => this.setLoop());
+    this.scrubBinding = this.pane
+      .addBinding(this.scrub, "time", {
+        min: 0,
+        max: this.duration,
+        step: 0.01,
+        label: "scrub (s)",
+      })
+      .on("change", (e) => this.setTime(e.value));
     this.pane.addBinding(p, "time", { readonly: true, label: "attack time" });
     this.pane
       .addBinding(p, "timeScale", { min: 0.1, max: 2 })
@@ -930,6 +977,8 @@ class DeathPlayground {
     if (this.action && this.mixer) {
       this.mixer.update(delta);
       this.params.time = this.action.time;
+      this.scrub.time = this.action.time;
+      this.scrubBinding?.refresh();
     }
     if (this.body) {
       this.cameraPose(this.params.time, this.poseScratch, this.poseQuaternion);
