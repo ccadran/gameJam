@@ -111,6 +111,9 @@ $font-menu: "Spectral", serif;
   will-change: transform;
   animation: title-grain 0.4s steps(1) infinite;
 }
+.screen--title.is-entering .title-menu__item {
+  pointer-events: none;
+}
 .screen--title.is-leaving {
   &::after {
     opacity: 0;
