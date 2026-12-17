@@ -650,7 +650,12 @@ class DeathPlayground {
     folder.addBinding(e, "pz", { ...range, label: "camera z (forward)" });
     folder.addBinding(e, "lx", { ...range, label: "aim x (right)" });
     folder.addBinding(e, "ly", { ...range, label: "aim y (up)" });
-    folder.addBinding(e, "lz", { ...range, label: "aim z (forward)" });
+    folder.addBinding(e, "lz", {
+      min: -6,
+      max: 6,
+      step: 0.01,
+      label: "aim z (forward)",
+    });
     folder.on("change", apply);
   }
 
