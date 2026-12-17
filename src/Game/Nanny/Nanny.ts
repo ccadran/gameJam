@@ -493,6 +493,10 @@ export default class Nanny extends EventEmitter<{
   }
 
   // Attack time at which her clip is held and she shakes the doll in place
+  public setAttackDebug(folder: FolderApi): void {
+    this.body.setAttackDebug(folder);
+  }
+
   public get attackFreeze(): number {
     return this.body.settings.attackFreeze;
   }

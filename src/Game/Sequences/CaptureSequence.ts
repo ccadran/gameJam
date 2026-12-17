@@ -152,6 +152,7 @@ export default class CaptureSequence {
       step: 0.1,
       label: "game over duration (s)",
     });
+    this.nanny.setAttackDebug(folder);
     folder.addBinding(c, "grabTime", { min: 0, max: 2, step: 0.01 });
     folder.addBinding(c, "pullDuration", { min: 0.05, max: 2, step: 0.01 });
     folder.addBinding(c, "dressRadius", { min: 0, max: 1, step: 0.01 });

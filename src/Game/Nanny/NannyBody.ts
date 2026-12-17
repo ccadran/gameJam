@@ -193,6 +193,23 @@ export default class NannyBody {
       .on("click", () => this.current?.reset());
   }
 
+  public setAttackDebug(folder: FolderApi): void {
+    const a = this.shake.settings;
+    folder.addBinding(this.settings, "attackFreeze", {
+      min: 0.1,
+      max: 2,
+      step: 0.01,
+      label: "attack stops at (s)",
+    });
+    folder.addBinding(a, "frequency", { min: 0, max: 8, step: 0.05 });
+    folder.addBinding(a, "armPitch", { min: 0, max: 60, step: 0.5 });
+    folder.addBinding(a, "armSide", { min: 0, max: 60, step: 0.5 });
+    folder.addBinding(a, "armRoll", { min: 0, max: 40, step: 0.5 });
+    folder.addBinding(a, "spinePitch", { min: 0, max: 30, step: 0.5 });
+    folder.addBinding(a, "spineTwist", { min: 0, max: 30, step: 0.5 });
+    folder.addBinding(a, "rampIn", { min: 0, max: 2, step: 0.01 });
+  }
+
   public getLocomotionClip(speed: number): NannyClip {
     return speed > this.settings.runFrom ? "run" : "walk";
   }
