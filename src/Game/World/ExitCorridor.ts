@@ -24,6 +24,8 @@ const LAMP_STRESS = 0.15;
 const LAMP_OUT_BEFORE_END = 0.5;
 // The exit door slams shut behind the player when the radio starts
 const DOOR_SLAM_DURATION = 0.18;
+// Debug: the player is put this far (m) before the exit door, facing the corridor (+x)
+const DEBUG_DOOR_DISTANCE = 1;
 
 // The way out is a dead end: past the exit door everything falls quiet, a few steps further the
 // radio at the far end starts, and when it ends so does the run
@@ -36,6 +38,7 @@ export default class ExitCorridor {
   private zone: ExitZone;
   private door: Door;
   private doorPosition = new THREE.Vector3();
+  private stagePosition = new THREE.Vector3();
   private lamp: HouseLight | undefined;
   private lampPosition = new THREE.Vector3();
   private lampOutages = 0;
@@ -124,6 +127,22 @@ export default class ExitCorridor {
     else if (lamp.outages === this.lampOutages) return;
     this.lampOutages = lamp.outages;
     this.gameAudio.playLampCrackle(this.lampPosition);
+  }
+
+  // Debug only: puts the player in front of the closed, unlocked exit door, so that opening it
+  // plays the ending as in a real run
+  public stageAtDoor(): void {
+    this.reset();
+    this.nanny.silenced = false;
+    this.door.isLocked = false;
+    this.door.close(0);
+    this.door.getDoorwayCenter(this.stagePosition);
+    this.stagePosition.set(
+      this.stagePosition.x - DEBUG_DOOR_DISTANCE,
+      this.doorPosition.y,
+      this.stagePosition.z
+    );
+    this.player.setPose(this.stagePosition, -Math.PI / 2);
   }
 
   public reset(): void {

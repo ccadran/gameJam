@@ -118,6 +118,7 @@ export default class World {
       this.doors
     );
     this.setAcousticsDebug();
+    this.setEndingDebug();
     this.madnessDebug = new MadnessDebug(this.experience, this);
   }
 
@@ -155,6 +156,18 @@ export default class World {
     this.acoustics.setDebug(this.acousticsFolder, playNannyStep, () =>
       this.balancingDebug.disableOpenAllDoors()
     );
+  }
+
+  private setEndingDebug(): void {
+    const { ui, acousticsUi } = this.experience.debug;
+    if (!ui || acousticsUi) return;
+
+    ui.addFolder({ title: "Ending", expanded: false })
+      .addButton({ title: "Go to the exit door" })
+      .on("click", () => {
+        this.balancingDebug.disableOpenAllDoors();
+        this.exitCorridor.stageAtDoor();
+      });
   }
 
   private connectDoors(): () => void {
