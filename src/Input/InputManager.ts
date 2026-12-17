@@ -13,6 +13,7 @@ export default class InputManager {
     look: { x: 0, y: 0 },
     grab: { pressed: false, justPressed: false },
     use: { pressed: false, justPressed: false },
+    renderScale: { pressed: false, justPressed: false },
     ears: 0,
     mouth: 0,
     eyes: 0,
@@ -85,6 +86,7 @@ export default class InputManager {
     let lookMagnitude = 0;
     let grab = false;
     let use = false;
+    let renderScale = false;
     let ears = 0;
     let mouth = 0;
     let eyes = 0;
@@ -109,6 +111,7 @@ export default class InputManager {
 
       grab ||= raw.grab;
       use ||= raw.use;
+      renderScale ||= raw.renderScale === true;
       ears = Math.max(ears, raw.ears);
       mouth = Math.max(mouth, raw.mouth);
       eyes = Math.max(eyes, raw.eyes);
@@ -120,6 +123,7 @@ export default class InputManager {
     this.state.look.y = lookY;
     this.updateButton(this.state.grab, grab);
     this.updateButton(this.state.use, use);
+    this.updateButton(this.state.renderScale, renderScale);
     this.state.ears = ears;
     this.state.mouth = mouth;
     this.state.eyes = eyes;

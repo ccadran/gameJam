@@ -1,0 +1,62 @@
+.render-scale-panel,
+.render-scale-fps {
+  position: fixed;
+  z-index: 20;
+  color: #fff3e1;
+  font:
+    600 1rem/1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.render-scale-panel {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: #07060666;
+
+  &__card {
+    min-width: min(22rem, 100%);
+    padding: 1.3rem 1.6rem;
+    border: 1px solid #9c815b;
+    border-radius: 0.55rem;
+    background: #1d1915;
+    text-align: center;
+  }
+
+  h2 {
+    font-size: 1.25rem;
+  }
+
+  &__ratio {
+    display: block;
+    margin: 0.2rem 0 0.5rem;
+    color: #f0bc78;
+    font-size: 2rem;
+  }
+
+  p {
+    color: #cfbfa9;
+    font-size: 0.875rem;
+  }
+}
+
+.render-scale-fps {
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.25rem;
+  background: #111d;
+  pointer-events: none;
+
+  small {
+    display: block;
+    font-size: 0.7rem;
+    color: #cfbfa9;
+  }
+}
