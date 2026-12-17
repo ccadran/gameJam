@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
 import CeilingTuning from "./CeilingTuning";
+import { CELLAR_MAX, UPPER_MIN } from "./FloorVisibility";
 import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
@@ -32,6 +33,7 @@ export default class House {
     this.setModel();
     this.dimKeyGlow();
     this.hideHelpers();
+    this.splitMeshesByFloor();
     this.setFloorLayers();
     this.surfaceTuning = new SurfaceTuning(this.instance);
     this.ceilings = this.findByPrefix("CEILING_");
@@ -104,6 +106,64 @@ export default class House {
     });
 
     return found;
+  }
+
+  // Floor culling hides a whole mesh with its floor: a merged mesh (the door frames) holding
+  // triangles of several floors would vanish upstairs while the ground layer is off. Each floor's
+  // triangles go to their own mesh, sharing the vertex data, tagged with that floor
+  private splitMeshesByFloor(): void {
+    const meshes: THREE.Mesh[] = [];
+    this.instance.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (
+        mesh.isMesh &&
+        mesh.geometry.index &&
+        mesh.geometry.attributes.position
+      )
+        meshes.push(mesh);
+    });
+
+    const point = new THREE.Vector3();
+    for (const mesh of meshes) {
+      mesh.updateWorldMatrix(true, false);
+      const geometry = mesh.geometry;
+      const index = geometry.index!;
+      const position = geometry.attributes.position;
+      const byFloor: Record<Floor, number[]> = {
+        ground: [],
+        upper: [],
+        cellar: [],
+      };
+      for (let i = 0; i < index.count; i += 3) {
+        let y = 0;
+        for (let k = 0; k < 3; k++) {
+          point.fromBufferAttribute(position, index.getX(i + k));
+          y += point.applyMatrix4(mesh.matrixWorld).y / 3;
+        }
+        const floor: Floor =
+          y >= UPPER_MIN ? "upper" : y < CELLAR_MAX ? "cellar" : "ground";
+        byFloor[floor].push(
+          index.getX(i),
+          index.getX(i + 1),
+          index.getX(i + 2)
+        );
+      }
+
+      const floors = (Object.keys(byFloor) as Floor[]).filter(
+        (floor) => byFloor[floor].length > 0
+      );
+      if (floors.length < 2) continue;
+
+      for (const floor of floors) {
+        const part = floor === floors[0] ? mesh : mesh.clone();
+        const partGeometry = new THREE.BufferGeometry();
+        partGeometry.attributes = geometry.attributes;
+        partGeometry.setIndex(byFloor[floor]);
+        part.geometry = partGeometry;
+        part.userData = { ...mesh.userData, debugFloor: floor };
+        if (part !== mesh) mesh.parent?.add(part);
+      }
+    }
   }
 
   // A multi-material mesh is a group: its child meshes inherit the group's floor
