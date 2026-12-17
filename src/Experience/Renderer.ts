@@ -73,7 +73,7 @@ export default class Renderer {
     this.instance.toneMappingExposure = 1.75;
     this.instance.shadowMap.enabled = true;
     this.instance.shadowMap.type = THREE.PCFShadowMap;
-    this.instance.setClearColor("#211d20");
+    this.instance.setClearColor("#000000");
     // The doll vision renders several passes a frame: count them all, reset once per frame
     this.instance.info.autoReset = false;
     this.instance.setSize(this.sizes.width, this.sizes.height);

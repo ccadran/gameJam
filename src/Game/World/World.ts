@@ -12,13 +12,13 @@ import Player from "../Player/Player";
 import Senses from "../Senses/Senses";
 import Nanny from "../Nanny/Nanny";
 import Doors from "../Interactables/Doors";
-import ExitZone from "../Interactables/ExitZone";
 import AcousticOcclusion from "../Audio/AcousticOcclusion";
 import GameAudio from "../Audio/GameAudio";
 import SensesOverlay from "../../UI/SensesOverlay";
 import type Resources from "../../Utils/Resources";
 import BalancingDebug from "./BalancingDebug";
 import MadnessDebug from "./MadnessDebug";
+import ExitCorridor from "./ExitCorridor";
 
 // Title backdrop until house.glb has a TITLE_camera marker (prepare_final_house.py adds it on
 // the next export): the living room at the doll's eye level, from beside the armchair by the
@@ -39,12 +39,12 @@ export default class World {
   collisions: Collisions;
   acoustics: AcousticOcclusion;
   doors: Doors;
-  exitZone: ExitZone;
   player: Player;
   senses: Senses;
   nanny: Nanny;
   gameAudio: GameAudio;
   sensesOverlay: SensesOverlay;
+  exitCorridor: ExitCorridor;
   private balancingDebug: BalancingDebug;
   private madnessDebug: MadnessDebug;
   private acousticsFolder: FolderApi | null = null;
@@ -75,7 +75,6 @@ export default class World {
       this.house,
       this.doors
     );
-    this.exitZone = new ExitZone(this.house);
     this.player = new Player(this.collisions, this.house);
     this.senses = new Senses();
     this.nanny = new Nanny(
@@ -97,6 +96,15 @@ export default class World {
       this.acoustics
     );
     this.gameAudio.setNanny(this.nanny);
+    this.exitCorridor = new ExitCorridor(
+      this.house,
+      this.doors,
+      this.houseLights,
+      this.player,
+      this.nanny,
+      this.senses,
+      this.gameAudio
+    );
 
     this.unsubscribeUsed = this.connectDoors();
     this.unsubscribeMadness = this.senses.on("madness", () =>
@@ -153,16 +161,14 @@ export default class World {
     for (const door of this.doors.doors) this.player.registerUsable(door);
 
     return this.player.on("used", ({ targetId, itemId }) => {
-      if (
-        this.doors.use(targetId, itemId, this.player.position) === "unlocked"
-      ) {
-        this.player.consumeHeldItem();
-      }
+      const result = this.doors.use(targetId, itemId, this.player.position);
+      if (result === "unlocked") this.player.consumeHeldItem();
+      this.exitCorridor.onDoorUsed(targetId, result);
     });
   }
 
-  // Title backdrop: the empty living room. The nanny goes back to her spawn, out of the shot
-  // (after a victory she could be anywhere); the run's reset puts the rest back before the wake-up
+  // Title backdrop: the empty living room. The nanny goes back to her spawn, out of the shot;
+  // the run's reset puts the rest back before the wake-up
   public stageTitle(): void {
     this.player.enabled = false;
     this.nanny.reset();
@@ -181,6 +187,7 @@ export default class World {
   }
 
   public reset(): void {
+    this.exitCorridor.reset();
     this.doors.reset();
     this.player.reset();
     this.nanny.reset();
@@ -227,9 +234,7 @@ export default class World {
     this.gameAudio.update();
     this.sensesOverlay.update();
 
-    if (this.exitZone.contains(this.player.position)) {
-      this.experience.game.win();
-    }
+    this.exitCorridor.update();
   }
 
   public destroy(): void {

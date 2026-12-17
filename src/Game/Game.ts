@@ -4,7 +4,6 @@ import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type AudioManager from "../Audio/AudioManager";
 import type Renderer from "../Experience/Renderer";
-import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
 import LoadingScreen from "../UI/LoadingScreen";
@@ -19,9 +18,9 @@ import CaptureSequence from "./Sequences/CaptureSequence";
 import type Time from "../Utils/Time";
 
 export type GamePhase =
-  "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying" | "victory";
+  "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying";
 
-export type DeathCause = "caught" | "madness";
+export type DeathCause = "caught" | "madness" | "corridor";
 
 const TITLE_FADE_IN = 2;
 const TITLE_FADE_OUT = 1.4;
@@ -33,11 +32,9 @@ const PRELOADED_PAGE = 0.9;
 export default class Game extends EventEmitter<{
   phase: { from: GamePhase; to: GamePhase };
   death: { cause: DeathCause };
-  victory: void;
 }> {
   public phase: GamePhase = "loading";
 
-  private input: InputState;
   private audio: AudioManager;
   private renderer: Renderer;
   private loading = new LoadingScreen();
@@ -65,7 +62,6 @@ export default class Game extends EventEmitter<{
   constructor() {
     super();
     const experience = new Experience();
-    this.input = experience.input.state;
     this.time = experience.time;
     this.audio = experience.audio;
     this.renderer = experience.renderer;
@@ -160,7 +156,6 @@ export default class Game extends EventEmitter<{
     this.debugFolder
       .addButton({ title: "kill (madness)" })
       .on("click", () => this.kill("madness"));
-    this.debugFolder.addButton({ title: "win" }).on("click", () => this.win());
 
     const wakeUp = this.debugFolder.addFolder({ title: "Wake-up" });
     const w = this.wakeUp.settings;
@@ -248,16 +243,6 @@ export default class Game extends EventEmitter<{
     }
   }
 
-  public win(): void {
-    if (this.phase !== "playing" || !this.world) return;
-
-    this.world.player.enabled = false;
-    this.setPhase("victory");
-    this.trigger("victory");
-    this.screens.fade(1, 0.6);
-    this.screens.show("victory");
-  }
-
   public pause(): void {
     if (this.phase !== "playing") return;
 
@@ -268,10 +253,6 @@ export default class Game extends EventEmitter<{
     if (this.phase !== "paused") return;
 
     this.setPhase("playing");
-  }
-
-  private anyButtonPressed(): boolean {
-    return this.input.grab.justPressed || this.input.use.justPressed;
   }
 
   public reset(): void {
@@ -289,9 +270,6 @@ export default class Game extends EventEmitter<{
         else if (!this.leavingTitle && this.titleMenu.update() === "play") {
           this.startRun();
         }
-        break;
-      case "victory":
-        if (this.anyButtonPressed()) this.showTitle();
         break;
       case "playing":
         this.world?.update();

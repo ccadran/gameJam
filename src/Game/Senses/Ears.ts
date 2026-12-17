@@ -15,6 +15,8 @@ export default class Ears extends EventEmitter<{
   public screamDuration = 2.5;
 
   public enabled = true;
+  // The exit corridor: no more screams; one under way is cut short
+  public calm = false;
   public phase: ScreamPhase = "idle";
   public tinnitus = false;
 
@@ -26,7 +28,7 @@ export default class Ears extends EventEmitter<{
   }
 
   public triggerScream(): void {
-    if (!this.enabled || this.phase !== "idle") return;
+    if (!this.enabled || this.calm || this.phase !== "idle") return;
 
     this.setPhase("cue");
     this.trigger("cue");
@@ -42,6 +44,11 @@ export default class Ears extends EventEmitter<{
     if (this.cover.update(value, delta)) this.trigger("exhausted");
 
     if (this.phase === "idle") return;
+    if (this.calm) {
+      this.setPhase("idle");
+      this.trigger("screamEnd");
+      return;
+    }
 
     this.phaseTime += delta;
 
@@ -77,5 +84,6 @@ export default class Ears extends EventEmitter<{
     this.cover.reset();
     this.setPhase("idle");
     this.tinnitus = false;
+    this.calm = false;
   }
 }
