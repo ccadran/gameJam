@@ -31,6 +31,10 @@ const UNDOABLE = [
   "lookAway",
   "grabTime",
   "pullDuration",
+  "releaseTime",
+  "releaseDuration",
+  "releaseDistance",
+  "releaseHeight",
   "dressRadius",
   "chestRadius",
   "headRadius",
@@ -134,10 +138,14 @@ class DeathPlayground {
     // Attack time at which she takes the doll, and how long the camera takes to join her hands
     grabTime: 0.2,
     pullDuration: 0.6,
+    // After the shake (63% of the clip) the camera leaves her and she shakes
+    // her arms alone
+    releaseTime: 2.92,
+    releaseDuration: 0.8,
+    releaseDistance: 2,
+    releaseHeight: 0.5,
     timeScale: 1,
     loop: false,
-    // She shakes the doll, then the death ends here: 63% of the clip
-    endTime: 2.92,
     // The camera is kept out of her body: dress (horizontal), chest and head (spheres)
     dressRadius: 0.55,
     chestRadius: 0.3,
@@ -486,6 +494,32 @@ class DeathPlayground {
     this.sample(this.body.chest, time, this.chest);
     this.sample(this.body.head, time, this.head);
     this.keepOutOfBody(position, p);
+
+    const release = THREE.MathUtils.smootherstep(
+      (time - p.releaseTime) / Math.max(p.releaseDuration, 1e-3),
+      0,
+      1
+    );
+    if (release <= 0) return;
+    this.releasePose(this.heldPosition, this.heldQuaternion);
+    position.lerp(this.heldPosition, release);
+    quaternion.slerp(this.heldQuaternion, release);
+  }
+
+  // Away from her, in front of her, looking at her chest while she shakes
+  // her arms. `this.chest` holds the chest at the time asked for.
+  private releasePose(
+    position: THREE.Vector3,
+    quaternion: THREE.Quaternion
+  ): void {
+    const p = this.params;
+    position.set(
+      this.chest.x,
+      p.releaseHeight,
+      this.chest.z - p.releaseDistance
+    );
+    this.matrix.lookAt(position, this.chest, this.up.set(0, 1, 0));
+    quaternion.setFromRotationMatrix(this.matrix);
   }
 
   // Frame by frame, the camera moves towards the pose her hands give it by the
@@ -560,8 +594,7 @@ class DeathPlayground {
 
   public togglePause(): void {
     if (!this.action) return;
-    if (this.action.time >= this.params.endTime && this.action.paused)
-      this.play();
+    if (this.action.time >= this.duration && this.action.paused) this.play();
     else this.action.paused = !this.action.paused;
   }
 
@@ -654,20 +687,6 @@ class DeathPlayground {
     this.action.timeScale = this.params.timeScale;
     this.phase = "death";
     this.params.playStatus = "caught: R restart";
-  }
-
-  // The clip is cut at `endTime`: she shakes the doll and the death is over
-  private stopAtEnd(): void {
-    const action = this.action;
-    if (!action || action.paused || !action.isRunning()) return;
-    if (action.time < this.params.endTime) return;
-    if (this.params.loop) {
-      action.time = 0;
-      return;
-    }
-    action.time = this.params.endTime;
-    action.paused = true;
-    this.mixer?.update(0);
   }
 
   private step(frames: number): void {
@@ -959,12 +978,6 @@ class DeathPlayground {
     this.pane
       .addButton({ title: "To start" })
       .on("click", () => this.setTime(0));
-    this.pane.addBinding(p, "endTime", {
-      min: 0.5,
-      max: this.duration,
-      step: 0.01,
-      label: "death ends at (s)",
-    });
     this.pane
       .addBinding(p, "loop", { label: "loop" })
       .on("change", () => this.setLoop());
@@ -1041,6 +1054,46 @@ class DeathPlayground {
       max: 8,
       label: "nanny turn (rad/s)",
     });
+
+    const release = this.pane.addFolder({
+      title: "Release (the camera leaves her)",
+    });
+    const releaseChange = () => {
+      this.recordEdit();
+      this.refreshCamera();
+    };
+    release
+      .addBinding(p, "releaseTime", {
+        min: 0,
+        max: this.duration,
+        step: 0.01,
+        label: "leaves her at (s)",
+      })
+      .on("change", releaseChange);
+    release
+      .addBinding(p, "releaseDuration", {
+        min: 0.05,
+        max: 3,
+        step: 0.01,
+        label: "transition (s)",
+      })
+      .on("change", releaseChange);
+    release
+      .addBinding(p, "releaseDistance", {
+        min: 0.5,
+        max: 6,
+        step: 0.01,
+        label: "distance in front (m)",
+      })
+      .on("change", releaseChange);
+    release
+      .addBinding(p, "releaseHeight", {
+        min: 0.1,
+        max: 2,
+        step: 0.01,
+        label: "camera height (m)",
+      })
+      .on("change", releaseChange);
 
     const grab = this.pane.addFolder({ title: "Grab and body clearance" });
     const grabChange = () => {
@@ -1145,7 +1198,6 @@ class DeathPlayground {
     const delta = this.clock.getDelta();
     if (this.action && this.mixer) {
       this.mixer.update(delta);
-      this.stopAtEnd();
       this.params.time = this.action.time;
       this.scrub.time = this.action.time;
       this.syncingScrub = true;
