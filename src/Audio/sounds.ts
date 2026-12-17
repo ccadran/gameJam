@@ -92,7 +92,8 @@ const sounds = [
   },
   {
     name: "radio",
-    files: ["/sounds/ambience/radio.ogg"],
+    // radio.ogg (the old radio sound) is kept for later, unused for now
+    files: ["/sounds/ambience/violin.ogg"],
     bus: "ambience",
     volume: 1.0,
     loop: true,
