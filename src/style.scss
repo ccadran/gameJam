@@ -194,7 +194,7 @@ $font-menu: "Spectral", serif;
   isolation: isolate;
   transition: color 0.3s ease-out;
   // Selected: the text turns the logo's red over a dark red halo stretched sideways (a
-  // radial gradient) that fades to zero inside its box so no rectangle ever shows; the halo
+  // prerendered radial falloff) that fades to zero inside its box so no rectangle shows; the halo
   // breathes slowly once it is in. The mark beside it is shared by the items (.title-marker). Opacity / transform only, so nothing is repainted while it runs
   &::before {
     content: "";
@@ -203,22 +203,9 @@ $font-menu: "Spectral", serif;
     opacity: 0;
     inset: -1.4vw -5vw -1.4vw -0.5vw;
     z-index: -1;
-    // One smooth falloff to zero inside the box. Two layers (a gradient under a mask) with
-    // stops that change slope made a visible oval where the mask's opaque core ended
-    background: radial-gradient(
-      ellipse 50% 46% at 34% 50%,
-      rgba(#5e1510, 0.75) 0%,
-      rgba(#5e1510, 0.69) 10%,
-      rgba(#5a1410, 0.58) 20%,
-      rgba(#531310, 0.46) 30%,
-      rgba(#4a110d, 0.34) 40%,
-      rgba(#40100c, 0.23) 50%,
-      rgba(#360e0b, 0.14) 60%,
-      rgba(#2d0c09, 0.08) 70%,
-      rgba(#2a0907, 0.035) 80%,
-      rgba(#2a0907, 0.01) 90%,
-      transparent 100%
-    );
+    // A prerendered falloff with its alpha dithered: a CSS gradient of a dark colour at low
+    // alpha is quantised by the compositor into visible ovals (even with smooth stops)
+    background: url("/images/ui/menu-halo.webp") 0 0 / 100% 100% no-repeat;
     transform: scaleX(0.85);
     transform-origin: 20% 50%;
     // Cut at once on deselect: a fade-out would start from the base opacity, not from where
