@@ -1,20 +1,26 @@
 import * as THREE from "three";
 
+const UP = new THREE.Vector3(0, 1, 0);
+
 // Procedural shake laid over her frozen pose: the upper arms and the chest
-// pitch back and forth about her right axis, so the doll held between her
-// hands is thrown up and down while she stays in place.
+// sway about her three axes at slightly different rates, so the doll held
+// between her hands is moved in every direction without a regular beat. She
+// stays in place.
 export default class DeathShake {
   public readonly settings = {
-    frequency: 3.5,
-    armAmplitude: 28,
-    spineAmplitude: 7,
-    rampIn: 0.2,
+    frequency: 2.5,
+    armPitch: 12,
+    armSide: 12,
+    armRoll: 6,
+    spinePitch: 3,
+    spineTwist: 5,
+    rampIn: 0.3,
   };
 
   private readonly worldQuaternion = new THREE.Quaternion();
   private readonly parentQuaternion = new THREE.Quaternion();
   private readonly delta = new THREE.Quaternion();
-
+  private readonly forward = new THREE.Vector3();
   private readonly upperArms: THREE.Object3D[];
   private readonly spine: THREE.Object3D;
 
@@ -31,18 +37,20 @@ export default class DeathShake {
       0,
       Math.max(s.rampIn, 1e-3)
     );
-    const swing = ramp * Math.sin(seconds * s.frequency * Math.PI * 2);
-    this.rotate(
-      this.spine,
-      rightAxis,
-      -THREE.MathUtils.degToRad(s.spineAmplitude) * swing
-    );
-    for (const arm of this.upperArms)
-      this.rotate(
-        arm,
-        rightAxis,
-        THREE.MathUtils.degToRad(s.armAmplitude) * swing
-      );
+    const phase = seconds * s.frequency * Math.PI * 2;
+    const pitch = ramp * Math.sin(phase);
+    const side = ramp * Math.sin(phase * 1.37 + 1.2);
+    const roll = ramp * Math.sin(phase * 0.81 + 2.4);
+    const radians = THREE.MathUtils.degToRad;
+    this.forward.crossVectors(rightAxis, UP);
+
+    this.rotate(this.spine, rightAxis, -radians(s.spinePitch) * pitch);
+    this.rotate(this.spine, UP, radians(s.spineTwist) * side);
+    for (const arm of this.upperArms) {
+      this.rotate(arm, rightAxis, radians(s.armPitch) * pitch);
+      this.rotate(arm, UP, radians(s.armSide) * side);
+      this.rotate(arm, this.forward, radians(s.armRoll) * roll);
+    }
   }
 
   private rotate(

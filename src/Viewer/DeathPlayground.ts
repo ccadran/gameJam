@@ -999,38 +999,22 @@ class DeathPlayground {
       .on("change", reshake);
     if (this.shake) {
       const settings = this.shake.settings;
-      shake
-        .addBinding(settings, "frequency", {
-          min: 0.5,
-          max: 10,
-          step: 0.05,
-          label: "shakes per second",
-        })
-        .on("change", reshake);
-      shake
-        .addBinding(settings, "armAmplitude", {
-          min: 0,
-          max: 80,
-          step: 0.5,
-          label: "arms (°)",
-        })
-        .on("change", reshake);
-      shake
-        .addBinding(settings, "spineAmplitude", {
-          min: 0,
-          max: 40,
-          step: 0.5,
-          label: "chest (°)",
-        })
-        .on("change", reshake);
-      shake
-        .addBinding(settings, "rampIn", {
-          min: 0,
-          max: 1,
-          step: 0.01,
-          label: "ramp up (s)",
-        })
-        .on("change", reshake);
+      const slider = (
+        key: keyof typeof settings,
+        label: string,
+        max: number,
+        step = 0.5
+      ) =>
+        shake
+          .addBinding(settings, key, { min: 0, max, step, label })
+          .on("change", reshake);
+      slider("frequency", "shakes per second", 8, 0.05);
+      slider("armPitch", "arms up/down (°)", 60);
+      slider("armSide", "arms left/right (°)", 60);
+      slider("armRoll", "arms twist (°)", 40);
+      slider("spinePitch", "chest up/down (°)", 30);
+      slider("spineTwist", "chest left/right (°)", 30);
+      slider("rampIn", "ramp up (s)", 1, 0.01);
     }
     this.pane
       .addBinding(p, "loop", { label: "loop" })
