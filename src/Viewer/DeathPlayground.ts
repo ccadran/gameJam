@@ -14,6 +14,18 @@ const HIPS_BONE = "mixamorigHips";
 const CHEST_BONE = "mixamorigSpine2";
 const DOLL_EYE_HEIGHT = 1.1;
 const FRAME_RATE = 30;
+const EDIT_BURST = 500;
+const MAX_UNDO = 100;
+const UNDOABLE = [
+  "startDistance",
+  "startAngle",
+  "lookAway",
+  "grabTime",
+  "pullDuration",
+  "dressRadius",
+  "chestRadius",
+  "headRadius",
+] as const;
 
 const AXES = [
   new THREE.Vector3(1, 0, 0),
@@ -59,6 +71,10 @@ class DeathPlayground {
   private timeline: DeathTimeline;
   private keyFolder: FolderApi | null = null;
   private jsonBox: HTMLTextAreaElement;
+  private undoStack: string[] = [];
+  private redoStack: string[] = [];
+  private committed = "";
+  private lastEdit = 0;
 
   private readonly hands = new THREE.Vector3();
   private readonly head = new THREE.Vector3();
@@ -134,6 +150,7 @@ class DeathPlayground {
     this.setScene();
     this.resize();
     window.addEventListener("resize", () => this.resize());
+    window.addEventListener("keydown", (e) => this.onKey(e));
     this.load().then(() => this.setDebug());
     this.renderer.setAnimationLoop(() => this.update());
   }
@@ -196,6 +213,7 @@ class DeathPlayground {
     this.action.paused = true;
     this.sampleBody();
     this.timeline.duration = this.duration;
+    this.committed = this.snapshot();
     this.keysChanged();
     this.setTime(0);
   }
@@ -409,8 +427,77 @@ class DeathPlayground {
   }
 
   private keysChanged(): void {
+    this.recordEdit();
     this.track.save();
     this.refreshCamera();
+  }
+
+  // Keys and the settings that shape the camera, as one undoable state
+  private snapshot(): string {
+    const p = this.params;
+    return JSON.stringify({
+      keys: this.track.keys,
+      settings: Object.fromEntries(UNDOABLE.map((name) => [name, p[name]])),
+    });
+  }
+
+  // Edits made within EDIT_BURST ms of each other (a slider drag) are one undo step
+  private recordEdit(): void {
+    const now = performance.now();
+    const current = this.snapshot();
+    if (current !== this.committed) {
+      if (now - this.lastEdit > EDIT_BURST) {
+        this.undoStack.push(this.committed);
+        if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+        this.redoStack = [];
+      }
+      this.committed = current;
+    }
+    this.lastEdit = now;
+  }
+
+  private restore(state: string): void {
+    const data = JSON.parse(state) as {
+      keys: CameraKey[];
+      settings: Partial<DeathPlayground["params"]>;
+    };
+    const selectedIndex = this.timeline.selected
+      ? this.track.keys.indexOf(this.timeline.selected)
+      : -1;
+    this.track.keys = data.keys;
+    Object.assign(this.params, data.settings);
+    this.committed = state;
+    this.lastEdit = 0;
+    this.timeline.grabTime = this.params.grabTime;
+    this.timeline.pullDuration = this.params.pullDuration;
+    this.updateStartPose();
+    this.track.save();
+    this.timeline.select(this.track.keys[selectedIndex] ?? null);
+    this.refreshCamera();
+  }
+
+  public undo(): void {
+    const previous = this.undoStack.pop();
+    if (previous === undefined) return;
+    this.redoStack.push(this.committed);
+    this.restore(previous);
+  }
+
+  public redo(): void {
+    const next = this.redoStack.pop();
+    if (next === undefined) return;
+    this.undoStack.push(this.committed);
+    this.restore(next);
+  }
+
+  private onKey(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    if ((event.target as HTMLElement).tagName === "TEXTAREA") return;
+    const key = event.key.toLowerCase();
+    if (key === "z" && !event.shiftKey) this.undo();
+    else if ((key === "z" && event.shiftKey) || key === "y") this.redo();
+    else return;
+    event.preventDefault();
   }
 
   private refreshCamera(): void {
@@ -580,6 +667,7 @@ class DeathPlayground {
 
     const start = this.pane.addFolder({ title: "Doll start (when caught)" });
     const startChange = () => {
+      this.recordEdit();
       this.updateStartPose();
       this.refreshCamera();
     };
@@ -603,6 +691,7 @@ class DeathPlayground {
 
     const grab = this.pane.addFolder({ title: "Grab and body clearance" });
     const grabChange = () => {
+      this.recordEdit();
       this.timeline.grabTime = p.grabTime;
       this.timeline.pullDuration = p.pullDuration;
       this.refreshCamera();
@@ -644,6 +733,10 @@ class DeathPlayground {
       this.timeline.select(null);
       this.keysChanged();
     });
+    track.addButton({ title: "Undo (Ctrl+Z)" }).on("click", () => this.undo());
+    track
+      .addButton({ title: "Redo (Ctrl+Shift+Z)" })
+      .on("click", () => this.redo());
     track.addButton({ title: "Reset keys" }).on("click", () => {
       this.track.reset();
       this.timeline.select(null);
