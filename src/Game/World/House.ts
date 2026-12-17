@@ -6,6 +6,7 @@ import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
 const DEBUG_VIEW_HEIGHT_RATIO = 0.6;
+const KEY_GLOW = 0.4;
 export const FLOOR_LAYERS = { ground: 1, upper: 2, cellar: 3 } as const;
 export type Floor = keyof typeof FLOOR_LAYERS;
 type DebugFloor = Floor | "all";
@@ -29,6 +30,7 @@ export default class House {
     this.scene = this.experience.scene;
 
     this.setModel();
+    this.dimKeyGlow();
     this.hideHelpers();
     this.setFloorLayers();
     this.surfaceTuning = new SurfaceTuning(this.instance);
@@ -50,6 +52,24 @@ export default class House {
     this.instance = this.experience.resources.getGLTF("house").scene;
     this.setAnisotropy();
     this.scene.add(this.instance);
+  }
+
+  // The exit key's brass is exported with an emission (prepare_final_house.py) that reads as a
+  // highlight: scaled down here rather than re-exporting the house
+  private dimKeyGlow(): void {
+    for (const key of this.findByPrefix("KEY_")) {
+      key.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const materials = Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material];
+        for (const material of materials) {
+          if (material instanceof THREE.MeshStandardMaterial)
+            material.emissiveIntensity = KEY_GLOW;
+        }
+      });
+    }
   }
 
   // Without it, walls and floors seen at a grazing angle (most of a first-person view) blur
