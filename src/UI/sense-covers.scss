@@ -61,9 +61,9 @@
   height: 45vh;
   background: radial-gradient(
     ellipse at 50% 65%,
-    #070505 26%,
-    #080605de 42%,
-    #0c080763 63%,
+    var(--cover-color, #070505) 26%,
+    color-mix(in srgb, var(--cover-color, #070505) 87%, transparent) 42%,
+    color-mix(in srgb, var(--cover-color, #070505) 39%, transparent) 63%,
     transparent 74%
   );
   transform: translateX(-50%);
@@ -86,9 +86,9 @@
   left: 0;
   background: radial-gradient(
     ellipse at 12% 49%,
-    #070505f5 25%,
-    #090605bb 45%,
-    #0d090841 64%,
+    color-mix(in srgb, var(--cover-color, #070505) 96%, transparent) 25%,
+    color-mix(in srgb, var(--cover-color, #070505) 73%, transparent) 45%,
+    color-mix(in srgb, var(--cover-color, #070505) 25%, transparent) 64%,
     transparent 75%
   );
   transform: translateX(-100%) rotate(9deg);
@@ -98,9 +98,9 @@
   right: 0;
   background: radial-gradient(
     ellipse at 88% 49%,
-    #070505f5 25%,
-    #090605bb 45%,
-    #0d090841 64%,
+    color-mix(in srgb, var(--cover-color, #070505) 96%, transparent) 25%,
+    color-mix(in srgb, var(--cover-color, #070505) 73%, transparent) 45%,
+    color-mix(in srgb, var(--cover-color, #070505) 25%, transparent) 64%,
     transparent 75%
   );
   transform: translateX(100%) rotate(-9deg);

@@ -73,6 +73,7 @@ export default class SensesOverlay extends EventEmitter<{
     madnessStrength: 0.9,
     madnessFlickerFrom: 0.7,
     shake: 6,
+    coverColor: "#070505",
   };
 
   public readonly preflashLook = {
@@ -133,6 +134,7 @@ export default class SensesOverlay extends EventEmitter<{
       experience.resources.getTexture("screamerAtlas")
     );
     this.applyScreamerBrightness();
+    this.applyCoverColor();
     this.breathingVignette = this.getElement("senses-breathing");
     this.madnessVignette = this.getElement("senses-madness");
     const screamers = this.getElement("senses-screamers");
@@ -235,6 +237,9 @@ export default class SensesOverlay extends EventEmitter<{
       title: "Senses overlay",
       expanded: false,
     });
+    this.debugFolder
+      .addBinding(s, "coverColor", { label: "ears / mouth colour" })
+      .on("change", () => this.applyCoverColor());
     this.debugFolder.addBinding(s, "trembleBelow", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "flashFadeIn", { min: 0, max: 3 });
     this.debugFolder.addBinding(s, "flashDuration", { min: 0.02, max: 1 });
@@ -278,6 +283,10 @@ export default class SensesOverlay extends EventEmitter<{
       "--screamer-brightness",
       String(this.settings.screamerBrightness)
     );
+  }
+
+  private applyCoverColor(): void {
+    this.root.style.setProperty("--cover-color", this.settings.coverColor);
   }
 
   private applyShakeAmplitude(): void {
