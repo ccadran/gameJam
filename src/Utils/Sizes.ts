@@ -4,7 +4,10 @@ export default class Sizes extends EventEmitter<{ resize: void }> {
   public width: number;
   public height: number;
   public pixelRatio: number;
-  public maxPixelRatio: number;
+
+  // A Retina screen at 2 shades four times the pixels of a 1x screen
+  public maxPixelRatio = 0.7;
+
 
   private observer: ResizeObserver | null = null;
   private readonly viewport: HTMLElement | null;

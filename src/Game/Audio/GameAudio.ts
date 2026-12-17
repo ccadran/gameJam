@@ -119,11 +119,13 @@ export default class GameAudio {
     screamAmbienceFade: 1.5,
     approachFadeOut: 1,
     songStopFade: 0.15,
-    breathingVolume: 1,
-    // Inside the nanny's hearing radius (yellow ring) the breathing plays faster. breathing.ogg has
-    // no pause between breaths, so only the playback rate can speed it up (the pitch rises with it)
-    breathingFastRate: 1.35,
-    breathingRateResponse: 2,
+    // Out of the nanny's hearing radius the breathing stays at the mouth's calm level, this quiet;
+    // inside it, it fades up to breathingNearVolume over breathingFadeIn and back over
+    // breathingFadeOut once out
+    breathingCalmVolume: 0.15,
+    breathingNearVolume: 1,
+    breathingFadeIn: 1,
+    breathingFadeOut: 1.5,
     // Panic breathing: after the apnea runs out (gasp) and while inside the nanny's kill radius,
     // then this long before the normal breathing comes back
     panicDuration: 5,
@@ -144,7 +146,8 @@ export default class GameAudio {
   private readonly acoustics: AcousticOcclusion;
   private panicBreathing: SoundLoop;
   private panicIn = 0;
-  private breathingRate = 1;
+  // 0 out of the nanny's hearing radius, 1 inside, eased in between
+  private breathingZone = 0;
   private heartbeat: SoundLoop;
   private songFilter: BiquadFilterNode | null = null;
   private songCutoff = OPEN_CUTOFF;
@@ -461,12 +464,10 @@ export default class GameAudio {
     this.debugFolder.addBinding(s, "deathSilenceFade", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "screamAmbienceFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(s, "approachFadeOut", { min: 0, max: 5 });
-    this.debugFolder.addBinding(s, "breathingVolume", { min: 0, max: 2 });
-    this.debugFolder.addBinding(s, "breathingFastRate", { min: 1, max: 2 });
-    this.debugFolder.addBinding(s, "breathingRateResponse", {
-      min: 0.1,
-      max: 10,
-    });
+    this.debugFolder.addBinding(s, "breathingCalmVolume", { min: 0, max: 1 });
+    this.debugFolder.addBinding(s, "breathingNearVolume", { min: 0, max: 2 });
+    this.debugFolder.addBinding(s, "breathingFadeIn", { min: 0, max: 5 });
+    this.debugFolder.addBinding(s, "breathingFadeOut", { min: 0, max: 5 });
     this.debugFolder.addBinding(s, "panicDuration", { min: 0, max: 15 });
     this.debugFolder.addBinding(s, "songStopFade", { min: 0, max: 2 });
     this.debugFolder.addBinding(s, "songResumeFade", { min: 0, max: 5 });
@@ -697,26 +698,27 @@ export default class GameAudio {
     const panicking = this.panicIn > 0;
     const open = mouth.cover.covered ? 0 : 1;
     this.panicBreathing.setLevel(panicking ? open : 0, 0.3);
-    this.breathing.setLevel(
-      panicking ? 0 : mouth.breathing * this.settings.breathingVolume,
-      0.3
-    );
-
     const s = this.settings;
-    const target = this.inHearingRadius() ? s.breathingFastRate : 1;
-    const step = Math.min(1, s.breathingRateResponse * this.time.delta);
-    this.breathingRate += (target - this.breathingRate) * step;
-    this.breathing.setRate(this.breathingRate);
+    const inZone =
+      mouth.enabled &&
+      !this.experience.debug.acousticsUi &&
+      this.inHearingZone();
+    const step = inZone
+      ? this.time.delta / Math.max(s.breathingFadeIn, 0.001)
+      : -this.time.delta / Math.max(s.breathingFadeOut, 0.001);
+    this.breathingZone = Math.min(1, Math.max(0, this.breathingZone + step));
+    const calm = mouth.breathing * s.breathingCalmVolume;
+    const zone = THREE.MathUtils.smoothstep(this.breathingZone, 0, 1);
+    const level = calm + (s.breathingNearVolume - calm) * zone;
+    this.breathing.setLevel(panicking ? 0 : level * open, 0.3);
   }
 
-  private inHearingRadius(): boolean {
+  private inHearingZone(): boolean {
     if (!this.nanny) return this.senses.nannyNear;
+    if (this.nanny.playerOnDifferentFloor) return false;
 
-    const radius = this.nanny.settings.hearingRadius;
-    return (
-      this.nanny.position.distanceToSquared(this.player.position) <=
-      radius * radius
-    );
+    const distance = this.nanny.position.distanceTo(this.player.position);
+    return distance <= this.nanny.settings.hearingRadius;
   }
 
   // From cryFrom the doll cries; once the madness is full it cries until death
@@ -846,8 +848,7 @@ export default class GameAudio {
     this.madCrying = false;
     this.panicBreathing.setLevel(0, 0);
     this.panicIn = 0;
-    this.breathingRate = 1;
-    this.breathing.setRate(1);
+    this.breathingZone = 0;
     this.nannyNear = false;
     this.earsCovered = false;
     this.screamDucking = false;

@@ -73,6 +73,14 @@ export default class SensesOverlay extends EventEmitter<{
     madnessStrength: 0.9,
     madnessFlickerFrom: 0.7,
     shake: 6,
+    coverColor: "#654f27",
+    coverOpacity: 1,
+    mouthBlur: 12,
+    mouthRise: 16,
+    mouthHeight: 45,
+    earsBlur: 12,
+    earsHeight: 85.33,
+    earsInset: 31.52,
   };
 
   public readonly preflashLook = {
@@ -133,6 +141,7 @@ export default class SensesOverlay extends EventEmitter<{
       experience.resources.getTexture("screamerAtlas")
     );
     this.applyScreamerBrightness();
+    this.applyCoverStyle();
     this.breathingVignette = this.getElement("senses-breathing");
     this.madnessVignette = this.getElement("senses-madness");
     const screamers = this.getElement("senses-screamers");
@@ -235,6 +244,43 @@ export default class SensesOverlay extends EventEmitter<{
       title: "Senses overlay",
       expanded: false,
     });
+    this.debugFolder
+      .addBinding(s, "coverColor", { label: "ears / mouth colour" })
+      .on("change", () => this.applyCoverStyle());
+    const onCover = () => this.applyCoverStyle();
+    this.debugFolder
+      .addBinding(s, "coverOpacity", {
+        label: "ears / mouth opacity",
+        min: 0,
+        max: 1,
+      })
+      .on("change", onCover);
+    this.debugFolder
+      .addBinding(s, "mouthBlur", { label: "mouth blur (px)", min: 0, max: 60 })
+      .on("change", onCover);
+    this.debugFolder
+      .addBinding(s, "mouthHeight", {
+        label: "mouth height (vh)",
+        min: 10,
+        max: 100,
+      })
+      .on("change", onCover);
+    this.debugFolder
+      .addBinding(s, "mouthRise", { label: "mouth rise (vh)", min: 0, max: 60 })
+      .on("change", onCover);
+    this.debugFolder
+      .addBinding(s, "earsBlur", { label: "ears blur (px)", min: 0, max: 60 })
+      .on("change", onCover);
+    this.debugFolder
+      .addBinding(s, "earsHeight", {
+        label: "ears height (%)",
+        min: 10,
+        max: 120,
+      })
+      .on("change", onCover);
+    this.debugFolder
+      .addBinding(s, "earsInset", { label: "ears inset (%)", min: 0, max: 100 })
+      .on("change", onCover);
     this.debugFolder.addBinding(s, "trembleBelow", { min: 0, max: 1 });
     this.debugFolder.addBinding(s, "flashFadeIn", { min: 0, max: 3 });
     this.debugFolder.addBinding(s, "flashDuration", { min: 0.02, max: 1 });
@@ -278,6 +324,19 @@ export default class SensesOverlay extends EventEmitter<{
       "--screamer-brightness",
       String(this.settings.screamerBrightness)
     );
+  }
+
+  private applyCoverStyle(): void {
+    const s = this.settings;
+    const style = this.root.style;
+    style.setProperty("--cover-color", s.coverColor);
+    style.setProperty("--cover-opacity", String(s.coverOpacity));
+    style.setProperty("--mouth-blur", `${s.mouthBlur}px`);
+    style.setProperty("--mouth-height", `${s.mouthHeight}vh`);
+    style.setProperty("--mouth-rise", `${s.mouthRise}vh`);
+    style.setProperty("--ears-blur", `${s.earsBlur}px`);
+    style.setProperty("--ears-height", `${s.earsHeight}%`);
+    style.setProperty("--ears-inset", `${s.earsInset}%`);
   }
 
   private applyShakeAmplitude(): void {

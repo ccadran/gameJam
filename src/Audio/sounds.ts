@@ -92,7 +92,8 @@ const sounds = [
   },
   {
     name: "radio",
-    files: ["/sounds/ambience/radio.ogg"],
+    // radio.ogg (the old radio sound) is kept for later, unused for now
+    files: ["/sounds/ambience/violin.ogg"],
     bus: "ambience",
     volume: 1.0,
     loop: true,
@@ -164,7 +165,8 @@ const sounds = [
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
     bus: "body",
-    volume: 0.3,
+    // Well under the racing heartbeat at full level, see GameAudio
+    volume: 0.18,
     loop: true,
   },
   {
@@ -173,7 +175,7 @@ const sounds = [
     name: "panicBreathing",
     files: ["/sounds/doll/panic_breathing.ogg"],
     bus: "body",
-    volume: 0.25,
+    volume: 0.55,
     loop: true,
   },
   {
