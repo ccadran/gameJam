@@ -15,7 +15,6 @@ from mathutils import Matrix, Vector
 
 UPPER_Z = 3.095807
 CELLAR_Z = -3.004849
-FRAME_DOOR_RADIUS = 1.5
 HATCH = (3.69, 5.03, 4.11, 5.40)
 OBJECTS = bpy.data.objects
 HELPERS = bpy.data.collections["helpers"]
@@ -103,78 +102,6 @@ def clear_utility_doorway():
     remove("COL_wall_32")
     box("COL_wall_32", (-5.47, 3.06, 0), (-4.828, 3.135, 2.8))
     box("COL_wall_bedroom_east", (-4.032, 3.06, 0), (-3.576, 3.135, 2.8))
-
-
-def split_door_frames():
-    """The art file has every door frame in one mesh, which is drawn (and shaded) whenever any
-    part of the house is in view. One object per door lets the frustum culling skip the others."""
-    frames = OBJECTS["door_frames"]
-    doors = [o for o in OBJECTS if o.name.startswith("DOOR_")]
-    centers = {}
-    for door in doors:
-        corners = [door.matrix_world @ Vector(v) for v in door.bound_box]
-        centers[door.name] = sum(corners, Vector()) / 8
-
-    source = bmesh.new()
-    source.from_mesh(frames.data)
-    source.faces.ensure_lookup_table()
-    parent = {}
-
-    def find(key):
-        while parent.setdefault(key, key) != key:
-            parent[key] = parent[parent[key]]
-            key = parent[key]
-        return key
-
-    def key_of(vertex):
-        co = frames.matrix_world @ vertex.co
-        return tuple(round(c * 1000) for c in co)
-
-    for face in source.faces:
-        keys = [key_of(v) for v in face.verts]
-        for other in keys[1:]:
-            parent[find(other)] = find(keys[0])
-
-    owner = {}
-    sums = {}
-    for face in source.faces:
-        root = find(key_of(face.verts[0]))
-        center = frames.matrix_world @ face.calc_center_median()
-        total, count = sums.get(root, (Vector(), 0))
-        sums[root] = (total + center, count + 1)
-    # A frame without a leaf (an open doorway) is far from every door: group those by proximity
-    extras = []
-    for root, (total, count) in sums.items():
-        center = total / count
-        name = min(centers, key=lambda n: (centers[n] - center).length)
-        if (centers[name] - center).length > FRAME_DOOR_RADIUS:
-            group = next((g for g in extras if (g[0] - center).length < FRAME_DOOR_RADIUS), None)
-            if group is None:
-                group = (center, f"extra{len(extras)}")
-                extras.append(group)
-            name = group[1]
-        owner[root] = name
-    face_owner = [owner[find(key_of(f.verts[0]))] for f in source.faces]
-    source.free()
-
-    for door_name in [*centers, *(g[1] for g in extras)]:
-        keep = [i for i, name in enumerate(face_owner) if name == door_name]
-        if not keep:
-            continue
-        mesh = frames.data.copy()
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
-        bm.faces.ensure_lookup_table()
-        kept = set(keep)
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index not in kept], context="FACES")
-        bm.to_mesh(mesh)
-        bm.free()
-        piece = bpy.data.objects.new(f"door_frame_{door_name.removeprefix('DOOR_')}", mesh)
-        piece.matrix_world = frames.matrix_world
-        for collection in frames.users_collection:
-            collection.objects.link(piece)
-        print(f"{piece.name}: {len(keep)} faces")
-    bpy.data.objects.remove(frames)
 
 
 def set_doors_and_spawns():
@@ -482,7 +409,6 @@ def main():
     if blend_path == bpy.data.filepath:
         raise ValueError("Choose a separate output .blend")
     clear_utility_doorway()
-    split_door_frames()
     set_doors_and_spawns()
     set_title_camera()
     set_upstairs()
