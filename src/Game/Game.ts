@@ -4,6 +4,8 @@ import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type AudioManager from "../Audio/AudioManager";
 import type Renderer from "../Experience/Renderer";
+import type Time from "../Utils/Time";
+import RenderScalePanel from "../UI/RenderScalePanel";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
@@ -38,6 +40,8 @@ export default class Game extends EventEmitter<{
   private input: InputState;
   private audio: AudioManager;
   private renderer: Renderer;
+  private time: Time;
+  private renderScalePanel: RenderScalePanel;
   private loading = new LoadingScreen();
   private screens = new Screens();
   private world: World | null = null;
@@ -64,6 +68,8 @@ export default class Game extends EventEmitter<{
     this.input = experience.input.state;
     this.audio = experience.audio;
     this.renderer = experience.renderer;
+    this.time = experience.time;
+    this.renderScalePanel = new RenderScalePanel(experience.sizes);
     this.titleMenu = new TitleMenu();
     this.objective = new ObjectiveBanner();
     this.unsubscribeMenuSelect = this.titleMenu.on("selected", () =>
@@ -129,6 +135,7 @@ export default class Game extends EventEmitter<{
   // the wake-up and death sequences too, not only gameplay.
   private onExitAttempted = (): void => {
     this.exitOverlayOpen = true;
+    this.renderScalePanel.close();
     gsap.globalTimeline.pause();
     this.pause();
   };
@@ -265,8 +272,41 @@ export default class Game extends EventEmitter<{
     this.world?.reset();
   }
 
+  private updateRenderScale(): boolean {
+    const panel = this.renderScalePanel;
+    if (this.input.renderScale.justPressed) {
+      if (panel.active) {
+        panel.close();
+        if (this.phase === "paused") {
+          gsap.globalTimeline.resume();
+          this.resume();
+        }
+        return true;
+      }
+      if (
+        this.phase === "playing" ||
+        (this.phase === "title" && !this.leavingTitle)
+      ) {
+        if (this.phase === "playing") {
+          gsap.globalTimeline.pause();
+          this.pause();
+        }
+        panel.open(this.time.current);
+        return true;
+      }
+    }
+    if (!panel.active) return false;
+    panel.updateStick(this.input.move.x);
+    return true;
+  }
+
   public update(): void {
+    this.renderScalePanel.updateFps(this.time.current);
     if (this.exitOverlayOpen) return;
+    if (this.updateRenderScale()) {
+      this.world?.updateView();
+      return;
+    }
 
     switch (this.phase) {
       case "title":
@@ -289,6 +329,7 @@ export default class Game extends EventEmitter<{
     this.unsubscribeReady();
     this.unsubscribeProgress();
     this.loading.destroy();
+    this.renderScalePanel.destroy();
     Axis.removeEventListener("exit:attempted", this.onExitAttempted);
     Axis.removeEventListener("exit:canceled", this.onExitCanceled);
     this.wakeUp?.stop();

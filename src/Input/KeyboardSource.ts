@@ -14,6 +14,7 @@ const BINDINGS = {
   lookRight: ["ArrowRight"],
   grab: ["KeyE"],
   use: ["KeyF"],
+  renderScale: ["KeyP"],
   ears: ["Digit1"],
   mouth: ["Digit2"],
   eyes: ["Digit3"],
@@ -30,6 +31,7 @@ export default class KeyboardSource implements InputSource {
     look: { x: 0, y: 0 },
     grab: false,
     use: false,
+    renderScale: false,
     ears: 0,
     mouth: 0,
     eyes: 0,
@@ -83,6 +85,7 @@ export default class KeyboardSource implements InputSource {
     this.raw.look.y = this.axis("lookDown", "lookUp");
     this.raw.grab = this.isHeld("grab");
     this.raw.use = this.isHeld("use");
+    this.raw.renderScale = this.isHeld("renderScale");
     this.raw.ears = Number(this.isHeld("ears"));
     this.raw.mouth = Number(this.isHeld("mouth"));
     this.raw.eyes = Number(this.isHeld("eyes"));
