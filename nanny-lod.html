@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nanny LOD viewer</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #1b1b1f;
+      }
+      canvas {
+        display: block;
+      }
+      .lod-label {
+        position: fixed;
+        transform: translate(-50%, 8px);
+        font: 12px/1.4 monospace;
+        color: #ddd;
+        background: rgba(0, 0, 0, 0.55);
+        padding: 4px 8px;
+        border-radius: 4px;
+        pointer-events: none;
+        white-space: pre;
+        text-align: center;
+      }
+      #viewer-info {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        font: 12px/1.5 monospace;
+        color: #ddd;
+        background: rgba(0, 0, 0, 0.5);
+        padding: 6px 10px;
+        border-radius: 4px;
+        pointer-events: none;
+        white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="viewer-canvas"></canvas>
+    <script type="module" src="/src/nannyLod.ts"></script>
+  </body>
+</html>
