@@ -12,7 +12,7 @@ import type Senses from "../Senses/Senses";
 import type AcousticOcclusion from "../Audio/AcousticOcclusion";
 import SoundEmitter from "../../Audio/SoundEmitter";
 import NavGraph from "./NavGraph";
-import NannyBody, { type NannyClip } from "./NannyBody";
+import NannyBody, { type AttackBody, type NannyClip } from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
 import NannyDebugHud from "./NannyDebugHud";
 
@@ -26,10 +26,8 @@ const STUCK_RATIO = 0.25;
 const INVESTIGATE_PROGRESS_DISTANCE = 0.02;
 const WALKING_SPEED = 0.05;
 const INVESTIGATE_APPROACH_RATE = 1.25;
-const CAPTURE_MAX_TURN_TIME = 0.3;
-const CAPTURE_TURN_THRESHOLD = 8 * THREE.MathUtils.DEG2RAD;
-const CAPTURE_LEAN_TIME = 0.22;
-const CAPTURE_LEAN_ANGLE = 35 * THREE.MathUtils.DEG2RAD;
+const CAPTURE_TURN_RATE = 14;
+const CAPTURE_MAX_RUN_TIME = 0.8;
 const DOOR_LANE_ARRIVAL = 0.08;
 const PATROL_ORDER = [
   "entrance",
@@ -71,6 +69,8 @@ export default class Nanny extends EventEmitter<{
     hearingRadius: 4.5,
     killRadius: 1.4,
     contactRadius: 0.3,
+    // Where the doll stands in front of her when the attack starts: she runs at it up to here
+    captureDistance: 0.6,
     stepLoudness: 0.8,
     listenDuration: 2.1,
     listenCaptureGrace: 0.8,
@@ -148,9 +148,6 @@ export default class Nanny extends EventEmitter<{
   private pauseTime = 0;
   private listenTime = 0;
   private captureTime = -1;
-  private captureStartYaw = 0;
-  private captureTurn = 0;
-  private captureTurnTime = 0;
   private stuckTime = 0;
   private bestInvestigateDistance = Infinity;
   private retriedInvestigation = false;
@@ -254,6 +251,7 @@ export default class Nanny extends EventEmitter<{
     hearing.addBinding(s, "hearingRadius", { min: 0, max: 20 });
     hearing.addBinding(s, "killRadius", { min: 0, max: 10 });
     hearing.addBinding(s, "contactRadius", { min: 0.1, max: 2 });
+    hearing.addBinding(s, "captureDistance", { min: 0.3, max: 1.5 });
     hearing.addBinding(s, "stepLoudness", { min: 0, max: 2 });
     hearing.addBinding(s, "listenDuration", { min: 0, max: 10 });
     hearing.addBinding(s, "listenDistance", { min: 0.3, max: 3 });
@@ -418,7 +416,7 @@ export default class Nanny extends EventEmitter<{
       this.isInSameSpace(position)
     ) {
       if (this.listenTime >= this.settings.listenCaptureGrace)
-        this.startListenCapture(position);
+        this.startListenCapture();
       return;
     }
 
@@ -440,38 +438,74 @@ export default class Nanny extends EventEmitter<{
     }
   }
 
-  private startListenCapture(noise: THREE.Vector3): void {
-    this.captureStartYaw = this.yaw;
-    this.captureTurn = this.getTurnTo(
-      noise.x - this.position.x,
-      noise.z - this.position.z
-    );
-    const angle = Math.abs(this.captureTurn);
-    this.captureTurnTime =
-      angle > CAPTURE_TURN_THRESHOLD
-        ? (angle / Math.PI) * CAPTURE_MAX_TURN_TIME
-        : 0;
+  // She runs at the doll, turning to face it, until she is at `captureDistance`; then the attack
+  private startListenCapture(): void {
     this.captureTime = 0;
   }
 
   private updateListenCapture(delta: number): void {
     this.captureTime += delta;
-    const turnProgress =
-      this.captureTurnTime === 0
-        ? 1
-        : THREE.MathUtils.smoothstep(this.captureTime, 0, this.captureTurnTime);
-    this.stand();
-    this.yaw = this.captureStartYaw + this.captureTurn * turnProgress;
-    const leanProgress = THREE.MathUtils.smoothstep(
-      this.captureTime - this.captureTurnTime,
-      0,
-      CAPTURE_LEAN_TIME
+    const s = this.settings;
+    const dx = this.player.position.x - this.position.x;
+    const dz = this.player.position.z - this.position.z;
+    const distance = Math.hypot(dx, dz);
+    this.yaw +=
+      this.getTurnTo(dx, dz) * (1 - Math.exp(-CAPTURE_TURN_RATE * delta));
+    const step = Math.min(
+      s.investigateSpeed * delta,
+      Math.max(distance - s.captureDistance, 0)
     );
-    this.updateBody(delta, CAPTURE_LEAN_ANGLE * leanProgress);
-    if (leanProgress === 1) {
+    if (distance > 0) {
+      this.position.x += (dx / distance) * step;
+      this.position.z += (dz / distance) * step;
+    }
+    this.speed = delta > 0 ? step / delta : 0;
+    this.turn = 0;
+    this.yawVelocity = 0;
+    this.updateBody(delta);
+    if (
+      distance - step <= s.captureDistance + 1e-3 ||
+      this.captureTime >= CAPTURE_MAX_RUN_TIME
+    ) {
       this.captureTime = -1;
       this.experience.game.kill("caught");
     }
+  }
+
+  // Called by the death sequence once she has caught the doll: she is put in front of it, facing
+  // it, where the attack clip and the death camera expect it, and the clip is played from there
+  public beginAttack(): void {
+    const player = this.player.position;
+    const dx = player.x - this.position.x;
+    const dz = player.z - this.position.z;
+    if (dx !== 0 || dz !== 0) this.yaw = Math.atan2(-dx, -dz);
+    const distance = this.settings.captureDistance;
+    this.position.set(
+      player.x + Math.sin(this.yaw) * distance,
+      player.y,
+      player.z + Math.cos(this.yaw) * distance
+    );
+    this.captureTime = -1;
+    this.stand();
+    this.body.setPose(this.position, this.yaw, 0);
+  }
+
+  public updateAttack(time: number): void {
+    this.body.setPose(this.position, this.yaw, 0);
+    this.body.playAttack(time, this.yaw);
+  }
+
+  // Attack time at which her clip is held and she shakes the doll in place
+  public setAttackDebug(folder: FolderApi): void {
+    this.body.setAttackDebug(folder);
+  }
+
+  public get attackFreeze(): number {
+    return this.body.settings.attackFreeze;
+  }
+
+  public getAttackBody(out: AttackBody): void {
+    this.body.getAttackBody(out);
   }
 
   // Tested at head height so furniture doesn't count, only walls and closed doors
@@ -771,7 +805,7 @@ export default class Nanny extends EventEmitter<{
     this.yawVelocity = 0;
   }
 
-  private updateBody(delta: number, captureLean = 0): void {
+  private updateBody(delta: number): void {
     const s = this.settings;
     const leanTarget = this.state === "listen" ? 1 : 0;
     this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
@@ -802,7 +836,7 @@ export default class Nanny extends EventEmitter<{
     this.body.setPose(
       this.position,
       this.yaw,
-      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD + captureLean,
+      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD,
       this.twist
     );
   }

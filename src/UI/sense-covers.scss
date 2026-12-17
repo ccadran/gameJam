@@ -55,29 +55,29 @@
 
 .mouth-cover::before {
   left: 50%;
-  bottom: -45vh;
+  bottom: calc(-1 * var(--mouth-height, 45vh));
   filter: blur(var(--mouth-blur, 12px));
   width: min(96vw, 110vh);
-  height: 45vh;
+  height: var(--mouth-height, 45vh);
   background: radial-gradient(
     ellipse at 50% 65%,
-    #070505 26%,
-    #080605de 42%,
-    #0c080763 63%,
+    var(--cover-color, #654f27) 26%,
+    color-mix(in srgb, var(--cover-color, #654f27) 87%, transparent) 42%,
+    color-mix(in srgb, var(--cover-color, #654f27) 39%, transparent) 63%,
     transparent 74%
   );
   transform: translateX(-50%);
 }
 
 .mouth-cover.is-covered::before {
-  opacity: 1;
+  opacity: var(--cover-opacity, 1);
   transform: translate(-50%, calc(-1 * var(--mouth-rise, 16vh)));
 }
 
 .ears-cover::before,
 .ears-cover::after {
-  height: var(--ears-height, 65%);
-  top: calc(46.5% - var(--ears-height, 65%) / 2);
+  height: var(--ears-height, 85.33%);
+  top: calc(46.5% - var(--ears-height, 85.33%) / 2);
   filter: blur(var(--ears-blur, 12px));
   width: clamp(110px, 29vw, 44vh);
 }
@@ -86,9 +86,9 @@
   left: 0;
   background: radial-gradient(
     ellipse at 12% 49%,
-    #070505f5 25%,
-    #090605bb 45%,
-    #0d090841 64%,
+    color-mix(in srgb, var(--cover-color, #654f27) 96%, transparent) 25%,
+    color-mix(in srgb, var(--cover-color, #654f27) 73%, transparent) 45%,
+    color-mix(in srgb, var(--cover-color, #654f27) 25%, transparent) 64%,
     transparent 75%
   );
   transform: translateX(-100%) rotate(9deg);
@@ -98,22 +98,22 @@
   right: 0;
   background: radial-gradient(
     ellipse at 88% 49%,
-    #070505f5 25%,
-    #090605bb 45%,
-    #0d090841 64%,
+    color-mix(in srgb, var(--cover-color, #654f27) 96%, transparent) 25%,
+    color-mix(in srgb, var(--cover-color, #654f27) 73%, transparent) 45%,
+    color-mix(in srgb, var(--cover-color, #654f27) 25%, transparent) 64%,
     transparent 75%
   );
   transform: translateX(100%) rotate(-9deg);
 }
 
 .ears-cover.is-covered::before {
-  opacity: 1;
-  transform: translateX(calc(var(--ears-inset, 64%) - 100%)) rotate(9deg);
+  opacity: var(--cover-opacity, 1);
+  transform: translateX(calc(var(--ears-inset, 31.52%) - 100%)) rotate(9deg);
 }
 
 .ears-cover.is-covered::after {
-  opacity: 1;
-  transform: translateX(calc(100% - var(--ears-inset, 64%))) rotate(-9deg);
+  opacity: var(--cover-opacity, 1);
+  transform: translateX(calc(100% - var(--ears-inset, 31.52%))) rotate(-9deg);
 }
 
 // Use the individual translate property to keep the gesture transform intact.
