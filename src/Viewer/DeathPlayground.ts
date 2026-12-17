@@ -136,8 +136,8 @@ class DeathPlayground {
     pullDuration: 0.6,
     timeScale: 1,
     loop: false,
-    // She shakes the doll, then the death ends here: 63% of the clip
-    endTime: 2.92,
+    // The attack clip is cut here, in seconds
+    endTime: 0.63,
     // The camera is kept out of her body: dress (horizontal), chest and head (spheres)
     dressRadius: 0.55,
     chestRadius: 0.3,
@@ -656,7 +656,7 @@ class DeathPlayground {
     this.params.playStatus = "caught: R restart";
   }
 
-  // The clip is cut at `endTime`: she shakes the doll and the death is over
+  // The clip is cut at `endTime` and held on that frame
   private stopAtEnd(): void {
     const action = this.action;
     if (!action || action.paused || !action.isRunning()) return;
@@ -960,10 +960,10 @@ class DeathPlayground {
       .addButton({ title: "To start" })
       .on("click", () => this.setTime(0));
     this.pane.addBinding(p, "endTime", {
-      min: 0.5,
+      min: 0.05,
       max: this.duration,
       step: 0.01,
-      label: "death ends at (s)",
+      label: "attack stops at (s)",
     });
     this.pane
       .addBinding(p, "loop", { label: "loop" })
