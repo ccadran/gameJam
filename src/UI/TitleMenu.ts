@@ -23,6 +23,10 @@ const NEEDLE = {
   tip: 7,
 };
 
+// The halo's box around the selected item, in vw: it extends this far past the item's box
+// (left, right, top and bottom), the falloff reaching zero inside it
+const HALO = { left: 0.5, right: 5, vertical: 1.4 };
+
 // The title's views under the logo: the menu (Play, Credits, Quit), the credits (Back) and the
 // quit confirmation (No, Yes). Driven by either stick and the grab / use buttons, or by the
 // mouse on a computer (hover selects, click confirms). `selected` fires when the players move
@@ -46,6 +50,10 @@ export default class TitleMenu extends EventEmitter<{
   // On Play the logo and the menu dissolve through noise (dissolve())
   private noise: NoiseDissolve;
   private marker: HTMLElement;
+  private halo: HTMLElement;
+  private haloFade: Animation | null = null;
+  // Set when the selection changes: the halo fades in again where it lands
+  private haloRestart = true;
   private textRange = document.createRange();
   // Placed in update(), once the item is laid out and again when the font has loaded
   private markerDirty = true;
@@ -65,6 +73,9 @@ export default class TitleMenu extends EventEmitter<{
     this.screen = screen;
     this.noise = new NoiseDissolve(panel, 1.2);
     this.marker = this.query(".title-marker");
+    const halo = screen.querySelector<HTMLElement>(".title-halo");
+    if (!halo) throw new Error('Title menu: ".title-halo" not found');
+    this.halo = halo;
     this.marker.style.width = `${NEEDLE.width}vw`;
     this.marker.style.height = `${NEEDLE.height}vw`;
     this.marker.style.marginTop = `${-NEEDLE.height / 2}vw`;
@@ -121,6 +132,8 @@ export default class TitleMenu extends EventEmitter<{
 
   public reset(): void {
     this.noise.show();
+    this.haloFade?.cancel();
+    this.haloFade = null;
     this.screen.classList.remove("is-leaving");
     this.setView("menu", 0);
     this.stickArmed = true;
@@ -212,6 +225,7 @@ export default class TitleMenu extends EventEmitter<{
     this.selected = index;
     this.items[this.view][index].classList.add("is-selected");
     this.markerDirty = true;
+    this.haloRestart = true;
   }
 
   // The mark stands `gap` short of the first letter. Measured on the text itself (not the item's
@@ -236,7 +250,36 @@ export default class TitleMenu extends EventEmitter<{
       this.tip(Math.sign(y - this.markerY));
     }
     this.markerY = y;
+    this.placeHalo();
     this.markerDirty = false;
+  }
+
+  // Over the selected item's box, in vw. A new selection cuts it and fades it in again
+  private placeHalo(): void {
+    const box = this.items[this.view][this.selected].getBoundingClientRect();
+    const vw = window.innerWidth / 100;
+    const style = this.halo.style;
+    if (this.haloRestart) {
+      this.halo.classList.remove("is-on");
+      void this.halo.offsetWidth;
+      this.haloRestart = false;
+    }
+    style.left = `${box.left / vw - HALO.left}vw`;
+    style.top = `${box.top / vw - HALO.vertical}vw`;
+    style.width = `${box.width / vw + HALO.left + HALO.right}vw`;
+    style.height = `${box.height / vw + 2 * HALO.vertical}vw`;
+    this.halo.classList.add("is-on");
+  }
+
+  // On Play, from wherever the pulse is: a script animation wins over the CSS pulse
+  private fadeHalo(duration: number): void {
+    const from = getComputedStyle(this.halo).opacity;
+    this.haloFade?.cancel();
+    this.haloFade = this.halo.animate([{ opacity: from }, { opacity: 0 }], {
+      duration: duration * 1000,
+      easing: "ease",
+      fill: "forwards",
+    });
   }
 
   // Inertia: moved up or down (direction -1 / 1), the needle swings back around its point, past
@@ -261,6 +304,7 @@ export default class TitleMenu extends EventEmitter<{
     this.selected = index;
     this.items[view][index].classList.add("is-selected");
     this.markerDirty = true;
+    this.haloRestart = true;
     this.panel.classList.toggle("is-credits", view === "credits");
     this.panel.classList.toggle("is-quit", view === "quit");
   }
@@ -268,11 +312,7 @@ export default class TitleMenu extends EventEmitter<{
   // Play: the logo and the menu dissolve, the grain fades (.is-leaving) at the same pace
   public dissolve(duration: number): void {
     this.screen.style.setProperty("--title-leave", `${duration}s`);
-    const selected = this.items[this.view][this.selected];
-    this.screen.style.setProperty(
-      "--halo-from",
-      getComputedStyle(selected, "::before").opacity
-    );
+    this.fadeHalo(duration);
     this.screen.classList.add("is-leaving");
     this.noise.to(0, duration);
   }
@@ -280,6 +320,7 @@ export default class TitleMenu extends EventEmitter<{
   public destroy(): void {
     this.noise.destroy();
     this.tipAnimation?.cancel();
+    this.haloFade?.cancel();
     this.allItems().forEach((item) =>
       item.removeEventListener("pointerenter", this.onPointerEnter)
     );
