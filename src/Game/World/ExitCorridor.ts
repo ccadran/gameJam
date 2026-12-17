@@ -24,6 +24,16 @@ const LAMP_STRESS = 0.15;
 const LAMP_OUT_BEFORE_END = 0.5;
 // The exit door slams shut behind the player when the radio starts
 const DOOR_SLAM_DURATION = 0.18;
+// While the radio plays the dread builds up to the end, along progress^curve (above 1: slow at
+// first, strong towards the end): the camera loses control like at high madness (the same sway,
+// up to SWAY_MAX times the full-madness one) and the ghost trails thicken. The anxious thoughts
+// follow GameAudio's corridorThoughtsCurve
+const SWAY_MAX = 2;
+const SWAY_CURVE = 2;
+// The view narrows too: the camera's field of view (degrees) closes down to FOV_END
+const FOV_END = 50;
+const FOV_CURVE = 1.5;
+const TRAIL_CURVE = 1;
 
 // The way out is a dead end: past the exit door everything falls quiet, a few steps further the
 // radio at the far end starts, and when it ends so does the run
@@ -42,6 +52,9 @@ export default class ExitCorridor {
   private entered = false;
   // Time left on the radio once it has started, -1 before
   private remaining = -1;
+  private duration = 0;
+  private camera: THREE.PerspectiveCamera;
+  private baseFov: number;
 
   constructor(
     house: House,
@@ -53,6 +66,8 @@ export default class ExitCorridor {
     gameAudio: GameAudio
   ) {
     this.experience = new Experience();
+    this.camera = this.experience.camera.instance;
+    this.baseFov = this.camera.fov;
     this.player = player;
     this.nanny = nanny;
     this.senses = senses;
@@ -91,6 +106,7 @@ export default class ExitCorridor {
 
     this.remaining -= this.experience.time.delta;
     this.updateLamp();
+    this.updateDread();
     if (this.remaining <= 0) this.experience.game.kill("corridor");
   }
 
@@ -106,7 +122,8 @@ export default class ExitCorridor {
 
   private startRadio(): void {
     const duration = this.gameAudio.startCorridorRadio();
-    this.remaining = duration > 0 ? duration : FALLBACK_RADIO_DURATION;
+    this.duration = duration > 0 ? duration : FALLBACK_RADIO_DURATION;
+    this.remaining = this.duration;
     // No way back: the door shuts and locks again (the key was spent on it)
     this.door.close(DOOR_SLAM_DURATION);
     this.door.isLocked = true;
@@ -126,9 +143,38 @@ export default class ExitCorridor {
     this.gameAudio.playLampCrackle(this.lampPosition);
   }
 
+  private updateDread(): void {
+    const progress = THREE.MathUtils.clamp(
+      1 - this.remaining / this.duration,
+      0,
+      1
+    );
+    // World has just set it from the (fading) madness: the higher one wins
+    this.player.madnessLevel = Math.max(
+      this.player.madnessLevel,
+      SWAY_MAX * progress ** SWAY_CURVE
+    );
+    this.experience.renderer.dollVision.forcedTrailLevel =
+      progress ** TRAIL_CURVE;
+    this.gameAudio.setCorridorDread(progress);
+    this.setFov(
+      this.baseFov + (FOV_END - this.baseFov) * progress ** FOV_CURVE
+    );
+  }
+
+  private setFov(fov: number): void {
+    // Under a twentieth of a degree it can't be seen: keep the projection as it is
+    if (Math.abs(fov - this.camera.fov) < 0.05) return;
+
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+  }
+
   public reset(): void {
     this.entered = false;
     this.remaining = -1;
+    this.experience.renderer.dollVision.forcedTrailLevel = 0;
+    this.setFov(this.baseFov);
     if (this.lamp) this.lamp.stress = 0;
   }
 }
