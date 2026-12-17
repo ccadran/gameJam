@@ -17,6 +17,7 @@ const FRAGMENT = /* glsl */ `
   uniform float uSplit;
   uniform float uGrain;
   uniform float uChroma;
+  uniform float uEcho;
   varying vec2 vUv;
 
   float hash(vec2 p) {
@@ -44,45 +45,51 @@ const FRAGMENT = /* glsl */ `
     float t = uProgress;
     float aspect = uResolution.x / uResolution.y;
     float g = smoothstep(0.1, 0.7, t);
+    float step12 = floor(t * 12.0);
 
-    vec2 q = (vUv - 0.5) / (1.0 + 0.08 * g) + 0.5;
-    q += (vec2(fbm(q * 3.0 + vec2(t * 5.0, 0.0)), fbm(q * 3.0 + vec2(5.0, t * 6.0))) - 0.5) * uWarp * g;
+    vec2 q = (vUv - 0.5) / (1.0 + 0.06 * g) + 0.5;
+    q += (vec2(fbm(q * 3.5 + vec2(t * 6.0, 0.0)), fbm(q * 3.5 + vec2(4.0, t * 7.0))) - 0.5) * uWarp * g;
     q += vec2(sin(q.y * 19.0 + t * 14.0), sin(q.x * 15.0 + t * 12.6)) * 0.008 * g;
 
     float s = uSplit * g * g;
     vec3 c = vec3(sceneAt(q + vec2(s, 0.0)).r, sceneAt(q).g, sceneAt(q - vec2(s, 0.0)).b);
 
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i) + 1.0;
+      vec2 jitter = (vec2(hash(vec2(step12, fi)), hash(vec2(step12, fi + 7.0))) - 0.5) * 0.05 * g * fi;
+      vec3 echo = sceneAt((q - 0.5) * (1.0 + 0.1 * fi * g) + 0.5 + jitter);
+      c += g * uEcho * mix(vec3(0.9, 0.1, 0.08), vec3(0.4, 0.05, 0.1), fi / 3.0) * dot(echo, vec3(0.33)) * (0.4 / fi);
+    }
+
+    vec3 chroma = vec3(
+      hash(vUv * uResolution + 1.0 + step12),
+      hash(vUv * uResolution + 2.0 + step12),
+      hash(vUv * uResolution + 3.0 + step12)
+    ) - 0.5;
     float grain = hash(vUv * uResolution + fract(t * 3.7) * 97.0) - 0.5;
-    vec3 chroma = vec3(hash(vUv * uResolution + 1.0), hash(vUv * uResolution + 2.0), hash(vUv * uResolution + 3.0)) - 0.5;
-    c += grain * uGrain * g + chroma * uChroma * g;
+    c += chroma * uChroma * g + grain * uGrain * g;
 
-    float field = fbm(vUv * vec2(aspect, 1.0) * 5.0 + vec2(0.0, t * 2.0));
-    float limit = smoothstep(0.5, 0.97, t) * 1.1;
-    float alive = smoothstep(limit - 0.04, limit, field);
-    float rim = smoothstep(limit - 0.1, limit - 0.02, field)
-      * (1.0 - smoothstep(limit - 0.02, limit + 0.01, field)) * step(0.5, t);
-    c = c * alive + vec3(0.9, 0.06, 0.04) * rim * 0.9;
-
-    c *= 1.0 - 0.6 * smoothstep(0.2, 0.95, length((vUv - 0.5) * vec2(aspect, 1.0))) * g;
-    c *= 1.0 - smoothstep(0.97, 1.0, t);
+    c *= 1.0 - 0.8 * smoothstep(0.2, 0.95, length((vUv - 0.5) * vec2(aspect, 1.0))) * g;
+    c *= 1.0 - smoothstep(0.74, 0.97, t);
     gl_FragColor = vec4(c, 1.0);
   }
 `;
 
 // The game over look, as a full-screen pass over the 3D view: the picture
-// bends through an evolving noise field, the colours split, grain and colour
-// noise grow, then black eats the picture through noise, with a thin red rim
-// on the edge of what is being eaten. Only a function of `progress` (0 to 1),
-// so it follows the clip's clock and can be scrubbed.
+// bends through an evolving noise field, the colours split, three echoes of
+// the image (red-tinted) jump to random offsets, grain and colour noise grow,
+// then everything fades to black. Only a function of `progress` (0 to 1), so
+// it follows the clip's clock and can be scrubbed.
 export default class DeathGameOver {
   public readonly settings = {
     enabled: true,
     start: 0.63,
     duration: 4,
-    warp: 0.25,
-    split: 0.014,
-    grain: 0.35,
-    chroma: 0.15,
+    warp: 0.2,
+    split: 0.012,
+    grain: 0.2,
+    chroma: 0.35,
+    echo: 1,
   };
 
   private readonly target: THREE.WebGLRenderTarget;
@@ -107,6 +114,7 @@ export default class DeathGameOver {
         uSplit: { value: this.settings.split },
         uGrain: { value: this.settings.grain },
         uChroma: { value: this.settings.chroma },
+        uEcho: { value: this.settings.echo },
       },
     });
     this.quad = new FullScreenQuad(this.material);
@@ -139,6 +147,7 @@ export default class DeathGameOver {
     u.uSplit.value = this.settings.split;
     u.uGrain.value = this.settings.grain;
     u.uChroma.value = this.settings.chroma;
+    u.uEcho.value = this.settings.echo;
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);

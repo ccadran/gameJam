@@ -1019,6 +1019,12 @@ class DeathPlayground {
       step: 0.01,
       label: "grain",
     });
+    over.addBinding(look, "echo", {
+      min: 0,
+      max: 2,
+      step: 0.05,
+      label: "echoes",
+    });
     over.addBinding(look, "chroma", {
       min: 0,
       max: 0.6,
