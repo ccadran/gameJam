@@ -73,14 +73,14 @@ export default class SensesOverlay extends EventEmitter<{
     madnessStrength: 0.9,
     madnessFlickerFrom: 0.7,
     shake: 6,
-    coverColor: "#070505",
+    coverColor: "#654f27",
     coverOpacity: 1,
     mouthBlur: 12,
     mouthRise: 16,
     mouthHeight: 45,
     earsBlur: 12,
-    earsHeight: 65,
-    earsInset: 64,
+    earsHeight: 85.33,
+    earsInset: 31.52,
   };
 
   public readonly preflashLook = {
