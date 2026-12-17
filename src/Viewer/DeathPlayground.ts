@@ -14,9 +14,6 @@ const HIPS_BONE = "mixamorigHips";
 const CHEST_BONE = "mixamorigSpine2";
 const DOLL_EYE_HEIGHT = 1.1;
 const FRAME_RATE = 30;
-const MAX_PITCH = THREE.MathUtils.degToRad(85);
-const wrapAngle = (angle: number): number =>
-  Math.atan2(Math.sin(angle), Math.cos(angle));
 const EDIT_BURST = 500;
 const MAX_UNDO = 100;
 const UNDOABLE = [
@@ -87,7 +84,9 @@ class DeathPlayground {
   private readonly look = new THREE.Vector3();
   private readonly push = new THREE.Vector3();
   private readonly view = new THREE.Vector3();
-  private readonly euler = new THREE.Euler();
+  private readonly up = new THREE.Vector3();
+  private readonly back = new THREE.Vector3();
+  private readonly matrix = new THREE.Matrix4();
   private readonly modelQuaternion = new THREE.Quaternion();
   private readonly startPosition = new THREE.Vector3();
   private readonly startQuaternion = new THREE.Quaternion();
@@ -366,27 +365,23 @@ class DeathPlayground {
     position.copy(center).addScaledVector(this.push.normalize(), radius);
   }
 
-  // Yaw and pitch only, never roll. Looking nearly straight up, the yaw of the
-  // gaze is unstable (a lookAt flips there), so it eases towards "facing her".
   private orient(
     position: THREE.Vector3,
     target: THREE.Vector3,
     quaternion: THREE.Quaternion
   ): void {
+    // Looking steeply up at her, world up is unstable: tilt it away from her
     this.view.subVectors(target, position).normalize();
-    const horizontal = Math.hypot(this.view.x, this.view.z);
-    const pitch = Math.min(Math.atan2(this.view.y, horizontal), MAX_PITCH);
-    const gazeYaw = Math.atan2(-this.view.x, -this.view.z);
-    const towardsHer = Math.PI + this.modelYaw();
-    const weight = THREE.MathUtils.smoothstep(horizontal, 0.15, 0.5);
-    const yaw = towardsHer + wrapAngle(gazeYaw - towardsHer) * weight;
-    this.euler.set(pitch, yaw, 0, "YXZ");
-    quaternion.setFromEuler(this.euler);
-  }
-
-  private modelYaw(): number {
-    this.euler.setFromQuaternion(this.modelQuaternion, "YXZ");
-    return this.euler.y;
+    const steep = THREE.MathUtils.smoothstep(this.view.y, 0.5, 0.95);
+    this.up
+      .set(0, 1, 0)
+      .addScaledVector(
+        this.back.set(0, 0, -1).applyQuaternion(this.modelQuaternion),
+        steep * 4
+      )
+      .normalize();
+    this.matrix.lookAt(position, target, this.up);
+    quaternion.setFromRotationMatrix(this.matrix);
   }
 
   // The doll's camera at an attack time: its own pose until the grab, then
