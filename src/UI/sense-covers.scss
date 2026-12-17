@@ -55,10 +55,10 @@
 
 .mouth-cover::before {
   left: 50%;
-  bottom: -45vh;
+  bottom: calc(-1 * var(--mouth-height, 45vh));
   filter: blur(var(--mouth-blur, 12px));
   width: min(96vw, 110vh);
-  height: 45vh;
+  height: var(--mouth-height, 45vh);
   background: radial-gradient(
     ellipse at 50% 65%,
     var(--cover-color, #070505) 26%,
@@ -70,7 +70,7 @@
 }
 
 .mouth-cover.is-covered::before {
-  opacity: 1;
+  opacity: var(--cover-opacity, 1);
   transform: translate(-50%, calc(-1 * var(--mouth-rise, 16vh)));
 }
 
@@ -107,12 +107,12 @@
 }
 
 .ears-cover.is-covered::before {
-  opacity: 1;
+  opacity: var(--cover-opacity, 1);
   transform: translateX(calc(var(--ears-inset, 64%) - 100%)) rotate(9deg);
 }
 
 .ears-cover.is-covered::after {
-  opacity: 1;
+  opacity: var(--cover-opacity, 1);
   transform: translateX(calc(100% - var(--ears-inset, 64%))) rotate(-9deg);
 }
 
