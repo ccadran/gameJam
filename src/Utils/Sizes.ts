@@ -4,20 +4,34 @@ export default class Sizes extends EventEmitter<{ resize: void }> {
   public width: number;
   public height: number;
   public pixelRatio: number;
+  // A Retina screen at 2 shades four times the pixels of a 1x screen
+  public maxPixelRatio = 2;
 
-  constructor() {
+  private observer: ResizeObserver | null = null;
+  private readonly viewport: HTMLElement | null;
+
+  constructor(viewport: HTMLElement | null = null) {
     super();
+    this.viewport = viewport;
+    this.width = this.viewport?.clientWidth || window.innerWidth;
+    this.height = this.viewport?.clientHeight || window.innerHeight;
+    this.pixelRatio = Math.min(window.devicePixelRatio, this.maxPixelRatio);
+    window.addEventListener("resize", this.resize);
+    if (viewport) {
+      this.observer = new ResizeObserver(this.resize);
+      this.observer.observe(viewport);
+    }
+  }
 
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
-    this.pixelRatio = Math.min(window.devicePixelRatio, 2);
+  public resize = (): void => {
+    this.width = this.viewport?.clientWidth || window.innerWidth;
+    this.height = this.viewport?.clientHeight || window.innerHeight;
+    this.pixelRatio = Math.min(window.devicePixelRatio, this.maxPixelRatio);
+    this.trigger("resize");
+  };
 
-    window.addEventListener("resize", () => {
-      this.width = window.innerWidth;
-      this.height = window.innerHeight;
-      this.pixelRatio = Math.min(window.devicePixelRatio, 2);
-
-      this.trigger("resize");
-    });
+  public destroy(): void {
+    window.removeEventListener("resize", this.resize);
+    this.observer?.disconnect();
   }
 }

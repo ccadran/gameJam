@@ -148,7 +148,10 @@ export default class BalancingDebug {
       max: 600,
       step: 10,
     });
-    eyes.addBinding(this.senses.eyes, "recoverySpeed", { min: 0, max: 0.5 });
+    eyes.addBinding(this.senses.eyes, "recoveryDuration", {
+      min: 0.5,
+      max: 15,
+    });
     eyes.addBinding(this.senses.eyes, "hauntDuration", { min: 1, max: 15 });
     eyes.addBinding(this.senses.eyes, "hauntPenalty", { min: 0, max: 1 });
     eyes.addBinding(this.senses.eyes, "coveredAttenuation", { min: 0, max: 1 });
@@ -223,7 +226,7 @@ export default class BalancingDebug {
           unlockReserve: eyes.cover.unlockReserve,
           growthRates: [...eyes.growthRates],
           growthPhaseLength: eyes.growthPhaseLength,
-          recoverySpeed: eyes.recoverySpeed,
+          recoveryDuration: eyes.recoveryDuration,
           hauntDuration: eyes.hauntDuration,
           hauntPenalty: eyes.hauntPenalty,
           coveredAttenuation: eyes.coveredAttenuation,

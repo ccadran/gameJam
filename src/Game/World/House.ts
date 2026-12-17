@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import type { FolderApi } from "tweakpane";
 import Experience from "../../Experience/Experience";
+import CeilingTuning from "./CeilingTuning";
 import SurfaceTuning from "./SurfaceTuning";
 
 const HIDDEN_PREFIXES = ["COL_", "FLOOR_", "TRIGGER_"];
 const DEBUG_VIEW_HEIGHT_RATIO = 0.6;
-const FLOOR_LAYERS = { ground: 1, upper: 2, cellar: 3 } as const;
-type DebugFloor = keyof typeof FLOOR_LAYERS | "all";
+export const FLOOR_LAYERS = { ground: 1, upper: 2, cellar: 3 } as const;
+export type Floor = keyof typeof FLOOR_LAYERS;
+type DebugFloor = Floor | "all";
 
 export default class House {
   experience: Experience;
@@ -14,6 +16,7 @@ export default class House {
   instance!: THREE.Group;
   ceilings: THREE.Object3D[];
   surfaceTuning: SurfaceTuning;
+  ceilingTuning: CeilingTuning;
   private unsubscribeDebugCamera: () => void;
   private debugFolder?: FolderApi;
   private debugView: { floor: DebugFloor; showCeilings: boolean } = {
@@ -27,8 +30,10 @@ export default class House {
 
     this.setModel();
     this.hideHelpers();
+    this.setFloorLayers();
     this.surfaceTuning = new SurfaceTuning(this.instance);
     this.ceilings = this.findByPrefix("CEILING_");
+    this.ceilingTuning = new CeilingTuning(this);
 
     const camera = this.experience.camera;
     if (camera.debugInstance) {
@@ -81,18 +86,24 @@ export default class House {
     return found;
   }
 
-  private setDebugFloors(): void {
-    const { camera, debug } = this.experience;
-    this.instance.traverse((object) => {
-      const floor: unknown = object.userData.debugFloor;
-      if (floor === "ground" || floor === "upper" || floor === "cellar") {
-        object.layers.set(FLOOR_LAYERS[floor]);
-      }
-    });
-    camera.instance.layers.enable(FLOOR_LAYERS.ground);
-    camera.instance.layers.enable(FLOOR_LAYERS.upper);
-    camera.instance.layers.enable(FLOOR_LAYERS.cellar);
+  // A multi-material mesh is a group: its child meshes inherit the group's floor
+  private setFloorLayers(): void {
+    const assign = (object: THREE.Object3D, inherited: Floor | null) => {
+      const own: unknown = object.userData.debugFloor;
+      const floor =
+        own === "ground" || own === "upper" || own === "cellar"
+          ? own
+          : inherited;
+      if (floor) object.layers.set(FLOOR_LAYERS[floor]);
+      for (const child of object.children) assign(child, floor);
+    };
+    assign(this.instance, null);
+    const layers = this.experience.camera.instance.layers;
+    for (const layer of Object.values(FLOOR_LAYERS)) layers.enable(layer);
+  }
 
+  private setDebugFloors(): void {
+    const { debug } = this.experience;
     this.debugFolder = (debug.acousticsUi ?? debug.ui)?.addFolder({
       title: "House view",
     });
@@ -153,6 +164,7 @@ export default class House {
     this.unsubscribeDebugCamera();
     this.debugFolder?.dispose();
     this.surfaceTuning.destroy();
+    this.ceilingTuning.destroy();
     this.scene.remove(this.instance);
   }
 }

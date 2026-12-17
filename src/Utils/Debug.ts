@@ -5,12 +5,13 @@ export default class Debug extends EventEmitter<{ visibilityChange: boolean }> {
   active: boolean;
   ui: Pane | null = null;
   acousticsUi: Pane | null = null;
-  private readonly pane: Pane;
+  private readonly pane: Pane | null = null;
 
-  constructor() {
+  constructor(disabled = false) {
     super();
     const mode = window.location.hash;
     this.active = mode === "#debug";
+    if (disabled) return;
     const acousticsOnly = mode === "#acoustics";
 
     this.pane = new Pane({
@@ -23,6 +24,7 @@ export default class Debug extends EventEmitter<{ visibilityChange: boolean }> {
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
+    if (!this.pane) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, [contenteditable]")) return;
 
@@ -34,6 +36,6 @@ export default class Debug extends EventEmitter<{ visibilityChange: boolean }> {
 
   destroy(): void {
     window.removeEventListener("keydown", this.onKeyDown);
-    this.pane.dispose();
+    this.pane?.dispose();
   }
 }

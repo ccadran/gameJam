@@ -104,7 +104,7 @@ export default class GameAudio {
     tinnitusFadeOut: 3,
     tinnitusMuffle: 90,
     tinnitusVolume: 0.45,
-    thoughtsCoverFade: 0.5,
+    thoughtsCoverFade: 0.25,
     // From this madness the doll cries in a loop, until the madness drops back under it (eyes
     // covered) or kills
     cryFrom: 0.9,

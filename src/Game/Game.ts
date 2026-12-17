@@ -282,6 +282,7 @@ export default class Game extends EventEmitter<{
         this.world?.update();
         break;
     }
+    this.world?.updateView();
   }
 
   public destroy(): void {
