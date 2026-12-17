@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Death playground</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #111;
+      }
+      canvas {
+        display: block;
+      }
+      .tp-dfwv {
+        max-height: calc(100vh - 180px);
+        overflow-y: auto;
+      }
+      #death-bottom {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 170px;
+        background: #1c1c22;
+        color: #ddd;
+        font: 11px/1.4 monospace;
+      }
+      #death-timeline {
+        width: 100%;
+      }
+      #death-json {
+        box-sizing: border-box;
+        width: 100%;
+        height: 20px;
+        background: #121216;
+        color: #ddd;
+        border: 0;
+        font: 10px monospace;
+        resize: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="death-canvas"></canvas>
+    <div id="death-bottom">
+      <div id="death-timeline"></div>
+      <textarea
+        id="death-json"
+        placeholder="Keys JSON: 'Copy keys' fills this box, 'Import keys' reads it. Double-click the timeline to add a key, Delete removes the selected one."
+      ></textarea>
+    </div>
+    <script type="module" src="/src/Viewer/DeathPlayground.ts"></script>
+  </body>
+</html>
