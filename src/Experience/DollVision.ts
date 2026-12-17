@@ -265,6 +265,9 @@ export default class DollVision {
   // trails last as long whatever the framerate
   public trailLevel = 0;
   public trailSettings = { enabled: false, maxDamp: 0.993, curve: 0.35 };
+  // Scripted trails (the exit corridor): shown even while trailSettings.enabled is off, and they
+  // leave the glass eyes alone, unlike trailLevel
+  public forcedTrailLevel = 0;
   public edgeIntensity = 1.2;
   // Debug only: forces the level over whatever gameplay sets, to test the trails at will
   private trailOverride = { enabled: false, level: 0.5 };
@@ -468,15 +471,20 @@ export default class DollVision {
 
   public clearTrails(): void {
     this.trailLevel = 0;
+    this.forcedTrailLevel = 0;
     this.trailsOn = false;
   }
 
   // Off at level 0, so the trails cost nothing between screamers
   private updateTrails(delta: number): void {
-    const level = this.trailOverride.enabled
+    const gameplay = this.trailOverride.enabled
       ? this.trailOverride.level
       : this.trailLevel;
-    if (!this.trailSettings.enabled || level <= 0.001) {
+    const level = Math.max(
+      this.trailSettings.enabled ? gameplay : 0,
+      this.forcedTrailLevel
+    );
+    if (level <= 0.001) {
       this.trailsOn = false;
       return;
     }
@@ -533,6 +541,8 @@ export default class DollVision {
   // before the first screamer or death, then both are off again
   public warmUp(camera: THREE.Camera): void {
     this.trailLevel = 1;
+    // The trails are off by default (trailSettings.enabled): forced, they compile all the same
+    this.forcedTrailLevel = 1;
     this.gameOver.progress = 0.01;
     this.render(camera);
     this.gameOver.progress = 0;
