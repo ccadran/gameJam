@@ -9,11 +9,11 @@ const UP = new THREE.Vector3(0, 1, 0);
 export default class DeathShake {
   public readonly settings = {
     frequency: 2.5,
-    armPitch: 12,
-    armSide: 12,
-    armRoll: 6,
-    spinePitch: 3,
-    spineTwist: 5,
+    armPitch: 6,
+    armSide: 6,
+    armRoll: 3,
+    spinePitch: 1.5,
+    spineTwist: 2.5,
     rampIn: 0.3,
   };
 
