@@ -61,6 +61,7 @@ export default class Game extends EventEmitter<{
   private unsubscribeMenuNavigate: () => void;
   private debugFolder: FolderApi | null = null;
   private exitOverlayOpen = false;
+  private performanceTest = false;
 
   constructor() {
     super();
@@ -197,6 +198,7 @@ export default class Game extends EventEmitter<{
     this.screens.show("title");
     this.screens.fade(0, TITLE_FADE_IN);
     this.setPhase("title");
+    this.renderScalePanel.showFps(this.time.current);
   }
 
   // Play: the logo and the menu dissolve while the living room fades to black, then the usual
@@ -230,7 +232,13 @@ export default class Game extends EventEmitter<{
   }
 
   public kill(cause: DeathCause): void {
-    if (this.phase !== "playing" || !this.world || !this.death) return;
+    if (
+      this.performanceTest ||
+      this.phase !== "playing" ||
+      !this.world ||
+      !this.death
+    )
+      return;
 
     this.world.player.enabled = false;
     this.setPhase("dying");
@@ -272,6 +280,14 @@ export default class Game extends EventEmitter<{
     this.world?.reset();
   }
 
+  private startPerformanceTest(): void {
+    if (this.performanceTest || !this.world) return;
+    this.performanceTest = true;
+    this.world.nanny.frozen = true;
+    this.world.senses.eyes.enabled = false;
+    this.renderScalePanel.showTestMode();
+  }
+
   private updateRenderScale(): boolean {
     const panel = this.renderScalePanel;
     if (this.input.renderScale.justPressed) {
@@ -291,7 +307,8 @@ export default class Game extends EventEmitter<{
           gsap.globalTimeline.pause();
           this.pause();
         }
-        panel.open(this.time.current);
+        this.startPerformanceTest();
+        panel.open();
         return true;
       }
     }

@@ -15,6 +15,7 @@ export default class RenderScalePanel {
   private readonly ratio: HTMLOutputElement;
   private readonly fpsValue = document.createTextNode("— FPS · ");
   private readonly details = document.createTextNode("");
+  private readonly hint = document.createElement("small");
   private readonly unsubscribeResize: () => void;
   private stickArmed = false;
   private fpsStartedAt = 0;
@@ -32,13 +33,15 @@ export default class RenderScalePanel {
         <output class="render-scale-panel__ratio"></output>
         <p>Joystick gauche ou Q / D pour ajuster</p>
         <p>I côté droit ou P pour fermer</p>
+        <p>Mode test · nourrice immobile · sans mort</p>
       </div>
     `;
     this.ratio = this.panel.querySelector("output")!;
     this.fps.className = "render-scale-fps";
     this.fps.hidden = true;
     this.fps.setAttribute("aria-live", "off");
-    this.fps.append(this.fpsValue, this.details);
+    this.hint.textContent = "Réglage · I côté droit / P";
+    this.fps.append(this.fpsValue, this.details, this.hint);
     document.body.append(this.panel, this.fps);
     this.unsubscribeResize = sizes.on("resize", this.updateRatio);
   }
@@ -47,15 +50,21 @@ export default class RenderScalePanel {
     return !this.panel.hidden;
   }
 
-  public open(now: number): void {
+  public showFps(now: number): void {
+    if (!this.fps.hidden) return;
+    this.fps.hidden = false;
+    this.fpsStartedAt = now;
+    this.frames = 0;
+    this.updateRatio();
+  }
+
+  public showTestMode(): void {
+    this.hint.textContent = "Test sans mort · I côté droit / P";
+  }
+
+  public open(): void {
     this.stickArmed = false;
     this.panel.hidden = false;
-    if (this.fps.hidden) {
-      this.fps.hidden = false;
-      this.fpsStartedAt = now;
-      this.frames = 0;
-      this.updateRatio();
-    }
   }
 
   public close(): void {
