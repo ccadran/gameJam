@@ -4,9 +4,14 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Pane, type FolderApi } from "tweakpane";
 import DeathCameraTrack, { type CameraKey } from "./DeathCameraTrack";
+import DeathPlayControls from "./DeathPlayControls";
 import DeathTimeline, { type Clearance } from "./DeathTimeline";
 
 const MODEL = "/models/nanny.glb";
+const APPROACH = 0.3;
+const WALK_SPEED = 0.8;
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const PLAY_KEYS = ["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 const HAND_BONE = "hand_R";
 const LEFT_HAND_BONE = "hand_L";
 const HEAD_BONE = "mixamorigHead";
@@ -64,6 +69,14 @@ class DeathPlayground {
   private dollMarker: THREE.Mesh;
 
   private model: THREE.Object3D | null = null;
+  private readonly stage = new THREE.Group();
+  private walkAction: THREE.AnimationAction | null = null;
+  private readonly driver = new DeathPlayControls();
+  private playing = false;
+  private phase: "chase" | "death" = "chase";
+  private readonly caughtPosition = new THREE.Vector3();
+  private readonly caughtQuaternion = new THREE.Quaternion();
+  private readonly stageQuaternion = new THREE.Quaternion();
   private mixer: THREE.AnimationMixer | null = null;
   private action: THREE.AnimationAction | null = null;
   private duration = 1;
@@ -129,6 +142,7 @@ class DeathPlayground {
     noRoll: true,
     nearDistance: 0.15,
     handsSeen: "",
+    playStatus: "",
     status: "",
   };
 
@@ -218,9 +232,12 @@ class DeathPlayground {
       child.castShadow = true;
       if (child instanceof THREE.SkinnedMesh) this.meshes.push(child);
     });
-    this.scene.add(model);
+    this.stage.add(model);
+    this.scene.add(this.stage);
 
     this.mixer = new THREE.AnimationMixer(model);
+    const walk = gltf.animations.find((c) => c.name === "walk");
+    if (walk) this.walkAction = this.mixer.clipAction(walk);
     const clip = gltf.animations.find((c) => c.name === "attack");
     if (!clip) throw new Error("attack clip missing from nanny.glb");
     this.duration = clip.duration;
@@ -341,7 +358,6 @@ class DeathPlayground {
     this.sample(this.body.head, time, this.head);
     this.sample(this.body.chest, time, this.chest);
     this.sample(this.body.hips, time, this.hips);
-    this.model.getWorldQuaternion(this.modelQuaternion);
 
     this.track.evaluate(time, this.offset, this.look);
     this.offset.z = -this.offset.z;
@@ -533,6 +549,7 @@ class DeathPlayground {
 
   public play(): void {
     if (!this.action) return;
+    if (this.playing) this.stopPlay();
     this.action.reset().play();
     this.action.paused = false;
     this.action.timeScale = this.params.timeScale;
@@ -542,6 +559,97 @@ class DeathPlayground {
     if (!this.action) return;
     if (this.action.time >= this.duration && this.action.paused) this.play();
     else this.action.paused = !this.action.paused;
+  }
+
+  private startPlay(): void {
+    if (!this.action || !this.walkAction) return;
+    this.playing = true;
+    this.phase = "chase";
+    this.driver.reset();
+    this.params.view = "doll";
+    this.pane.refresh();
+    this.action.stop();
+    this.walkAction.reset().play();
+    this.params.playStatus = "chase: ZQSD move, arrows look, R restart";
+  }
+
+  private stopPlay(): void {
+    if (!this.playing || !this.action) return;
+    this.playing = false;
+    this.walkAction?.stop();
+    this.stage.position.set(0, 0, 0);
+    this.stage.rotation.y = 0;
+    this.action.reset().play();
+    this.params.playStatus = "";
+    this.setTime(0);
+  }
+
+  private updatePlay(delta: number): void {
+    const driver = this.driver;
+    if (this.phase === "chase") {
+      driver.moveDoll(delta);
+      if (driver.settings.chase) driver.moveNanny(delta);
+      else driver.nannyMoving = false;
+      if (this.walkAction) {
+        this.walkAction.paused = !driver.nannyMoving;
+        this.walkAction.timeScale = driver.settings.nannySpeed / WALK_SPEED;
+      }
+      this.placeStage();
+      this.params.time = 0;
+      driver.dollPose(this.dollCamera.position, this.dollCamera.quaternion);
+      if (driver.distance() <= this.params.startDistance) this.catchDoll();
+      return;
+    }
+
+    this.cameraPose(this.params.time, this.poseScratch, this.poseQuaternion);
+    this.poseScratch
+      .applyAxisAngle(Y_AXIS, this.stage.rotation.y)
+      .add(this.stage.position);
+    this.poseQuaternion.premultiply(this.stageQuaternion);
+    const weight = THREE.MathUtils.smootherstep(
+      this.params.time / APPROACH,
+      0,
+      1
+    );
+    this.dollCamera.position.lerpVectors(
+      this.caughtPosition,
+      this.poseScratch,
+      weight
+    );
+    this.dollCamera.quaternion.slerpQuaternions(
+      this.caughtQuaternion,
+      this.poseQuaternion,
+      weight
+    );
+  }
+
+  private placeStage(): void {
+    this.stage.position.set(this.driver.nanny.x, 0, this.driver.nanny.z);
+    this.stage.rotation.y = this.driver.nannyYaw;
+    this.stageQuaternion.setFromAxisAngle(Y_AXIS, this.driver.nannyYaw);
+  }
+
+  // She turns to the doll and is moved so that the doll stands exactly where
+  // the death animation expects it (the "Doll start" pose, in her frame)
+  private catchDoll(): void {
+    if (!this.action) return;
+    const driver = this.driver;
+    const yaw = driver.yawTowardsDoll();
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    const { x, z } = this.startPosition;
+    driver.nannyYaw = yaw;
+    driver.nanny.x = driver.doll.x - (cos * x + sin * z);
+    driver.nanny.z = driver.doll.z - (-sin * x + cos * z);
+    this.placeStage();
+    this.caughtPosition.copy(this.dollCamera.position);
+    this.caughtQuaternion.copy(this.dollCamera.quaternion);
+    this.walkAction?.stop();
+    this.action.reset().play();
+    this.action.paused = false;
+    this.action.timeScale = this.params.timeScale;
+    this.phase = "death";
+    this.params.playStatus = "caught: R restart";
   }
 
   private step(frames: number): void {
@@ -622,6 +730,12 @@ class DeathPlayground {
 
   private onKey(event: KeyboardEvent): void {
     const tag = (event.target as HTMLElement).tagName;
+    if (this.playing && !(event.ctrlKey || event.metaKey)) {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      if (event.code === "KeyR") this.startPlay();
+      if (PLAY_KEYS.includes(event.code)) event.preventDefault();
+      return;
+    }
     if (!(event.ctrlKey || event.metaKey)) {
       if (["INPUT", "TEXTAREA", "BUTTON", "SELECT"].includes(tag)) return;
       if (event.code === "Space") this.togglePause();
@@ -873,6 +987,35 @@ class DeathPlayground {
       .addBinding(p, "noRoll", { label: "no roll (yaw + pitch only)" })
       .on("change", () => this.refreshCamera());
 
+    const play = this.pane.addFolder({ title: "Play mode (drive the doll)" });
+    play
+      .addButton({ title: "Start play mode" })
+      .on("click", () => this.startPlay());
+    play
+      .addButton({ title: "Restart (R)" })
+      .on("click", () => this.startPlay());
+    play
+      .addButton({ title: "Stop play mode (back to editing)" })
+      .on("click", () => this.stopPlay());
+    play.addBinding(p, "playStatus", { readonly: true, label: "status" });
+    const settings = this.driver.settings;
+    play.addBinding(settings, "chase", { label: "nanny chases" });
+    play.addBinding(settings, "dollSpeed", {
+      min: 0.3,
+      max: 4,
+      label: "doll speed (m/s)",
+    });
+    play.addBinding(settings, "nannySpeed", {
+      min: 0.3,
+      max: 5,
+      label: "nanny speed (m/s)",
+    });
+    play.addBinding(settings, "nannyTurnRate", {
+      min: 0.5,
+      max: 8,
+      label: "nanny turn (rad/s)",
+    });
+
     const grab = this.pane.addFolder({ title: "Grab and body clearance" });
     const grabChange = () => {
       this.recordEdit();
@@ -980,7 +1123,9 @@ class DeathPlayground {
       this.scrub.time = this.action.time;
       this.scrubBinding?.refresh();
     }
-    if (this.body) {
+    if (this.playing) {
+      this.updatePlay(delta);
+    } else if (this.body) {
       this.cameraPose(this.params.time, this.poseScratch, this.poseQuaternion);
       this.dollCamera.position.copy(this.poseScratch);
       this.dollCamera.quaternion.copy(this.poseQuaternion);
