@@ -9,6 +9,8 @@ const MODEL = "/models/nanny.glb";
 const HAND_BONE = "hand_R";
 const LEFT_HAND_BONE = "hand_L";
 const HEAD_BONE = "mixamorigHead";
+const HIPS_BONE = "mixamorigHips";
+const CHEST_BONE = "mixamorigSpine2";
 const DOLL_EYE_HEIGHT = 1.1;
 
 // Standalone page (death.html): the doll's camera is grabbed by the nanny's
@@ -29,11 +31,15 @@ class DeathPlayground {
   private hand: THREE.Object3D | null = null;
   private leftHand: THREE.Object3D | null = null;
   private head: THREE.Object3D | null = null;
+  private hips: THREE.Object3D | null = null;
+  private chest: THREE.Object3D | null = null;
   private dollMarker: THREE.Mesh;
   private timeline: gsap.core.Timeline | null = null;
 
   private readonly handPosition = new THREE.Vector3();
   private readonly leftHandPosition = new THREE.Vector3();
+  private readonly bodyPoint = new THREE.Vector3();
+  private readonly push = new THREE.Vector3();
   private readonly view = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
   private readonly back = new THREE.Vector3();
@@ -53,11 +59,11 @@ class DeathPlayground {
   public readonly params = {
     view: "doll" as "doll" | "free",
     // Doll pose when she catches it, around her
-    startDistance: 0.9,
+    startDistance: 0.6,
     startAngle: 180,
     lookAway: 0,
-    // She only takes the doll once she is fully bent down (attack time, s)
-    grabTime: 1.75,
+    // Attack time at which she takes the doll (s)
+    grabTime: 0.2,
     // Camera between her two hands, in her frame (x right, y up, z forward)
     holdX: 0,
     holdY: 0,
@@ -66,6 +72,10 @@ class DeathPlayground {
     lookHeadY: 0.15,
     lookHeadZ: 0,
     pullDuration: 0.2,
+    // The camera is kept out of her body: dress (horizontal), chest and head (spheres)
+    dressRadius: 0.55,
+    chestRadius: 0.3,
+    headRadius: 0.35,
     timeScale: 1,
     scrub: 0,
     playing: false,
@@ -133,7 +143,9 @@ class DeathPlayground {
     this.hand = this.model.getObjectByName(HAND_BONE) ?? null;
     this.leftHand = this.model.getObjectByName(LEFT_HAND_BONE) ?? null;
     this.head = this.model.getObjectByName(HEAD_BONE) ?? null;
-    if (!this.hand || !this.leftHand || !this.head)
+    this.hips = this.model.getObjectByName(HIPS_BONE) ?? null;
+    this.chest = this.model.getObjectByName(CHEST_BONE) ?? null;
+    if (!this.hand || !this.leftHand || !this.head || !this.hips || !this.chest)
       console.warn("Nanny bones not found");
 
     this.mixer = new THREE.AnimationMixer(this.model);
@@ -184,6 +196,7 @@ class DeathPlayground {
       .multiplyScalar(0.5)
       .add(this.offset);
     this.head.getWorldPosition(this.headPosition);
+    this.keepOutOfBody();
     this.lookTarget
       .set(p.lookHeadX, p.lookHeadY, p.lookHeadZ)
       .add(this.headPosition);
@@ -199,6 +212,34 @@ class DeathPlayground {
       .normalize();
     this.matrix.lookAt(this.toPosition, this.lookTarget, this.up);
     this.toQuaternion.setFromRotationMatrix(this.matrix);
+  }
+
+  private keepOutOfBody(): void {
+    if (!this.hips || !this.chest || !this.head) return;
+    const p = this.params;
+    this.hips.getWorldPosition(this.bodyPoint);
+    this.push.subVectors(this.toPosition, this.bodyPoint);
+    this.push.y = 0;
+    const dress = this.push.length();
+    if (dress < p.dressRadius) {
+      if (dress < 1e-4) this.push.set(0, 0, -1);
+      this.push.setLength(p.dressRadius);
+      this.toPosition.x = this.bodyPoint.x + this.push.x;
+      this.toPosition.z = this.bodyPoint.z + this.push.z;
+    }
+    this.pushOutOfSphere(this.chest, p.chestRadius);
+    this.pushOutOfSphere(this.head, p.headRadius);
+  }
+
+  private pushOutOfSphere(bone: THREE.Object3D, radius: number): void {
+    bone.getWorldPosition(this.bodyPoint);
+    this.push.subVectors(this.toPosition, this.bodyPoint);
+    const distance = this.push.length();
+    if (distance >= radius) return;
+    if (distance < 1e-4) this.push.set(0, 0, -1);
+    this.toPosition
+      .copy(this.bodyPoint)
+      .addScaledVector(this.push.normalize(), radius);
   }
 
   public play(): void {
@@ -311,6 +352,11 @@ class DeathPlayground {
       max: 1.5,
       label: "pull to hand (s)",
     });
+    const body = this.pane.addFolder({ title: "Keep out of her body (m)" });
+    body.addBinding(p, "dressRadius", { min: 0, max: 1 });
+    body.addBinding(p, "chestRadius", { min: 0, max: 0.8 });
+    body.addBinding(p, "headRadius", { min: 0, max: 0.6 });
+
     timing.addBinding(p, "grabTime", {
       min: 0,
       max: duration,
