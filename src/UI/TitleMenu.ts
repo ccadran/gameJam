@@ -1,4 +1,5 @@
 import Experience from "../Experience/Experience";
+import gsap from "gsap";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import NoiseDissolve from "./NoiseDissolve";
@@ -7,17 +8,18 @@ export type TitleAction = "play";
 
 type TitleView = "menu" | "credits" | "quit";
 
-export const TITLE_INTROS = ["noise", "rise", "flicker", "none"] as const;
-export type TitleIntro = (typeof TITLE_INTROS)[number];
-
-// Seconds the logo and the menu take to come in, after INTRO_DELAY (the screen itself fades in
-// over 0.6 s)
-const INTRO_DURATION = 1.6;
-const INTRO_DELAY = 0.4;
-
 // A stick tilted past PRESS moves the selection once; it must come back under RELEASE first
 const STICK_PRESS = 0.5;
 const STICK_RELEASE = 0.3;
+
+// Entrance, in seconds after INTRO_DELAY (the screen itself fades in over 0.6 s): the logo fades
+// in, then the menu items one after the other, then the halo and the needle
+const INTRO_DELAY = 0.4;
+const INTRO_LOGO = 0.9;
+const INTRO_ITEMS_AT = 0.7;
+const INTRO_ITEM = 0.6;
+const INTRO_STAGGER = 0.18;
+const INTRO_REVEAL = 0.7;
 
 // The needle left of the selected item. Sizes in vw like the rest of the title; `gap` is the
 // space before the first letter, `middle` the height of its point in the text box, from its top
@@ -60,10 +62,8 @@ export default class TitleMenu extends EventEmitter<{
   private markerY: number | null = null;
   private tipAnimation: Animation | null = null;
   private brand: HTMLElement;
-  private introAnimations: Animation[] = [];
-  private introTween: gsap.core.Tween | null = null;
+  private intro: gsap.core.Timeline | null = null;
   private entering = false;
-  public intro: TitleIntro = "rise";
 
   constructor() {
     super();
@@ -285,81 +285,38 @@ export default class TitleMenu extends EventEmitter<{
     this.panel.classList.toggle("is-quit", view === "quit");
   }
 
-  // Plays the chosen entrance (transform / opacity only, except "noise"). The menu ignores the
-  // players until it ends
+  // The menu ignores the players until the entrance ends. Opacity only; the halo and the needle
+  // stay hidden (.is-intro-hold) until the items are in
   public enter(): void {
     this.cancelIntro();
-    if (this.intro === "none") return;
-
     this.entering = true;
-    this.screen.classList.add("is-entering");
-    const done = (): void => {
-      this.cancelIntro();
-    };
+    this.screen.classList.add("is-entering", "is-intro-hold");
 
-    if (this.intro === "noise") {
-      this.noise.hide();
-      this.introTween = this.noise
-        .to(1, INTRO_DURATION)
-        .delay(INTRO_DELAY)
-        .eventCallback("onComplete", done);
-      return;
-    }
-
-    const timing = (delay: number, duration: number, easing: string) => ({
-      delay: (INTRO_DELAY + delay) * 1000,
-      duration: duration * 1000,
-      easing,
-      fill: "both" as const,
-    });
-    const rise = (element: HTMLElement, delay: number, duration: number) =>
-      element.animate(
-        [
-          { opacity: 0, transform: "translateY(1.6vw)" },
-          { opacity: 1, transform: "none" },
-        ],
-        timing(delay, duration, "cubic-bezier(0.16, 1, 0.3, 1)")
-      );
-
-    if (this.intro === "rise") {
-      this.introAnimations = [
-        rise(this.brand, 0, 1.0),
-        rise(this.views, 0.5, 1.0),
-      ];
-    } else {
-      // A lamp that catches: the logo stutters on, then the menu fades in beneath it
-      this.introAnimations = [
-        this.brand.animate(
-          [
-            { opacity: 0, offset: 0 },
-            { opacity: 0.85, offset: 0.08 },
-            { opacity: 0.1, offset: 0.16 },
-            { opacity: 0.55, offset: 0.3 },
-            { opacity: 0, offset: 0.38 },
-            { opacity: 0.2, offset: 0.5 },
-            { opacity: 0.9, offset: 0.62 },
-            { opacity: 0.6, offset: 0.72 },
-            { opacity: 1, offset: 1 },
-          ],
-          timing(0, 1.3, "linear")
-        ),
-        this.views.animate(
-          [{ opacity: 0 }, { opacity: 1 }],
-          timing(0.9, 0.7, "ease-out")
-        ),
-      ];
-    }
-    this.introAnimations[this.introAnimations.length - 1].onfinish = done;
+    const items = this.items.menu;
+    gsap.set([this.brand, items], { opacity: 0 });
+    this.intro = gsap
+      .timeline({ delay: INTRO_DELAY, onComplete: () => this.cancelIntro() })
+      .to(this.brand, { opacity: 1, duration: INTRO_LOGO, ease: "power1.out" })
+      .to(
+        items,
+        {
+          opacity: 1,
+          duration: INTRO_ITEM,
+          stagger: INTRO_STAGGER,
+          ease: "power1.out",
+        },
+        INTRO_ITEMS_AT
+      )
+      .call(() => this.screen.classList.remove("is-intro-hold"))
+      .to({}, { duration: INTRO_REVEAL });
   }
 
   private cancelIntro(): void {
-    this.introTween?.kill();
-    this.introTween = null;
-    this.introAnimations.forEach((animation) => animation.cancel());
-    this.introAnimations = [];
+    this.intro?.kill();
+    this.intro = null;
+    gsap.set([this.brand, this.items.menu], { clearProps: "opacity" });
     this.entering = false;
-    this.screen.classList.remove("is-entering");
-    this.noise.show();
+    this.screen.classList.remove("is-entering", "is-intro-hold");
   }
 
   // Play: the logo and the menu dissolve, the grain fades (.is-leaving) at the same pace

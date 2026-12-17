@@ -8,19 +8,13 @@ import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
 import ObjectiveBanner from "../UI/ObjectiveBanner";
 import Screens from "../UI/Screens";
-import TitleMenu, { TITLE_INTROS } from "../UI/TitleMenu";
+import TitleMenu from "../UI/TitleMenu";
 import World from "./World/World";
 import WakeUpSequence from "./Sequences/WakeUpSequence";
 import DeathSequence from "./Sequences/DeathSequence";
 
 export type GamePhase =
-  | "loading"
-  | "title"
-  | "wakeUp"
-  | "playing"
-  | "paused"
-  | "dying"
-  | "victory";
+  "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying" | "victory";
 
 export type DeathCause = "caught" | "madness";
 
@@ -137,16 +131,6 @@ export default class Game extends EventEmitter<{
     wakeUp.addBinding(w, "doorDelay", { min: 0, max: 5 });
     wakeUp.addBinding(w, "doorDuration", { min: 0.1, max: 4 });
     wakeUp.addBinding(w, "getUpDuration", { min: 0.1, max: 4 });
-
-    const title = this.debugFolder.addFolder({ title: "Title intro" });
-    title.addBinding(this.titleMenu, "intro", {
-      options: Object.fromEntries(TITLE_INTROS.map((name) => [name, name])),
-    });
-    title.addButton({ title: "replay" }).on("click", () => {
-      if (this.phase !== "title" || this.leavingTitle) return;
-      this.titleMenu.reset();
-      this.titleMenu.enter();
-    });
 
     const death = this.debugFolder.addFolder({ title: "Death" });
     const d = this.death.settings;
