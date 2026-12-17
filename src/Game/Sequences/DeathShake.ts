@@ -8,13 +8,13 @@ const UP = new THREE.Vector3(0, 1, 0);
 // stays in place.
 export default class DeathShake {
   public readonly settings = {
-    frequency: 2.5,
-    armPitch: 6,
-    armSide: 6,
-    armRoll: 3,
-    spinePitch: 1.5,
-    spineTwist: 2.5,
-    rampIn: 0.3,
+    frequency: 1.8,
+    armPitch: 3,
+    armSide: 3,
+    armRoll: 1.5,
+    spinePitch: 0.8,
+    spineTwist: 1.2,
+    rampIn: 0.6,
   };
 
   private readonly worldQuaternion = new THREE.Quaternion();
