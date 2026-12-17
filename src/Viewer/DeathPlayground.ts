@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Pane } from "tweakpane";
-import gsap from "gsap";
+import { Pane, type FolderApi } from "tweakpane";
+import DeathCameraTrack, { type CameraKey } from "./DeathCameraTrack";
+import DeathTimeline, { type Clearance } from "./DeathTimeline";
 
 const MODEL = "/models/nanny.glb";
 const HAND_BONE = "hand_R";
@@ -12,74 +13,101 @@ const HEAD_BONE = "mixamorigHead";
 const HIPS_BONE = "mixamorigHips";
 const CHEST_BONE = "mixamorigSpine2";
 const DOLL_EYE_HEIGHT = 1.1;
+const FRAME_RATE = 30;
+
+const AXES = [
+  new THREE.Vector3(1, 0, 0),
+  new THREE.Vector3(-1, 0, 0),
+  new THREE.Vector3(0, 1, 0),
+  new THREE.Vector3(0, -1, 0),
+  new THREE.Vector3(0, 0, 1),
+  new THREE.Vector3(0, 0, -1),
+];
+
+interface BodySample {
+  hands: Float32Array;
+  rightHand: Float32Array;
+  leftHand: Float32Array;
+  head: Float32Array;
+  chest: Float32Array;
+  hips: Float32Array;
+}
 
 // Standalone page (death.html): the doll's camera is grabbed by the nanny's
-// `attack` clip. Tune where the camera starts, where it is pulled to, and how
-// it follows her hand, without the house or the AI.
+// `attack` clip. A timeline of keyframes moves the camera and its aim around
+// her hands, an analysis flags where the camera is in or against her body.
 class DeathPlayground {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private dollCamera = new THREE.PerspectiveCamera(75, 1, 0.1, 100);
+  private cameraHelper = new THREE.CameraHelper(this.dollCamera);
   private freeCamera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
   private controls: OrbitControls;
   private clock = new THREE.Timer();
   private pane = new Pane({ title: "Death playground" });
+  private dollMarker: THREE.Mesh;
 
   private model: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private action: THREE.AnimationAction | null = null;
-  private hand: THREE.Object3D | null = null;
-  private leftHand: THREE.Object3D | null = null;
-  private head: THREE.Object3D | null = null;
-  private hips: THREE.Object3D | null = null;
-  private chest: THREE.Object3D | null = null;
-  private dollMarker: THREE.Mesh;
-  private timeline: gsap.core.Timeline | null = null;
+  private duration = 1;
+  private body: BodySample | null = null;
+  private frameCount = 0;
+  private meshes: THREE.SkinnedMesh[] = [];
 
-  private readonly handPosition = new THREE.Vector3();
-  private readonly leftHandPosition = new THREE.Vector3();
-  private readonly bodyPoint = new THREE.Vector3();
+  private track = new DeathCameraTrack();
+  private timeline: DeathTimeline;
+  private keyFolder: FolderApi | null = null;
+  private jsonBox: HTMLTextAreaElement;
+
+  private readonly hands = new THREE.Vector3();
+  private readonly head = new THREE.Vector3();
+  private readonly chest = new THREE.Vector3();
+  private readonly hips = new THREE.Vector3();
+  private readonly offset = new THREE.Vector3();
+  private readonly look = new THREE.Vector3();
   private readonly push = new THREE.Vector3();
   private readonly view = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
   private readonly back = new THREE.Vector3();
-  private readonly modelQuaternion = new THREE.Quaternion();
-  private readonly headPosition = new THREE.Vector3();
-  private readonly offset = new THREE.Vector3();
-  private readonly lookTarget = new THREE.Vector3();
   private readonly matrix = new THREE.Matrix4();
-  private readonly fromPosition = new THREE.Vector3();
-  private readonly fromQuaternion = new THREE.Quaternion();
-  private readonly toPosition = new THREE.Vector3();
-  private readonly toQuaternion = new THREE.Quaternion();
-
-  // 0 = free to move, 1 = glued to her hand
-  private follow = { weight: 0, pull: 0 };
+  private readonly modelQuaternion = new THREE.Quaternion();
+  private readonly startPosition = new THREE.Vector3();
+  private readonly startQuaternion = new THREE.Quaternion();
+  private readonly heldPosition = new THREE.Vector3();
+  private readonly heldQuaternion = new THREE.Quaternion();
+  private readonly poseScratch = new THREE.Vector3();
+  private readonly poseQuaternion = new THREE.Quaternion();
+  private readonly raycaster = new THREE.Raycaster();
 
   public readonly params = {
     view: "doll" as "doll" | "free",
-    // Doll pose when she catches it, around her
+    time: 0,
     startDistance: 0.6,
     startAngle: 180,
     lookAway: 0,
-    // Attack time at which she takes the doll (s)
+    // Attack time at which she takes the doll, and how long the camera takes to join her hands
     grabTime: 0.2,
-    // Camera between her two hands, in her frame (x right, y up, z forward)
-    holdX: 0,
-    holdY: 0,
-    holdZ: 0,
-    lookHeadX: 0,
-    lookHeadY: 0.15,
-    lookHeadZ: 0,
-    pullDuration: 0.2,
+    pullDuration: 0.6,
+    timeScale: 1,
     // The camera is kept out of her body: dress (horizontal), chest and head (spheres)
     dressRadius: 0.55,
     chestRadius: 0.3,
     headRadius: 0.35,
-    timeScale: 1,
-    scrub: 0,
-    playing: false,
+    nearDistance: 0.15,
+    handsSeen: "",
+    status: "",
+  };
+
+  // The selected keyframe, as edited in the panel
+  private editing = {
     time: 0,
+    px: 0,
+    py: 0,
+    pz: 0,
+    lx: 0,
+    ly: 0,
+    lz: 0,
   };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -91,6 +119,18 @@ class DeathPlayground {
     this.controls.target.set(0, 1, 0);
     this.freeCamera.position.set(3.5, 2.5, 3.5);
     this.dollMarker = this.createDollMarker();
+    this.track.load();
+    this.jsonBox = document.getElementById("death-json") as HTMLTextAreaElement;
+    this.timeline = new DeathTimeline(
+      document.getElementById("death-timeline") as HTMLElement,
+      this.track,
+      {
+        getTime: () => this.params.time,
+        setTime: (time) => this.setTime(time),
+        onSelect: (key) => this.showKey(key),
+        onChange: () => this.keysChanged(),
+      }
+    );
     this.setScene();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -126,7 +166,8 @@ class DeathPlayground {
       key,
       floor,
       grid,
-      this.dollCamera
+      this.dollCamera,
+      this.cameraHelper
     );
   }
 
@@ -135,73 +176,184 @@ class DeathPlayground {
       `${import.meta.env.BASE_URL}draco/`
     );
     const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(MODEL);
-    this.model = gltf.scene;
-    this.model.traverse((child) => {
-      if (child instanceof THREE.Mesh) child.castShadow = true;
+    const model = gltf.scene;
+    this.model = model;
+    model.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.castShadow = true;
+      if (child instanceof THREE.SkinnedMesh) this.meshes.push(child);
     });
-    this.scene.add(this.model);
-    this.hand = this.model.getObjectByName(HAND_BONE) ?? null;
-    this.leftHand = this.model.getObjectByName(LEFT_HAND_BONE) ?? null;
-    this.head = this.model.getObjectByName(HEAD_BONE) ?? null;
-    this.hips = this.model.getObjectByName(HIPS_BONE) ?? null;
-    this.chest = this.model.getObjectByName(CHEST_BONE) ?? null;
-    if (!this.hand || !this.leftHand || !this.head || !this.hips || !this.chest)
-      console.warn("Nanny bones not found");
+    this.scene.add(model);
 
-    this.mixer = new THREE.AnimationMixer(this.model);
+    this.mixer = new THREE.AnimationMixer(model);
     const clip = gltf.animations.find((c) => c.name === "attack");
     if (!clip) throw new Error("attack clip missing from nanny.glb");
+    this.duration = clip.duration;
     this.action = this.mixer.clipAction(clip);
     this.action.setLoop(THREE.LoopOnce, 1);
     this.action.clampWhenFinished = true;
     this.action.play();
     this.action.paused = true;
-    this.mixer.update(0);
-    this.placeDollAtStart();
+    this.sampleBody();
+    this.timeline.duration = this.duration;
+    this.keysChanged();
+    this.setTime(0);
   }
 
-  private startPose(): { position: THREE.Vector3; yaw: number } {
+  private bone(name: string): THREE.Object3D {
+    const bone = this.model?.getObjectByName(name);
+    if (!bone) throw new Error(`Bone ${name} not found in nanny.glb`);
+    return bone;
+  }
+
+  // Bone positions at every frame of the clip, so the camera pose and the
+  // timeline analysis are pure functions of the attack time
+  private sampleBody(): void {
+    if (!this.mixer || !this.action || !this.model) return;
+    const [rightHand, leftHand, head, hips, chest] = [
+      HAND_BONE,
+      LEFT_HAND_BONE,
+      HEAD_BONE,
+      HIPS_BONE,
+      CHEST_BONE,
+    ].map((name) => this.bone(name));
+    const count = Math.ceil(this.duration * FRAME_RATE) + 1;
+    this.frameCount = count;
+    const body: BodySample = {
+      hands: new Float32Array(count * 3),
+      rightHand: new Float32Array(count * 3),
+      leftHand: new Float32Array(count * 3),
+      head: new Float32Array(count * 3),
+      chest: new Float32Array(count * 3),
+      hips: new Float32Array(count * 3),
+    };
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    for (let i = 0; i < count; i++) {
+      this.action.time = Math.min(i / FRAME_RATE, this.duration);
+      this.mixer.update(0);
+      this.model.updateMatrixWorld(true);
+      rightHand.getWorldPosition(a);
+      leftHand.getWorldPosition(b);
+      a.toArray(body.rightHand, i * 3);
+      b.toArray(body.leftHand, i * 3);
+      a.add(b)
+        .multiplyScalar(0.5)
+        .toArray(body.hands, i * 3);
+      head.getWorldPosition(a).toArray(body.head, i * 3);
+      chest.getWorldPosition(a).toArray(body.chest, i * 3);
+      hips.getWorldPosition(a).toArray(body.hips, i * 3);
+    }
+    this.body = body;
+    this.timeline.curves = [
+      this.curve("hands height", "#8ab4ff", body.hands, 0.4, 1.9),
+      this.curve("head height", "#e0a030", body.head, 0.4, 1.9),
+    ];
+  }
+
+  private curve(
+    label: string,
+    color: string,
+    data: Float32Array,
+    min: number,
+    max: number
+  ) {
+    const values = new Float32Array(this.frameCount);
+    for (let i = 0; i < this.frameCount; i++) values[i] = data[i * 3 + 1];
+    return { label, color, values, min, max };
+  }
+
+  private sample(source: Float32Array, time: number, out: THREE.Vector3): void {
+    const f = Math.min(
+      Math.max(time * FRAME_RATE, 0),
+      this.frameCount - 1 - 1e-6
+    );
+    const i = Math.floor(f);
+    const u = f - i;
+    out.set(
+      THREE.MathUtils.lerp(source[i * 3], source[i * 3 + 3], u),
+      THREE.MathUtils.lerp(source[i * 3 + 1], source[i * 3 + 4], u),
+      THREE.MathUtils.lerp(source[i * 3 + 2], source[i * 3 + 5], u)
+    );
+  }
+
+  private updateStartPose(): void {
     const p = this.params;
     const angle = THREE.MathUtils.degToRad(p.startAngle);
     // She faces -Z, like in the game: 180° is straight in front of her
-    const position = new THREE.Vector3(
+    this.startPosition.set(
       Math.sin(angle) * p.startDistance,
       DOLL_EYE_HEIGHT,
       Math.cos(angle) * p.startDistance
     );
-    const towardsHer = Math.atan2(position.x, position.z);
-    return {
-      position,
-      yaw: towardsHer + THREE.MathUtils.degToRad(p.lookAway),
-    };
+    const yaw =
+      Math.atan2(this.startPosition.x, this.startPosition.z) +
+      THREE.MathUtils.degToRad(p.lookAway);
+    this.startQuaternion.setFromEuler(new THREE.Euler(0, yaw, 0, "YXZ"));
   }
 
-  private placeDollAtStart(): void {
-    const { position, yaw } = this.startPose();
-    this.dollCamera.position.copy(position);
-    this.dollCamera.rotation.set(0, yaw, 0, "YXZ");
-  }
-
-  private heldPose(): void {
-    if (!this.hand || !this.leftHand || !this.head || !this.model) return;
+  // Pose of the held camera at an attack time: her hands, the keyframe
+  // offsets, then pushed out of her body
+  private heldPose(
+    time: number,
+    position: THREE.Vector3,
+    quaternion: THREE.Quaternion
+  ): void {
+    if (!this.body || !this.model) return;
     const p = this.params;
-    this.hand.getWorldPosition(this.handPosition);
-    this.leftHand.getWorldPosition(this.leftHandPosition);
+    this.sample(this.body.hands, time, this.hands);
+    this.sample(this.body.head, time, this.head);
+    this.sample(this.body.chest, time, this.chest);
+    this.sample(this.body.hips, time, this.hips);
     this.model.getWorldQuaternion(this.modelQuaternion);
-    this.offset
-      .set(p.holdX, p.holdY, -p.holdZ)
-      .applyQuaternion(this.modelQuaternion);
-    this.toPosition
-      .addVectors(this.handPosition, this.leftHandPosition)
-      .multiplyScalar(0.5)
-      .add(this.offset);
-    this.head.getWorldPosition(this.headPosition);
-    this.keepOutOfBody();
-    this.lookTarget
-      .set(p.lookHeadX, p.lookHeadY, p.lookHeadZ)
-      .add(this.headPosition);
+
+    this.track.evaluate(time, this.offset, this.look);
+    this.offset.z = -this.offset.z;
+    position
+      .copy(this.hands)
+      .add(this.offset.applyQuaternion(this.modelQuaternion));
+    this.look.applyQuaternion(this.modelQuaternion).add(this.head);
+
+    this.keepOutOfBody(position, p);
+    this.orient(position, this.look, quaternion);
+  }
+
+  private keepOutOfBody(
+    position: THREE.Vector3,
+    p: DeathPlayground["params"]
+  ): void {
+    this.push.subVectors(position, this.hips);
+    this.push.y = 0;
+    const dress = this.push.length();
+    if (dress < p.dressRadius) {
+      if (dress < 1e-4) this.push.set(0, 0, -1);
+      this.push.setLength(p.dressRadius);
+      position.x = this.hips.x + this.push.x;
+      position.z = this.hips.z + this.push.z;
+    }
+    this.pushOutOfSphere(position, this.chest, p.chestRadius);
+    this.pushOutOfSphere(position, this.head, p.headRadius);
+  }
+
+  private pushOutOfSphere(
+    position: THREE.Vector3,
+    center: THREE.Vector3,
+    radius: number
+  ): void {
+    this.push.subVectors(position, center);
+    const distance = this.push.length();
+    if (distance >= radius) return;
+    if (distance < 1e-4) this.push.set(0, 0, -1);
+    position.copy(center).addScaledVector(this.push.normalize(), radius);
+  }
+
+  private orient(
+    position: THREE.Vector3,
+    target: THREE.Vector3,
+    quaternion: THREE.Quaternion
+  ): void {
     // Looking steeply up at her, world up is unstable: tilt it away from her
-    this.view.subVectors(this.lookTarget, this.toPosition).normalize();
+    this.view.subVectors(target, position).normalize();
     const steep = THREE.MathUtils.smoothstep(this.view.y, 0.5, 0.95);
     this.up
       .set(0, 1, 0)
@@ -210,94 +362,216 @@ class DeathPlayground {
         steep * 4
       )
       .normalize();
-    this.matrix.lookAt(this.toPosition, this.lookTarget, this.up);
-    this.toQuaternion.setFromRotationMatrix(this.matrix);
+    this.matrix.lookAt(position, target, this.up);
+    quaternion.setFromRotationMatrix(this.matrix);
   }
 
-  private keepOutOfBody(): void {
-    if (!this.hips || !this.chest || !this.head) return;
+  // The doll's camera at an attack time: its own pose until the grab, then
+  // eased into the held pose
+  private cameraPose(
+    time: number,
+    position: THREE.Vector3,
+    quaternion: THREE.Quaternion
+  ): void {
     const p = this.params;
-    this.hips.getWorldPosition(this.bodyPoint);
-    this.push.subVectors(this.toPosition, this.bodyPoint);
-    this.push.y = 0;
-    const dress = this.push.length();
-    if (dress < p.dressRadius) {
-      if (dress < 1e-4) this.push.set(0, 0, -1);
-      this.push.setLength(p.dressRadius);
-      this.toPosition.x = this.bodyPoint.x + this.push.x;
-      this.toPosition.z = this.bodyPoint.z + this.push.z;
-    }
-    this.pushOutOfSphere(this.chest, p.chestRadius);
-    this.pushOutOfSphere(this.head, p.headRadius);
+    position.copy(this.startPosition);
+    quaternion.copy(this.startQuaternion);
+    const x = (time - p.grabTime) / Math.max(p.pullDuration, 1e-3);
+    if (x <= 0 || !this.body) return;
+
+    const weight = THREE.MathUtils.smootherstep(x, 0, 1);
+    this.heldPose(time, this.heldPosition, this.heldQuaternion);
+    position.lerp(this.heldPosition, weight);
+    quaternion.slerp(this.heldQuaternion, weight);
+    this.sample(this.body.hips, time, this.hips);
+    this.sample(this.body.chest, time, this.chest);
+    this.sample(this.body.head, time, this.head);
+    this.keepOutOfBody(position, p);
   }
 
-  private pushOutOfSphere(bone: THREE.Object3D, radius: number): void {
-    bone.getWorldPosition(this.bodyPoint);
-    this.push.subVectors(this.toPosition, this.bodyPoint);
-    const distance = this.push.length();
-    if (distance >= radius) return;
-    if (distance < 1e-4) this.push.set(0, 0, -1);
-    this.toPosition
-      .copy(this.bodyPoint)
-      .addScaledVector(this.push.normalize(), radius);
+  private setTime(time: number): void {
+    if (!this.action || !this.mixer) return;
+    this.action.paused = true;
+    this.action.time = Math.min(Math.max(time, 0), this.duration);
+    this.mixer.update(0);
+    this.params.time = this.action.time;
   }
 
   public play(): void {
-    if (!this.action || !this.mixer) return;
-    this.timeline?.kill();
-    this.action.paused = false;
+    if (!this.action) return;
     this.action.reset().play();
-    this.mixer.update(0);
-    this.placeDollAtStart();
-    this.fromPosition.copy(this.dollCamera.position);
-    this.fromQuaternion.copy(this.dollCamera.quaternion);
-    this.follow.weight = 0;
-    this.params.playing = true;
-
-    const p = this.params;
-    this.timeline = gsap
-      .timeline()
-      .to(
-        this.follow,
-        { weight: 1, duration: p.pullDuration, ease: "power3.in" },
-        p.grabTime
-      );
+    this.action.paused = false;
+    this.action.timeScale = this.params.timeScale;
   }
 
-  public reset(): void {
-    this.timeline?.kill();
-    if (this.action && this.mixer) {
-      this.action.paused = true;
-      this.action.time = 0;
-      this.mixer.update(0);
+  public togglePause(): void {
+    if (this.action) this.action.paused = !this.action.paused;
+  }
+
+  private keysChanged(): void {
+    this.track.save();
+    this.refreshCamera();
+  }
+
+  private refreshCamera(): void {
+    if (!this.body) return;
+    const values = new Float32Array(this.frameCount);
+    const handsInView = new Uint8Array(this.frameCount);
+    let seen = 0;
+    for (let i = 0; i < this.frameCount; i++) {
+      this.cameraPose(i / FRAME_RATE, this.poseScratch, this.poseQuaternion);
+      values[i] = this.poseScratch.y;
+      if (this.handsVisible(i / FRAME_RATE)) {
+        handsInView[i] = 1;
+        seen++;
+      }
     }
-    this.follow.weight = 0;
-    this.params.playing = false;
-    this.placeDollAtStart();
+    this.timeline.handsInView = handsInView;
+    this.params.handsSeen = `${seen} / ${this.frameCount}`;
+    const others = this.timeline.curves.filter(
+      (c) => c.label !== "camera height"
+    );
+    this.timeline.curves = [
+      ...others,
+      {
+        label: "camera height",
+        color: "#ff7ab8",
+        values,
+        min: 0.4,
+        max: 1.9,
+      },
+    ];
+    this.timeline.clearance = null;
+    this.params.status = "keys changed: analyze again";
+    this.pane.refresh();
+  }
+
+  // Whether either hand falls inside the camera's view at an attack time
+  private handsVisible(time: number): boolean {
+    if (!this.body) return false;
+    const cam = this.dollCamera;
+    this.poseQuaternion.invert();
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 1.15;
+    const tanH = tanV * cam.aspect;
+    let visible = false;
+    for (const source of [this.body.rightHand, this.body.leftHand]) {
+      this.sample(source, time, this.look);
+      this.look.sub(this.poseScratch).applyQuaternion(this.poseQuaternion);
+      const depth = -this.look.z;
+      if (
+        depth > 0.02 &&
+        Math.abs(this.look.x) < depth * tanH &&
+        Math.abs(this.look.y) < depth * tanV
+      )
+        visible = true;
+    }
+    this.poseQuaternion.invert();
+    return visible;
+  }
+
+  // Casts rays from the camera at every other frame against the posed mesh.
+  // Inside: the view ray, or at least 3 of the 6 axis rays, hit a back face.
+  // Too close: a surface within `nearDistance` in the view direction.
+  private analyze(): void {
+    if (!this.mixer || !this.action || !this.model) return;
+    const near = this.params.nearDistance;
+    const saved = this.action.time;
+    const sides = this.meshes.map((m) => (m.material as THREE.Material).side);
+    const boxes = this.meshes.map((m) => m.geometry.boundingBox);
+    const spheres = this.meshes.map((m) => m.boundingSphere);
+    for (const mesh of this.meshes) {
+      (mesh.material as THREE.Material).side = THREE.DoubleSide;
+      mesh.geometry.boundingBox = null;
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 10);
+    }
+
+    const flags = new Uint8Array(this.frameCount);
+    let inside = 0;
+    let close = 0;
+    const view = new THREE.Vector3();
+    for (let i = 0; i < this.frameCount; i += 2) {
+      const time = i / FRAME_RATE;
+      this.action.time = Math.min(time, this.duration);
+      this.mixer.update(0);
+      this.model.updateMatrixWorld(true);
+      this.cameraPose(time, this.poseScratch, this.poseQuaternion);
+      view.set(0, 0, -1).applyQuaternion(this.poseQuaternion);
+
+      let back = 0;
+      for (const axis of AXES) {
+        const hit = this.firstHit(this.poseScratch, axis);
+        if (hit && hit.face && hit.face.normal.dot(axis) > 0) back++;
+      }
+      const hit = this.firstHit(this.poseScratch, view);
+      const viewBack = !!hit && !!hit.face && hit.face.normal.dot(view) > 0;
+      let flag: Clearance = 0;
+      if (viewBack || back >= 3) flag = 2;
+      else if (hit && hit.distance < near) flag = 1;
+      flags[i] = flag;
+      if (i + 1 < this.frameCount) flags[i + 1] = flag;
+      if (flag === 2) inside += 2;
+      else if (flag === 1) close += 2;
+    }
+
+    this.meshes.forEach((mesh, i) => {
+      (mesh.material as THREE.Material).side = sides[i];
+      mesh.geometry.boundingBox = boxes[i];
+      mesh.boundingSphere = spheres[i];
+    });
+    this.timeline.clearance = flags;
+    this.setTime(saved);
+    this.params.status = `${inside} frames inside, ${close} too close (of ${this.frameCount})`;
+    this.pane.refresh();
+  }
+
+  private firstHit(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3
+  ): THREE.Intersection | undefined {
+    this.raycaster.set(origin, direction);
+    this.raycaster.far = 3;
+    return this.raycaster.intersectObjects(this.meshes, false)[0];
+  }
+
+  private showKey(key: CameraKey | null): void {
+    this.keyFolder?.dispose();
+    this.keyFolder = null;
+    if (!key) return;
+    const e = this.editing;
+    e.time = key.time;
+    [e.px, e.py, e.pz] = key.position;
+    [e.lx, e.ly, e.lz] = key.look;
+
+    const folder = this.pane.addFolder({ title: "Selected keyframe" });
+    this.keyFolder = folder;
+    const apply = () => {
+      key.time = e.time;
+      key.position = [e.px, e.py, e.pz];
+      key.look = [e.lx, e.ly, e.lz];
+      this.track.sort();
+      this.keysChanged();
+    };
+    folder.addBinding(e, "time", { min: 0, max: this.duration, step: 0.01 });
+    const range = { min: -1.5, max: 1.5, step: 0.01 };
+    folder.addBinding(e, "px", { ...range, label: "camera x (right)" });
+    folder.addBinding(e, "py", { ...range, label: "camera y (up)" });
+    folder.addBinding(e, "pz", { ...range, label: "camera z (forward)" });
+    folder.addBinding(e, "lx", { ...range, label: "aim x (right)" });
+    folder.addBinding(e, "ly", { ...range, label: "aim y (up)" });
+    folder.addBinding(e, "lz", { ...range, label: "aim z (forward)" });
+    folder.on("change", apply);
   }
 
   private setDebug(): void {
     const p = this.params;
-    const duration = this.action?.getClip().duration ?? 1;
     this.pane.addBinding(p, "view", {
       options: { "doll camera": "doll", "free camera": "free" },
     });
     this.pane.addButton({ title: "Play death" }).on("click", () => this.play());
-    this.pane.addButton({ title: "Reset" }).on("click", () => this.reset());
-    this.pane.addBinding(p, "time", { readonly: true, label: "attack time" });
     this.pane
-      .addBinding(p, "scrub", { min: 0, max: duration, label: "scrub attack" })
-      .on("change", ({ value }) => {
-        if (!this.action || !this.mixer) return;
-        this.timeline?.kill();
-        this.action.paused = true;
-        this.action.time = value;
-        this.mixer.update(0);
-        this.placeDollAtStart();
-        this.fromPosition.copy(this.dollCamera.position);
-        this.fromQuaternion.copy(this.dollCamera.quaternion);
-        this.follow.weight = value >= p.grabTime ? 1 : 0;
-      });
+      .addButton({ title: "Pause / resume" })
+      .on("click", () => this.togglePause());
+    this.pane.addBinding(p, "time", { readonly: true, label: "attack time" });
     this.pane
       .addBinding(p, "timeScale", { min: 0.1, max: 2 })
       .on("change", () => {
@@ -305,68 +579,114 @@ class DeathPlayground {
       });
 
     const start = this.pane.addFolder({ title: "Doll start (when caught)" });
-    const refresh = () => this.placeDollAtStart();
+    const startChange = () => {
+      this.updateStartPose();
+      this.refreshCamera();
+    };
     start
-      .addBinding(p, "startDistance", { min: 0.5, max: 4 })
-      .on("change", refresh);
+      .addBinding(p, "startDistance", { min: 0.3, max: 4 })
+      .on("change", startChange);
     start
       .addBinding(p, "startAngle", {
         min: 0,
         max: 360,
         label: "angle (180 = in front)",
       })
-      .on("change", refresh);
+      .on("change", startChange);
     start
       .addBinding(p, "lookAway", {
         min: -180,
         max: 180,
         label: "gaze off her (°)",
       })
-      .on("change", refresh);
+      .on("change", startChange);
 
-    const hold = this.pane.addFolder({
-      title: "Held between her hands (her frame: x right, y up, z forward)",
+    const grab = this.pane.addFolder({ title: "Grab and body clearance" });
+    const grabChange = () => {
+      this.timeline.grabTime = p.grabTime;
+      this.timeline.pullDuration = p.pullDuration;
+      this.refreshCamera();
+    };
+    grab
+      .addBinding(p, "grabTime", {
+        min: 0,
+        max: this.duration,
+        step: 0.01,
+        label: "grab at attack time (s)",
+      })
+      .on("change", grabChange);
+    grab
+      .addBinding(p, "pullDuration", {
+        min: 0.05,
+        max: 2,
+        step: 0.01,
+        label: "transition to hands (s)",
+      })
+      .on("change", grabChange);
+    for (const [key, max] of [
+      ["dressRadius", 1],
+      ["chestRadius", 0.8],
+      ["headRadius", 0.6],
+    ] as const) {
+      grab.addBinding(p, key, { min: 0, max }).on("change", grabChange);
+    }
+
+    const track = this.pane.addFolder({ title: "Camera keyframes" });
+    track.addButton({ title: "Add key at playhead" }).on("click", () => {
+      const key = this.track.add(Math.round(p.time * 100) / 100);
+      this.timeline.select(key);
+      this.keysChanged();
     });
-    hold.addBinding(p, "holdX", { min: -1, max: 1 });
-    hold.addBinding(p, "holdY", { min: -1, max: 1 });
-    hold.addBinding(p, "holdZ", { min: -1, max: 1 });
-    hold.addBinding(p, "lookHeadX", {
-      min: -1,
-      max: 1,
-      label: "look at head x",
+    track.addButton({ title: "Delete selected key" }).on("click", () => {
+      const key = this.timeline.selected;
+      if (!key) return;
+      this.track.remove(key);
+      this.timeline.select(null);
+      this.keysChanged();
     });
-    hold.addBinding(p, "lookHeadY", {
-      min: -1,
-      max: 1,
-      label: "look at head y",
+    track.addButton({ title: "Reset keys" }).on("click", () => {
+      this.track.reset();
+      this.timeline.select(null);
+      this.keysChanged();
     });
-    hold.addBinding(p, "lookHeadZ", {
-      min: -1,
-      max: 1,
-      label: "look at head z",
+    track.addButton({ title: "Copy keys (JSON)" }).on("click", () => {
+      this.jsonBox.value = this.track.toJSON();
+      navigator.clipboard?.writeText(this.jsonBox.value).catch(() => {});
+    });
+    track.addButton({ title: "Import keys from the box" }).on("click", () => {
+      if (!this.track.fromJSON(this.jsonBox.value)) {
+        p.status = "import failed: invalid JSON";
+        this.pane.refresh();
+        return;
+      }
+      this.timeline.select(null);
+      this.keysChanged();
     });
 
-    const timing = this.pane.addFolder({ title: "Timing" });
-    timing.addBinding(p, "pullDuration", {
-      min: 0.05,
-      max: 1.5,
-      label: "pull to hand (s)",
+    const analysis = this.pane.addFolder({ title: "Analysis" });
+    analysis.addBinding(p, "nearDistance", { min: 0.05, max: 0.5 });
+    analysis
+      .addButton({ title: "Analyze camera vs her mesh" })
+      .on("click", () => this.analyze());
+    analysis.addBinding(p, "handsSeen", {
+      readonly: true,
+      label: "frames with a hand in view",
     });
-    const body = this.pane.addFolder({ title: "Keep out of her body (m)" });
-    body.addBinding(p, "dressRadius", { min: 0, max: 1 });
-    body.addBinding(p, "chestRadius", { min: 0, max: 0.8 });
-    body.addBinding(p, "headRadius", { min: 0, max: 0.6 });
+    analysis.addBinding(p, "status", {
+      readonly: true,
+      multiline: true,
+      rows: 3,
+    });
 
-    timing.addBinding(p, "grabTime", {
-      min: 0,
-      max: duration,
-      label: "grab at attack time (s)",
-    });
+    this.timeline.grabTime = p.grabTime;
+    this.timeline.pullDuration = p.pullDuration;
+    this.updateStartPose();
+    this.refreshCamera();
   }
 
   private resize(): void {
     const w = window.innerWidth;
-    const h = window.innerHeight;
+    const h = window.innerHeight - 170;
     this.renderer.setSize(w, h);
     for (const camera of [this.dollCamera, this.freeCamera]) {
       camera.aspect = w / h;
@@ -381,27 +701,23 @@ class DeathPlayground {
       this.mixer.update(delta);
       this.params.time = this.action.time;
     }
-
-    if (this.follow.weight > 0) {
-      this.heldPose();
-      this.dollCamera.position.lerpVectors(
-        this.fromPosition,
-        this.toPosition,
-        this.follow.weight
-      );
-      this.dollCamera.quaternion
-        .copy(this.fromQuaternion)
-        .slerp(this.toQuaternion, this.follow.weight);
+    if (this.body) {
+      this.cameraPose(this.params.time, this.poseScratch, this.poseQuaternion);
+      this.dollCamera.position.copy(this.poseScratch);
+      this.dollCamera.quaternion.copy(this.poseQuaternion);
     }
 
     const free = this.params.view === "free";
     this.dollMarker.visible = free;
+    this.cameraHelper.visible = free;
     this.dollMarker.position.copy(this.dollCamera.position);
     this.dollMarker.quaternion.copy(this.dollCamera.quaternion);
     this.dollMarker.rotateY(Math.PI);
+    this.cameraHelper.update();
     this.controls.enabled = free;
     this.controls.update();
     this.renderer.render(this.scene, free ? this.freeCamera : this.dollCamera);
+    this.timeline.draw();
   }
 }
 
