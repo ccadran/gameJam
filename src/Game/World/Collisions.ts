@@ -132,6 +132,31 @@ export default class Collisions {
     }
   }
 
+  // Static footprints covering a point at height y, optionally grown and filtered by name
+  public blocksPoint(
+    x: number,
+    z: number,
+    y: number,
+    margin = 0,
+    name?: RegExp
+  ): boolean {
+    for (const footprint of this.footprints) {
+      if (footprint.dynamic || footprint.nannyOnly) continue;
+      if (y < footprint.minY || y > footprint.maxY) continue;
+      if (name && !name.test(footprint.object.name)) continue;
+      const dx = x - footprint.centerX;
+      const dz = z - footprint.centerZ;
+      if (
+        Math.abs(dx * footprint.axisAX + dz * footprint.axisAZ) <=
+          footprint.halfA + margin &&
+        Math.abs(dx * footprint.axisBX + dz * footprint.axisBZ) <=
+          footprint.halfB + margin
+      )
+        return true;
+    }
+    return false;
+  }
+
   public update(): void {
     for (const footprint of this.dynamicFootprints) {
       this.computeFootprint(footprint);

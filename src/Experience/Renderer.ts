@@ -12,6 +12,7 @@ export default class Renderer {
 
   public instance!: THREE.WebGLRenderer;
   public dollVision!: DollVision;
+  public stats = { fps: 0, drawCalls: 0, triangles: 0 };
 
   constructor() {
     this.experience = new Experience();
@@ -22,6 +23,39 @@ export default class Renderer {
 
     this.setInstance();
     this.dollVision = new DollVision(this.instance);
+    this.setDebug();
+  }
+
+  private setDebug(): void {
+    const ui = this.experience.debug.ui;
+    if (!ui) return;
+    const folder = ui.addFolder({ title: "Performance", expanded: false });
+    folder.addBinding(this.stats, "fps", {
+      readonly: true,
+      view: "graph",
+      min: 0,
+      max: 120,
+    });
+    folder.addBinding(this.stats, "fps", { readonly: true, label: "fps " });
+    folder.addBinding(this.stats, "drawCalls", { readonly: true });
+    folder.addBinding(this.stats, "triangles", { readonly: true });
+    folder
+      .addBinding(this.experience.sizes, "maxPixelRatio", {
+        label: "max pixel ratio",
+        min: 0.5,
+        max: 2,
+        step: 0.25,
+      })
+      .on("change", () => this.experience.sizes.resize());
+  }
+
+  private updateStats(): void {
+    const delta = this.experience.time.delta;
+    if (delta > 0) this.stats.fps += (1 / delta - this.stats.fps) * 0.1;
+    const info = this.instance.info;
+    this.stats.drawCalls = info.render.calls;
+    this.stats.triangles = info.render.triangles;
+    info.reset();
   }
 
   private setInstance(): void {
@@ -35,8 +69,10 @@ export default class Renderer {
     this.instance.toneMapping = THREE.CineonToneMapping;
     this.instance.toneMappingExposure = 1.75;
     this.instance.shadowMap.enabled = true;
-    this.instance.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.instance.shadowMap.type = THREE.PCFShadowMap;
     this.instance.setClearColor("#211d20");
+    // The doll vision renders several passes a frame: count them all, reset once per frame
+    this.instance.info.autoReset = false;
     this.instance.setSize(this.sizes.width, this.sizes.height);
     this.instance.setPixelRatio(this.sizes.pixelRatio);
   }
@@ -48,6 +84,7 @@ export default class Renderer {
   }
 
   public update(): void {
+    this.updateStats();
     const camera = this.camera.active;
     // The debug orbit camera sees the scene untouched
     if (this.dollVision.enabled && camera === this.camera.instance) {

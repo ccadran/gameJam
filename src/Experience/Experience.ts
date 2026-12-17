@@ -10,6 +10,7 @@ import AudioManager from "../Audio/AudioManager";
 import Game from "../Game/Game";
 import Debug from "../Utils/Debug";
 import InputManager from "../Input/InputManager";
+import LightsEditor from "../Lighting/LightsEditor";
 
 let instance = null as any;
 
@@ -25,7 +26,10 @@ export default class Experience {
   audio!: AudioManager;
   renderer!: Renderer;
   game!: Game;
-  constructor(canvas?: HTMLCanvasElement) {
+  private lightsEditor?: LightsEditor;
+  private unsubscribeLightsReady?: () => void;
+
+  constructor(canvas?: HTMLCanvasElement, lightsMode = false) {
     if (instance) {
       return instance;
     }
@@ -33,16 +37,32 @@ export default class Experience {
 
     this.canvas = canvas!;
     //SETUP
-    this.debug = new Debug();
-    this.sizes = new Sizes();
+    this.debug = new Debug(lightsMode);
+    this.sizes = new Sizes(lightsMode ? this.canvas.parentElement : null);
     this.time = new Time();
     this.input = new InputManager();
-    this.resources = new Resources(sources, sounds);
     this.scene = new THREE.Scene();
     this.camera = new Camera();
-    this.audio = new AudioManager(sounds);
+    // The KTX2 loader picks its GPU format from the renderer, so it comes first
     this.renderer = new Renderer();
-    this.game = new Game();
+    this.resources = new Resources(
+      lightsMode
+        ? sources.filter(
+            (source) => source.name === "house" || source.name === "nanny"
+          )
+        : sources,
+      lightsMode ? [] : sounds,
+      this.renderer.instance
+    );
+    if (!lightsMode) this.audio = new AudioManager(sounds);
+    if (lightsMode) {
+      this.unsubscribeLightsReady = this.resources.on("ready", () => {
+        this.lightsEditor = new LightsEditor(this);
+        document.getElementById("lights-loading")?.setAttribute("hidden", "");
+      });
+    } else {
+      this.game = new Game();
+    }
 
     // window.experience = this;
     this.update();
@@ -63,16 +83,20 @@ export default class Experience {
 
   update() {
     this.input.update();
-    this.game.update();
+    this.game?.update();
+    this.lightsEditor?.update();
     this.camera.update();
     this.renderer.update();
   }
 
   destroy() {
     this.input.destroy();
-    this.game.destroy();
+    this.game?.destroy();
+    this.unsubscribeLightsReady?.();
+    this.lightsEditor?.destroy();
     this.camera.destroy();
-    this.audio.destroy();
+    this.audio?.destroy();
     this.debug.destroy();
+    this.sizes.destroy();
   }
 }
