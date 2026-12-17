@@ -25,6 +25,25 @@ export default class DeathCameraTrack {
     return [
       { time: 0.2, position: [0, 0, 0], look: [0, 0.15, 0], follow: 1 },
       { time: 0.7, position: [0, 0, 0], look: [0, 1, 0], follow: 1 },
+      { time: 0.88, position: [0, 0, -0.13], look: [0, 0.94, 4.17], follow: 1 },
+      {
+        time: 1.07,
+        position: [0.07, 0.03, -0.26],
+        look: [0, -0.1, 1.16],
+        follow: 1,
+      },
+      {
+        time: 1.27,
+        position: [0.05, 0.02, -0.19],
+        look: [0, 0.88, 0.83],
+        follow: 1,
+      },
+      {
+        time: 1.44,
+        position: [0.03, 0.01, -0.13],
+        look: [0, 1.5, 0.57],
+        follow: 1,
+      },
       { time: 1.8, position: [0, 0, 0], look: [0, 0.15, 0], follow: 1 },
       { time: 4.63, position: [0, 0, 0], look: [0, 0.15, 0], follow: 1 },
     ];

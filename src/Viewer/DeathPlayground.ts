@@ -765,24 +765,20 @@ class DeathPlayground {
       this.keysChanged();
     };
     folder.addBinding(e, "time", { min: 0, max: this.duration, step: 0.01 });
-    const range = { min: -1.5, max: 1.5, step: 0.01 };
+    const position = { min: -4, max: 4, step: 0.01 };
+    const aim = { min: -10, max: 10, step: 0.01 };
     folder.addBinding(e, "follow", {
       min: 0,
       max: 1,
       step: 0.01,
       label: "follow (1 glued to hands, 0 frozen)",
     });
-    folder.addBinding(e, "px", { ...range, label: "camera x (right)" });
-    folder.addBinding(e, "py", { ...range, label: "camera y (up)" });
-    folder.addBinding(e, "pz", { ...range, label: "camera z (forward)" });
-    folder.addBinding(e, "lx", { ...range, label: "aim x (right)" });
-    folder.addBinding(e, "ly", { ...range, label: "aim y (up)" });
-    folder.addBinding(e, "lz", {
-      min: -6,
-      max: 6,
-      step: 0.01,
-      label: "aim z (forward)",
-    });
+    folder.addBinding(e, "px", { ...position, label: "camera x (right)" });
+    folder.addBinding(e, "py", { ...position, label: "camera y (up)" });
+    folder.addBinding(e, "pz", { ...position, label: "camera z (forward)" });
+    folder.addBinding(e, "lx", { ...aim, label: "aim x (right)" });
+    folder.addBinding(e, "ly", { ...aim, label: "aim y (up)" });
+    folder.addBinding(e, "lz", { ...aim, label: "aim z (forward)" });
     folder.on("change", apply);
   }
 
