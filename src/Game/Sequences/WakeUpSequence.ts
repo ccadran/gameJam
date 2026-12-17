@@ -16,6 +16,8 @@ export default class WakeUpSequence {
     doorDelay: 1.2,
     doorDuration: 1.2,
     getUpDuration: 1.2,
+    // How far beside the bed the camera swings (m) before it goes on towards the standing pose
+    sideClearance: 0.3,
   };
 
   private camera: THREE.PerspectiveCamera;
@@ -26,6 +28,10 @@ export default class WakeUpSequence {
   private bedQuaternion = new THREE.Quaternion();
   private standPosition = new THREE.Vector3();
   private standQuaternion = new THREE.Quaternion();
+  private readonly bedBox = new THREE.Box3();
+  private readonly bedSize = new THREE.Vector3();
+  private readonly sideControl = new THREE.Vector3();
+  private hasBedBox = false;
   private getUp = { progress: 0 };
   private lids = { openness: 0, blur: 0 };
   private timeline: gsap.core.Timeline | null = null;
@@ -39,6 +45,53 @@ export default class WakeUpSequence {
     const bed = house.getMarker("SPAWN_wakeup");
     bed.getWorldPosition(this.bedPosition);
     bed.getWorldQuaternion(this.bedQuaternion);
+    this.findBedBox(house);
+  }
+
+  // The bed's collider (`COL_lit*`) that holds the wake-up marker
+  private findBedBox(house: House): void {
+    const box = new THREE.Box3();
+    for (const collider of house.findByPrefix("COL_lit")) {
+      box.setFromObject(collider);
+      const inside =
+        this.bedPosition.x >= box.min.x &&
+        this.bedPosition.x <= box.max.x &&
+        this.bedPosition.z >= box.min.z &&
+        this.bedPosition.z <= box.max.z;
+      if (!inside) continue;
+      this.bedBox.copy(box);
+      this.hasBedBox = true;
+      return;
+    }
+  }
+
+  // A curve through a point beside the bed, on the long side nearest the standing pose: the view
+  // slides out sideways instead of going over the foot of the bed
+  private setSideControl(): void {
+    const box = this.bedBox;
+    const size = box.getSize(this.bedSize);
+    const clearance = this.settings.sideClearance;
+    const via = this.sideControl;
+    const stand = this.standPosition;
+    const bed = this.bedPosition;
+    if (size.x >= size.z) {
+      via.x = THREE.MathUtils.clamp(
+        (bed.x + stand.x) / 2,
+        box.min.x,
+        box.max.x
+      );
+      via.z = stand.z < bed.z ? box.min.z - clearance : box.max.z + clearance;
+    } else {
+      via.z = THREE.MathUtils.clamp(
+        (bed.z + stand.z) / 2,
+        box.min.z,
+        box.max.z
+      );
+      via.x = stand.x < bed.x ? box.min.x - clearance : box.max.x + clearance;
+    }
+    // Control point of the quadratic curve that passes through `via` halfway
+    via.x = 2 * via.x - (bed.x + stand.x) / 2;
+    via.z = 2 * via.z - (bed.z + stand.z) / 2;
   }
 
   // Must run after the player's reset, which puts the camera at the standing pose
@@ -46,6 +99,7 @@ export default class WakeUpSequence {
     const s = this.settings;
     this.standPosition.copy(this.camera.position);
     this.standQuaternion.copy(this.camera.quaternion);
+    if (this.hasBedBox) this.setSideControl();
     this.camera.position.copy(this.bedPosition);
     this.camera.position.y += s.headHeight;
     this.camera.quaternion.copy(this.bedQuaternion);
@@ -120,6 +174,19 @@ export default class WakeUpSequence {
   private applyGetUp = (): void => {
     const t = this.getUp.progress;
     this.camera.position.lerpVectors(this.bedPosition, this.standPosition, t);
+    if (this.hasBedBox) {
+      const a = (1 - t) * (1 - t);
+      const b = 2 * (1 - t) * t;
+      const c = t * t;
+      this.camera.position.x =
+        a * this.bedPosition.x +
+        b * this.sideControl.x +
+        c * this.standPosition.x;
+      this.camera.position.z =
+        a * this.bedPosition.z +
+        b * this.sideControl.z +
+        c * this.standPosition.z;
+    }
     this.camera.position.y += this.settings.headHeight * (1 - t);
     this.camera.quaternion.slerpQuaternions(
       this.bedQuaternion,
