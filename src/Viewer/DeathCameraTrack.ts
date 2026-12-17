@@ -4,10 +4,13 @@ export type Vec3 = [number, number, number];
 
 // Offsets are in her frame: x right, y up, z forward. `position` moves the
 // camera from the middle of her hands, `look` moves the aimed point from her head.
+// `follow` is how much the camera catches up with the pose given by her hands:
+// 1 glued to them, 0 frozen where it was.
 export interface CameraKey {
   time: number;
   position: Vec3;
   look: Vec3;
+  follow: number;
 }
 
 const STORAGE_KEY = "hush-death-camera-track";
@@ -20,11 +23,12 @@ export default class DeathCameraTrack {
     // view once she holds the doll. During the wind-up (hands overhead) the
     // doll looks up instead of at the back of her head.
     return [
-      { time: 0.2, position: [0, 0, 0], look: [0, 0.15, 0] },
-      { time: 0.7, position: [0, 0.2, 0], look: [0, 1.2, 0] },
-      { time: 1.35, position: [0, 0.2, 0], look: [0, 1.2, 0] },
-      { time: 1.8, position: [0, 0, 0], look: [0, 0.15, 0] },
-      { time: 4.63, position: [0, 0, 0], look: [0, 0.15, 0] },
+      { time: 0.2, position: [0, 0, 0], look: [0, 0.15, 0], follow: 1 },
+      { time: 0.7, position: [0, 0, 0], look: [0, 1, 0], follow: 1 },
+      { time: 0.8, position: [0, 0, 0], look: [0, 1, 0], follow: 0 },
+      { time: 1.45, position: [0, 0, 0], look: [0, 1, 0], follow: 0 },
+      { time: 1.8, position: [0, 0, 0], look: [0, 0.15, 0], follow: 1 },
+      { time: 4.63, position: [0, 0, 0], look: [0, 0.15, 0], follow: 1 },
     ];
   }
 
@@ -47,6 +51,17 @@ export default class DeathCameraTrack {
     this.set(a, b, u, position, look);
   }
 
+  public followAt(time: number): number {
+    const keys = this.keys;
+    if (time <= keys[0].time) return keys[0].follow;
+    const last = keys[keys.length - 1];
+    if (time >= last.time) return last.follow;
+    let i = 0;
+    while (keys[i + 1].time < time) i++;
+    const u = THREE.MathUtils.smoothstep(time, keys[i].time, keys[i + 1].time);
+    return THREE.MathUtils.lerp(keys[i].follow, keys[i + 1].follow, u);
+  }
+
   public add(time: number): CameraKey {
     const position = new THREE.Vector3();
     const look = new THREE.Vector3();
@@ -55,6 +70,7 @@ export default class DeathCameraTrack {
       time,
       position: position.toArray() as Vec3,
       look: look.toArray() as Vec3,
+      follow: this.followAt(time),
     };
     this.keys.push(key);
     this.sort();
@@ -92,7 +108,10 @@ export default class DeathCameraTrack {
           k.look.length === 3
       );
       if (!valid) return false;
-      this.keys = data as CameraKey[];
+      this.keys = (data as CameraKey[]).map((k) => ({
+        ...k,
+        follow: typeof k.follow === "number" ? k.follow : 1,
+      }));
       this.sort();
       return true;
     } catch {

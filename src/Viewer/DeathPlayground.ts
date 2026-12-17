@@ -14,6 +14,7 @@ const HIPS_BONE = "mixamorigHips";
 const CHEST_BONE = "mixamorigSpine2";
 const DOLL_EYE_HEIGHT = 1.1;
 const FRAME_RATE = 30;
+const PATH_RATE = 60;
 const EDIT_BURST = 500;
 const MAX_UNDO = 100;
 const UNDOABLE = [
@@ -65,6 +66,10 @@ class DeathPlayground {
   private duration = 1;
   private body: BodySample | null = null;
   private frameCount = 0;
+  // The camera's pose every 1/PATH_RATE s, once the keys' follow is applied
+  private pathCount = 0;
+  private pathPositions = new Float32Array(0);
+  private pathQuaternions = new Float32Array(0);
   private meshes: THREE.SkinnedMesh[] = [];
 
   private track = new DeathCameraTrack();
@@ -92,6 +97,8 @@ class DeathPlayground {
   private readonly startQuaternion = new THREE.Quaternion();
   private readonly heldPosition = new THREE.Vector3();
   private readonly heldQuaternion = new THREE.Quaternion();
+  private readonly pathPosition = new THREE.Vector3();
+  private readonly pathQuaternion = new THREE.Quaternion();
   private readonly poseScratch = new THREE.Vector3();
   private readonly poseQuaternion = new THREE.Quaternion();
   private readonly raycaster = new THREE.Raycaster();
@@ -124,6 +131,7 @@ class DeathPlayground {
     lx: 0,
     ly: 0,
     lz: 0,
+    follow: 1,
   };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -386,7 +394,7 @@ class DeathPlayground {
 
   // The doll's camera at an attack time: its own pose until the grab, then
   // eased into the held pose
-  private cameraPose(
+  private idealPose(
     time: number,
     position: THREE.Vector3,
     quaternion: THREE.Quaternion
@@ -405,6 +413,60 @@ class DeathPlayground {
     this.sample(this.body.chest, time, this.chest);
     this.sample(this.body.head, time, this.head);
     this.keepOutOfBody(position, p);
+  }
+
+  // Frame by frame, the camera moves towards the pose her hands give it by the
+  // key's follow: 1 reaches it at once, 0 stays where it was
+  private rebuildPath(): void {
+    if (!this.body) return;
+    const count = Math.ceil(this.duration * PATH_RATE) + 1;
+    if (count !== this.pathCount) {
+      this.pathCount = count;
+      this.pathPositions = new Float32Array(count * 3);
+      this.pathQuaternions = new Float32Array(count * 4);
+    }
+    const position = this.pathPosition;
+    const quaternion = this.pathQuaternion;
+    for (let i = 0; i < count; i++) {
+      const time = i / PATH_RATE;
+      this.idealPose(time, this.poseScratch, this.poseQuaternion);
+      if (i === 0) {
+        position.copy(this.poseScratch);
+        quaternion.copy(this.poseQuaternion);
+      } else {
+        const follow = this.track.followAt(time);
+        position.lerp(this.poseScratch, follow);
+        quaternion.slerp(this.poseQuaternion, follow);
+        if (time > this.params.grabTime) {
+          this.sample(this.body.hips, time, this.hips);
+          this.sample(this.body.chest, time, this.chest);
+          this.sample(this.body.head, time, this.head);
+          this.keepOutOfBody(position, this.params);
+        }
+      }
+      position.toArray(this.pathPositions, i * 3);
+      quaternion.toArray(this.pathQuaternions, i * 4);
+    }
+  }
+
+  private cameraPose(
+    time: number,
+    position: THREE.Vector3,
+    quaternion: THREE.Quaternion
+  ): void {
+    if (this.pathCount === 0) return this.idealPose(time, position, quaternion);
+    const f = Math.min(
+      Math.max(time * PATH_RATE, 0),
+      this.pathCount - 1 - 1e-6
+    );
+    const i = Math.floor(f);
+    const u = f - i;
+    position.fromArray(this.pathPositions, i * 3);
+    this.pathPosition.fromArray(this.pathPositions, i * 3 + 3);
+    position.lerp(this.pathPosition, u);
+    quaternion.fromArray(this.pathQuaternions, i * 4);
+    this.pathQuaternion.fromArray(this.pathQuaternions, i * 4 + 4);
+    quaternion.slerp(this.pathQuaternion, u);
   }
 
   private setTime(time: number): void {
@@ -502,6 +564,7 @@ class DeathPlayground {
 
   private refreshCamera(): void {
     if (!this.body) return;
+    this.rebuildPath();
     const values = new Float32Array(this.frameCount);
     const handsInView = new Uint8Array(this.frameCount);
     let seen = 0;
@@ -515,11 +578,22 @@ class DeathPlayground {
     }
     this.timeline.handsInView = handsInView;
     this.params.handsSeen = `${seen} / ${this.frameCount}`;
+    // Drawn in the lower lane of the height scale: 0.4 frozen, 0.9 glued to her hands
+    const follow = new Float32Array(this.frameCount);
+    for (let i = 0; i < this.frameCount; i++)
+      follow[i] = 0.4 + this.track.followAt(i / FRAME_RATE) * 0.5;
     const others = this.timeline.curves.filter(
-      (c) => c.label !== "camera height"
+      (c) => c.label !== "camera height" && c.label !== "follow (bottom lane)"
     );
     this.timeline.curves = [
       ...others,
+      {
+        label: "follow (bottom lane)",
+        color: "#6bd08a",
+        values: follow,
+        min: 0.4,
+        max: 1.9,
+      },
       {
         label: "camera height",
         color: "#ff7ab8",
@@ -628,6 +702,7 @@ class DeathPlayground {
     e.time = key.time;
     [e.px, e.py, e.pz] = key.position;
     [e.lx, e.ly, e.lz] = key.look;
+    e.follow = key.follow;
 
     const folder = this.pane.addFolder({ title: "Selected keyframe" });
     this.keyFolder = folder;
@@ -635,11 +710,18 @@ class DeathPlayground {
       key.time = e.time;
       key.position = [e.px, e.py, e.pz];
       key.look = [e.lx, e.ly, e.lz];
+      key.follow = e.follow;
       this.track.sort();
       this.keysChanged();
     };
     folder.addBinding(e, "time", { min: 0, max: this.duration, step: 0.01 });
     const range = { min: -1.5, max: 1.5, step: 0.01 };
+    folder.addBinding(e, "follow", {
+      min: 0,
+      max: 1,
+      step: 0.01,
+      label: "follow (1 glued to hands, 0 frozen)",
+    });
     folder.addBinding(e, "px", { ...range, label: "camera x (right)" });
     folder.addBinding(e, "py", { ...range, label: "camera y (up)" });
     folder.addBinding(e, "pz", { ...range, label: "camera z (forward)" });
