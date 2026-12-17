@@ -541,6 +541,8 @@ $font-menu: "Spectral", serif;
 }
 .sense-icon--mouth {
   mask-image: url("/images/senses/icon-mouth.svg");
+  // Centred, the wide mouth sits higher than the ear and the eye
+  mask-position: center 75%;
 }
 .sense-icon--eyes {
   mask-image: url("/images/senses/icon-eyes.svg");
