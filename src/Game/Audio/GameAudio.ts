@@ -121,10 +121,19 @@ export default class GameAudio {
     approachFadeOut: 1,
     songStopFade: 0.15,
     // The exit corridor's radio: muffled down to this cutoff from corridorRadioFarDistance, fully
-    // clear within corridorRadioNearDistance (log scale in between)
-    corridorRadioFarCutoff: 400,
+    // clear within corridorRadioNearDistance (log scale in between, eased by corridorRadioCurve:
+    // above 1 it stays muffled longer and opens up near the radio)
+    corridorRadioFarCutoff: 150,
     corridorRadioFarDistance: 16,
     corridorRadioNearDistance: 1.5,
+    corridorRadioCurve: 2,
+    // While the radio plays the anxious thoughts swell from silence to corridorThoughtsVolume at
+    // the end, along progress^corridorThoughtsCurve (high: barely there for most of it)
+    corridorThoughtsVolume: 1,
+    corridorThoughtsCurve: 3,
+    // In the exit corridor the breathing stays at the mouth's calm level, this quiet, whatever
+    // the nanny (behind the door) or the apnea do: no proximity, no panic
+    corridorBreathingVolume: 0.04,
     // Near the nanny the breathing follows the heart's proximity curve (sounds.ts sets their
     // balance); away from her it stays at the mouth's calm level, this quiet
     breathingCalmVolume: 0.04,
@@ -162,6 +171,9 @@ export default class GameAudio {
   private songAim = new THREE.Vector3();
   private tinnitus: SoundLoop;
   private crying: SoundLoop;
+  // Its own voice, played only while the corridor's radio does: a loop would run all game long
+  private corridorThoughts: THREE.Audio;
+  private corridorThoughtsLevel = 0;
   private madCrying = false;
   // Own voice instead of the shared pool, so it can be cut, looped and faded on its own
   private thoughts: THREE.Audio;
@@ -222,6 +234,7 @@ export default class GameAudio {
     this.heartbeat.setLoopEnd(this.settings.heartbeatPeriodFar);
     this.tinnitus = this.audio.createLoop("tinnitusLoop");
     this.crying = this.audio.createLoop("crying");
+    this.corridorThoughts = this.audio.createVoice();
     this.thoughts = this.audio.createVoice();
     this.approach = this.audio.createVoice();
     this.cue = this.audio.createVoice();
@@ -283,6 +296,11 @@ export default class GameAudio {
     this.corridorRadioCutoff = OPEN_CUTOFF;
     this.updateCorridorRadio();
     this.audio.playOn(this.corridorRadio, "corridorRadio");
+    this.audio.playOn(this.corridorThoughts, "anxiousThoughts", 0);
+    this.corridorThoughts.setLoop(true);
+    // No random pitch here: a swelling dread, not one more thought
+    this.corridorThoughts.setPlaybackRate(1);
+    this.corridorThoughtsLevel = 0;
     return this.audio.getDuration("corridorRadio") ?? 0;
   }
 
@@ -291,12 +309,13 @@ export default class GameAudio {
     const distance = this.player.position.distanceTo(
       this.corridorRadioPosition
     );
-    const t = THREE.MathUtils.clamp(
-      (s.corridorRadioFarDistance - distance) /
-        (s.corridorRadioFarDistance - s.corridorRadioNearDistance),
-      0,
-      1
-    );
+    const t =
+      THREE.MathUtils.clamp(
+        (s.corridorRadioFarDistance - distance) /
+          (s.corridorRadioFarDistance - s.corridorRadioNearDistance),
+        0,
+        1
+      ) ** s.corridorRadioCurve;
     const cutoff =
       s.corridorRadioFarCutoff * (OPEN_CUTOFF / s.corridorRadioFarCutoff) ** t;
     if (Math.abs(cutoff - this.corridorRadioCutoff) < 10) return;
@@ -306,6 +325,22 @@ export default class GameAudio {
       cutoff,
       this.audio.context.currentTime,
       0.05
+    );
+  }
+
+  // progress: 0 when the radio starts, 1 when it ends (and the run with it)
+  public setCorridorDread(progress: number): void {
+    if (!this.corridorThoughts.isPlaying) return;
+
+    const s = this.settings;
+    const level =
+      s.corridorThoughtsVolume * progress ** s.corridorThoughtsCurve;
+    // It creeps up slowly: no need to reschedule the gain every frame
+    if (Math.abs(level - this.corridorThoughtsLevel) < 0.005) return;
+
+    this.corridorThoughtsLevel = level;
+    this.corridorThoughts.setVolume(
+      this.audio.getVolume("anxiousThoughts") * level
     );
   }
 
@@ -564,6 +599,19 @@ export default class GameAudio {
       min: 0,
       max: 10,
     });
+    this.debugFolder.addBinding(s, "corridorRadioCurve", { min: 0.2, max: 5 });
+    this.debugFolder.addBinding(s, "corridorThoughtsVolume", {
+      min: 0,
+      max: 2,
+    });
+    this.debugFolder.addBinding(s, "corridorThoughtsCurve", {
+      min: 0.5,
+      max: 8,
+    });
+    this.debugFolder.addBinding(s, "corridorBreathingVolume", {
+      min: 0,
+      max: 1,
+    });
     this.debugFolder.addBinding(s, "songResumeFade", { min: 0, max: 5 });
     this.debugFolder.addBinding(this, "heartbeatLevel", {
       readonly: true,
@@ -708,6 +756,7 @@ export default class GameAudio {
     this.heartbeat.setLevel(0, 0.3);
     this.song?.setLevel(0, 0.3);
     this.crying.setLevel(0, 0.3);
+    this.audio.stopVoice(this.corridorThoughts, 0.3);
     this.audio.stopVoice(this.thoughts);
     this.audio.stopVoice(this.approach, 0.3);
     this.audio.stopVoice(this.cue, 0.3);
@@ -731,6 +780,7 @@ export default class GameAudio {
     this.corridor.setLevel(0, fade);
     this.tinnitus.setLevel(0, fade);
     this.crying.setLevel(0, fade);
+    this.audio.stopVoice(this.corridorThoughts, fade);
     for (const { loop } of this.markerLoops) loop.setLevel(0, fade);
     for (const { emitter } of this.markerRingers) emitter.stop();
     this.nanny?.voice.stop();
@@ -795,10 +845,17 @@ export default class GameAudio {
     if (this.senses.nannyNear) this.panicIn = this.settings.panicDuration;
     else this.panicIn = Math.max(0, this.panicIn - this.time.delta);
 
-    const panicking = this.panicIn > 0;
+    const panicking = this.panicIn > 0 && !this.inCorridor;
     const open = mouth.cover.covered ? 0 : 1;
     this.panicBreathing.setLevel(panicking ? open : 0, 0.3);
     const s = this.settings;
+    if (this.inCorridor) {
+      this.breathing.setLevel(
+        mouth.calmLevel * s.corridorBreathingVolume * open,
+        1
+      );
+      return;
+    }
     const proximity =
       mouth.enabled && !this.experience.debug.acousticsUi
         ? this.nannyProximity()
@@ -934,6 +991,7 @@ export default class GameAudio {
     this.audio.stopVoice(this.thoughts);
     this.audio.stopVoice(this.approach);
     this.crying.setLevel(0, 0);
+    this.audio.stopVoice(this.corridorThoughts);
     this.madCrying = false;
     this.panicBreathing.setLevel(0, 0);
     this.panicIn = 0;
@@ -972,6 +1030,7 @@ export default class GameAudio {
     ];
     for (const loop of loops) this.audio.releaseLoop(loop);
     this.audio.releaseVoice(this.thoughts);
+    this.audio.releaseVoice(this.corridorThoughts);
     this.audio.releaseVoice(this.approach);
     this.audio.releaseVoice(this.cue);
     this.corridorRadio.parent?.remove(this.corridorRadio);
