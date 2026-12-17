@@ -3,10 +3,12 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Pane, type FolderApi } from "tweakpane";
-import DeathCameraTrack, { type CameraKey } from "./DeathCameraTrack";
+import DeathCameraTrack, {
+  type CameraKey,
+} from "../Game/Sequences/DeathCameraTrack";
 import DeathPlayControls from "./DeathPlayControls";
 import DeathGameOver from "./DeathGameOver";
-import DeathShake from "./DeathShake";
+import DeathShake from "../Game/Sequences/DeathShake";
 import DeathTimeline, { type Clearance } from "./DeathTimeline";
 
 const MODEL = "/models/nanny.glb";

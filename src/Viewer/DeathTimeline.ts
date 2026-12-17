@@ -1,5 +1,5 @@
-import type DeathCameraTrack from "./DeathCameraTrack";
-import type { CameraKey } from "./DeathCameraTrack";
+import type DeathCameraTrack from "../Game/Sequences/DeathCameraTrack";
+import type { CameraKey } from "../Game/Sequences/DeathCameraTrack";
 
 const PAD = 14;
 const HEIGHT = 150;
