@@ -41,6 +41,7 @@ export default class Eyes extends EventEmitter<{
   public growthStage = 1;
   public nextScreamerIn = 0;
   public haunted = false;
+  public scareHold = false;
   public haunt = 0;
   public recoveryElapsed = 0;
   public preflashRemaining = 0;
@@ -145,7 +146,9 @@ export default class Eyes extends EventEmitter<{
     }
 
     // The next sequence waits until the current haunt has ended.
-    if (!this.haunted) this.updateScreamer(delta);
+    // A hold only freezes the countdown to the next sequence, never one already running.
+    const held = this.scareHold && this.screamerPhase === "idle";
+    if (!this.haunted && !held) this.updateScreamer(delta);
   }
 
   private updateScreamer(delta: number): void {
@@ -201,6 +204,7 @@ export default class Eyes extends EventEmitter<{
     this.preflashRemaining = 0;
     this.haunted = false;
     this.haunt = 0;
+    this.scareHold = false;
     this.nextScreamerIn = this.rollInterval();
   }
 }

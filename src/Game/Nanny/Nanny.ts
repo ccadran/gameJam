@@ -90,6 +90,7 @@ export default class Nanny extends EventEmitter<{
     leanSpeed: 3,
     screamMinInterval: 20,
     screamMaxInterval: 45,
+    scareGrace: 5,
   };
 
   // Debug switches to make solo playtests easier
@@ -105,6 +106,7 @@ export default class Nanny extends EventEmitter<{
   public yaw = 0;
   public state: NannyState = "patrol";
   public nextScreamIn = 0;
+  public scareGraceRemaining = 0;
   public readonly voice: SoundEmitter;
   public readonly object: THREE.Object3D;
   // Debug: she stands still, deaf and harmless, to look at the clips
@@ -278,6 +280,15 @@ export default class Nanny extends EventEmitter<{
     const scream = this.debugFolder.addFolder({ title: "Scream" });
     scream.addBinding(s, "screamMinInterval", { min: 1, max: 120 });
     scream.addBinding(s, "screamMaxInterval", { min: 1, max: 120 });
+    scream.addBinding(s, "scareGrace", {
+      label: "scare grace (s)",
+      min: 0,
+      max: 30,
+    });
+    scream.addBinding(this, "scareGraceRemaining", {
+      label: "grace left",
+      readonly: true,
+    });
     scream.addButton({ title: "Scream now" }).on("click", () => {
       if (
         this.experience.game.phase !== "playing" ||
@@ -324,6 +335,8 @@ export default class Nanny extends EventEmitter<{
 
   public reset(position = this.spawnPosition): void {
     this.voice.stop();
+    this.scareGraceRemaining = 0;
+    this.senses.eyes.scareHold = false;
     this.position.copy(position);
     this.previousPosition.copy(position);
     this.yaw = this.spawnYaw;
@@ -735,6 +748,7 @@ export default class Nanny extends EventEmitter<{
     }
     if (this.captureTime < 0 && !this.experience.debug.acousticsUi)
       this.checkPlayer(playerOnDifferentFloor);
+    this.updateScareGrace(delta);
     this.updateScream(delta, playerOnDifferentFloor);
 
     this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
@@ -1076,8 +1090,21 @@ export default class Nanny extends EventEmitter<{
     }
   }
 
+  private updateScareGrace(delta: number): void {
+    this.scareGraceRemaining =
+      this.state === "investigate"
+        ? this.settings.scareGrace
+        : Math.max(0, this.scareGraceRemaining - delta);
+    this.senses.eyes.scareHold = this.scareGraceRemaining > 0;
+  }
+
   private updateScream(delta: number, playerOnDifferentFloor: boolean): void {
-    if (this.state !== "patrol" || !this.abilities.screams) return;
+    if (
+      this.state !== "patrol" ||
+      !this.abilities.screams ||
+      this.scareGraceRemaining > 0
+    )
+      return;
 
     this.nextScreamIn = Math.max(0, this.nextScreamIn - delta);
     if (

@@ -525,6 +525,14 @@ export default class DollVision {
     return write;
   }
 
+  // One frame with the ghost trails on, so their blend shader is compiled before the first
+  // screamer, then the trails are off again
+  public warmUp(camera: THREE.Camera): void {
+    this.trailLevel = 1;
+    this.render(camera);
+    this.clearTrails();
+  }
+
   public render(camera: THREE.Camera): void {
     const { delta, elapsed } = this.experience.time;
     const renderer = this.renderer;
