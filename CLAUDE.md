@@ -125,6 +125,7 @@ Read this at the start of every session. Section 5 overrides default agent behav
 - `InputManager` (owned by `Experience`, updated first every frame) updates every `InputSource`, then merges their `raw` values: buttons are OR-ed, senses take the max, `move` and `look` each come from the source with the largest vector. It computes `justPressed` itself, so sources only report what is held.
 - A source implements `InputSource` (`raw`, `update()`, `destroy()`) and writes into its preallocated `raw` object. Adding a device means adding a source to `InputManager`, without touching gameplay.
 - `KeyboardSource` (dev) uses `KeyboardEvent.code` (physical keys, so AZERTY and QWERTY behave the same). Bindings: move = ZQSD on AZERTY (WASD on QWERTY), look = arrows, grab = E, use = F, ears / mouth / eyes = top-row 1 / 2 / 3 (on or off for now), Shift held = sneak (scales `move` to 0.5). `H` is taken by the debug panel. Held keys are cleared on window `blur`.
+- `brightness` button (`L` on a keyboard, group 2 `i` on the cabinet): while held, joystick 1 (or forward/backward keys) no longer walks, and each push up or down emits `state.brightnessStep` (±1, one frame), which `World` turns into `HouseLights.stepAmbient()`: ambient intensity in steps of 0.05, from 0 to 1.
 - Debug: an "Input" folder in the Tweakpane panel shows the live state.
 
 ### Arcade cabinet (Axis), partly integrated

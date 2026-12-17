@@ -7,6 +7,8 @@ import type { ButtonState, InputState } from "./InputState";
 import KeyboardSource from "./KeyboardSource";
 import SerialSource from "./SerialSource";
 
+const BRIGHTNESS_PUSH = 0.6;
+
 export default class InputManager {
   public readonly state: InputState = {
     move: { x: 0, y: 0 },
@@ -14,11 +16,13 @@ export default class InputManager {
     grab: { pressed: false, justPressed: false },
     use: { pressed: false, justPressed: false },
     brightness: { pressed: false, justPressed: false },
+    brightnessStep: 0,
     ears: 0,
     mouth: 0,
     eyes: 0,
   };
 
+  private stickPushed = false;
   private sources: InputSource[];
   private debugFolder: FolderApi | null = null;
 
@@ -115,6 +119,20 @@ export default class InputManager {
       ears = Math.max(ears, raw.ears);
       mouth = Math.max(mouth, raw.mouth);
       eyes = Math.max(eyes, raw.eyes);
+    }
+
+    // While brightness is held the stick tunes it instead of walking
+    this.state.brightnessStep = 0;
+    if (brightness) {
+      const pushed = Math.abs(moveY) > BRIGHTNESS_PUSH;
+      if (pushed && !this.stickPushed) {
+        this.state.brightnessStep = Math.sign(moveY);
+      }
+      this.stickPushed = pushed;
+      moveX = 0;
+      moveY = 0;
+    } else {
+      this.stickPushed = false;
     }
 
     this.state.move.x = moveX;

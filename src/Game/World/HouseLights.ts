@@ -35,7 +35,8 @@ type LampCluster = {
 };
 
 const POOL_SIZE = 16;
-const AMBIENT_LEVELS = [0.1, 0.2, 0.3];
+const AMBIENT_STEP = 0.05;
+const AMBIENT_MAX = 1;
 const CASTER_RADIUS = 1.5;
 const CLUSTER_RADIUS = 0.6;
 const TIER = 10;
@@ -100,12 +101,15 @@ export default class HouseLights {
   private markerWeights: Float32Array = new Float32Array(0);
   private unsubscribeDebugCamera: (() => void) | null = null;
 
-  // Cycled by the brightness button, so the cabinet can be tuned to its screen
-  public cycleAmbient(): void {
-    const current = this.ambientLight.intensity;
-    this.ambientLight.intensity =
-      AMBIENT_LEVELS.find((level) => level > current + 0.001) ??
-      AMBIENT_LEVELS[0];
+  // Stepped by the brightness button and the stick, so the cabinet can be tuned to its screen
+  public stepAmbient(direction: number): void {
+    const steps =
+      Math.round(this.ambientLight.intensity / AMBIENT_STEP) + direction;
+    this.ambientLight.intensity = THREE.MathUtils.clamp(
+      Math.round(steps * 100 * AMBIENT_STEP) / 100,
+      0,
+      AMBIENT_MAX
+    );
     this.debugFolder?.refresh();
   }
 
