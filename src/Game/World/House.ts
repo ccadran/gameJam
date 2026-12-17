@@ -113,7 +113,8 @@ export default class House {
   // triangles go to their own mesh, sharing the vertex data, tagged with that floor
   private splitMeshesByFloor(): void {
     const meshes: THREE.Mesh[] = [];
-    this.instance.traverse((child) => {
+    // Only what is drawn: the collision, floor and trigger helpers are read whole by `Collisions`
+    this.instance.traverseVisible((child) => {
       const mesh = child as THREE.Mesh;
       if (
         mesh.isMesh &&
