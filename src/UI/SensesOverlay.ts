@@ -50,7 +50,7 @@ const PREFLASH_EDGES = {
 const PREFLASH_ATTEMPTS = 12;
 const GHOST_ECHOES = 3;
 
-const VISIBLE_PHASES: readonly GamePhase[] = ["playing", "paused", "dying"];
+const VISIBLE_PHASES: readonly GamePhase[] = ["playing", "paused"];
 
 export default class SensesOverlay extends EventEmitter<{
   screamerEnd: void;
