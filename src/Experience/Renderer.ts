@@ -47,7 +47,7 @@ export default class Renderer {
         label: "max pixel ratio",
         min: 0.5,
         max: 2,
-        step: 0.25,
+        step: 0.05,
       })
       .on("change", () => this.experience.sizes.resize());
   }
