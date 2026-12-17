@@ -127,7 +127,7 @@ export default class GameAudio {
     corridorRadioNearDistance: 1.5,
     // Near the nanny the breathing follows the heart's proximity curve (sounds.ts sets their
     // balance); away from her it stays at the mouth's calm level, this quiet
-    breathingCalmVolume: 0.8,
+    breathingCalmVolume: 0.04,
     // Panic breathing: after the apnea runs out (gasp) and while inside the nanny's kill radius,
     // then this long before the normal breathing comes back
     panicDuration: 5,
