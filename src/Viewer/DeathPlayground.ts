@@ -765,8 +765,8 @@ class DeathPlayground {
       this.keysChanged();
     };
     folder.addBinding(e, "time", { min: 0, max: this.duration, step: 0.01 });
-    const position = { min: -4, max: 4, step: 0.01 };
-    const aim = { min: -10, max: 10, step: 0.01 };
+    const position = { min: -100, max: 100, step: 0.01 };
+    const aim = { min: -100, max: 100, step: 0.01 };
     folder.addBinding(e, "follow", {
       min: 0,
       max: 1,
