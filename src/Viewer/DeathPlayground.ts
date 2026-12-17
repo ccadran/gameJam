@@ -136,6 +136,8 @@ class DeathPlayground {
     pullDuration: 0.6,
     timeScale: 1,
     loop: false,
+    // She shakes the doll, then the death ends here: 63% of the clip
+    endTime: 2.92,
     // The camera is kept out of her body: dress (horizontal), chest and head (spheres)
     dressRadius: 0.55,
     chestRadius: 0.3,
@@ -558,7 +560,8 @@ class DeathPlayground {
 
   public togglePause(): void {
     if (!this.action) return;
-    if (this.action.time >= this.duration && this.action.paused) this.play();
+    if (this.action.time >= this.params.endTime && this.action.paused)
+      this.play();
     else this.action.paused = !this.action.paused;
   }
 
@@ -651,6 +654,20 @@ class DeathPlayground {
     this.action.timeScale = this.params.timeScale;
     this.phase = "death";
     this.params.playStatus = "caught: R restart";
+  }
+
+  // The clip is cut at `endTime`: she shakes the doll and the death is over
+  private stopAtEnd(): void {
+    const action = this.action;
+    if (!action || action.paused || !action.isRunning()) return;
+    if (action.time < this.params.endTime) return;
+    if (this.params.loop) {
+      action.time = 0;
+      return;
+    }
+    action.time = this.params.endTime;
+    action.paused = true;
+    this.mixer?.update(0);
   }
 
   private step(frames: number): void {
@@ -942,6 +959,12 @@ class DeathPlayground {
     this.pane
       .addButton({ title: "To start" })
       .on("click", () => this.setTime(0));
+    this.pane.addBinding(p, "endTime", {
+      min: 0.5,
+      max: this.duration,
+      step: 0.01,
+      label: "death ends at (s)",
+    });
     this.pane
       .addBinding(p, "loop", { label: "loop" })
       .on("change", () => this.setLoop());
@@ -1122,6 +1145,7 @@ class DeathPlayground {
     const delta = this.clock.getDelta();
     if (this.action && this.mixer) {
       this.mixer.update(delta);
+      this.stopAtEnd();
       this.params.time = this.action.time;
       this.scrub.time = this.action.time;
       this.syncingScrub = true;
