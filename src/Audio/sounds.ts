@@ -165,8 +165,8 @@ const sounds = [
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
     bus: "body",
-    // About 10 dB under the racing heartbeat at full level, see GameAudio
-    volume: 0.65,
+    // Well under the racing heartbeat at full level, see GameAudio
+    volume: 0.18,
     loop: true,
   },
   {
