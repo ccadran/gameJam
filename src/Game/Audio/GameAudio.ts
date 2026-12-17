@@ -48,7 +48,7 @@ const SONG_REAR_LEVEL = 0.5;
 const SCREAM_FAR_CUTOFF = 3800;
 const SCREAM_WALL_CUTOFF = 2800;
 const SCREAM_WALL_GAIN = 0.8;
-// The ui bus carries the ringing itself and the game's own sounds (death, victory): never dulled
+// The ui bus carries the ringing itself and the game's own sounds (death): never dulled
 // Heard through the ears: muffled when they are covered or damaged
 const WORLD_BUSES: readonly AudioBus[] = ["ambience", "sfx", "nanny", "scream"];
 // Level only: the doll's body follows the world's volume but is never muffled
@@ -482,7 +482,7 @@ export default class GameAudio {
   private onPhase(from: GamePhase, to: GamePhase): void {
     if (from === "paused") this.audio.resume();
     this.running = to === "playing" || to === "paused";
-    // Out of a run (death, title, victory) nothing reads the ears and the scream never ends: nothing may stick
+    // Out of a run (death, title) nothing reads the ears and the scream never ends: nothing may stick
     if (!this.running) {
       this.earsCovered = false;
       this.tinnitusPending = false;
@@ -501,11 +501,6 @@ export default class GameAudio {
         break;
       case "dying":
         this.silenceAll();
-        break;
-      case "victory":
-        this.audio.play("victory");
-        this.setAmbience("title");
-        this.silenceBody();
         break;
       case "paused":
         this.audio.pause();
@@ -717,7 +712,6 @@ export default class GameAudio {
     this.audio.stopVoice(this.approach, 0.3);
     this.audio.stopVoice(this.cue, 0.3);
     this.audio.stopVoice(this.corridorRadio, 0.3);
-    // A win while it rings would leave it ringing over the title
     this.tinnitus.setLevel(0, 0.3);
   }
 

@@ -167,8 +167,8 @@ export default class World {
     });
   }
 
-  // Title backdrop: the empty living room. The nanny goes back to her spawn, out of the shot
-  // (after a victory she could be anywhere); the run's reset puts the rest back before the wake-up
+  // Title backdrop: the empty living room. The nanny goes back to her spawn, out of the shot;
+  // the run's reset puts the rest back before the wake-up
   public stageTitle(): void {
     this.player.enabled = false;
     this.nanny.reset();

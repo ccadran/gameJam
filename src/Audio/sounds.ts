@@ -315,12 +315,6 @@ const sounds = [
     bus: "ui",
     volume: 1,
   },
-  {
-    name: "victory",
-    files: ["/sounds/game/victory.ogg"],
-    bus: "ui",
-    volume: 0.8,
-  },
 ] as const satisfies readonly SoundDefinition[];
 
 export type SoundName = (typeof sounds)[number]["name"];
