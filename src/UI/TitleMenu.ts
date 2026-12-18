@@ -313,13 +313,13 @@ export default class TitleMenu extends EventEmitter<{
     const timeline = gsap.timeline({ onComplete: () => this.cancelIntro() });
     timeline.to(
       this.brand,
-      { opacity: 1, duration: t.logo, ease: "power1.out" },
+      { opacity: 1, duration: t.logo, ease: "sine.inOut" },
       -origin
     );
     items.forEach((item, index) =>
       timeline.to(
         item,
-        { opacity: 1, duration: t.item, ease: "power1.out" },
+        { opacity: 1, duration: t.item, ease: "sine.inOut" },
         starts[index] - origin
       )
     );
