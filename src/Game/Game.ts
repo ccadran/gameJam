@@ -134,19 +134,19 @@ export default class Game extends EventEmitter<{
 
     const title = this.debugFolder.addFolder({ title: "Title intro" });
     const intro = this.titleMenu.introSettings;
-    title.addBinding(intro, "delay", { min: 0, max: 3, step: 0.05 });
-    title.addBinding(intro, "logo", { min: 0.1, max: 4, step: 0.05 });
+    title.addBinding(intro, "delay", { min: -3, max: 3, step: 0.05 });
+    title.addBinding(intro, "logo", { min: 0.05, max: 4, step: 0.05 });
     title.addBinding(intro, "itemsAt", {
       label: "items at",
-      min: 0,
+      min: -4,
       max: 4,
       step: 0.05,
     });
-    title.addBinding(intro, "item", { min: 0.1, max: 3, step: 0.05 });
-    title.addBinding(intro, "stagger", { min: 0, max: 1, step: 0.02 });
+    title.addBinding(intro, "item", { min: 0.05, max: 3, step: 0.05 });
+    title.addBinding(intro, "stagger", { min: -1, max: 1, step: 0.02 });
     title.addBinding(intro, "reveal", {
       label: "halo + needle",
-      min: 0,
+      min: -3,
       max: 3,
       step: 0.05,
     });

@@ -14,13 +14,15 @@ const STICK_RELEASE = 0.3;
 
 // Entrance, in seconds (tunable in the "Title intro" debug folder): after `delay` (the screen
 // itself fades in over 0.6 s) the logo fades in over `logo`, the menu items follow `itemsAt`
-// later, one every `stagger`, then the halo and the needle come in
+// later, one every `stagger`, then the halo and the needle come in `reveal` after the last item
+// is in. Everything but the durations may be negative: an earlier start, a reversed stagger, a
+// halo before the end, a delay that skips the start of the sequence
 export const INTRO_DEFAULTS = {
   delay: 0.4,
-  logo: 0.9,
-  itemsAt: 0.7,
-  item: 0.6,
-  stagger: 0.18,
+  logo: 1.3,
+  itemsAt: 0.9,
+  item: 1,
+  stagger: 0.22,
   reveal: 0.7,
 };
 
@@ -298,22 +300,38 @@ export default class TitleMenu extends EventEmitter<{
 
     const items = this.items.menu;
     const t = this.introSettings;
+    const count = items.length;
+    const itemStart = (index: number): number =>
+      t.itemsAt + (t.stagger >= 0 ? index : index - (count - 1)) * t.stagger;
+    const starts = items.map((_, index) => itemStart(index));
+    const itemsEnd = Math.max(...starts) + t.item;
+    const revealAt = itemsEnd + t.reveal;
+    // A timeline can't start before 0: everything is shifted by the earliest event
+    const origin = Math.min(0, revealAt, ...starts);
+
     gsap.set([this.brand, items], { opacity: 0 });
-    this.intro = gsap
-      .timeline({ delay: t.delay, onComplete: () => this.cancelIntro() })
-      .to(this.brand, { opacity: 1, duration: t.logo, ease: "power1.out" })
-      .to(
-        items,
-        {
-          opacity: 1,
-          duration: t.item,
-          stagger: t.stagger,
-          ease: "power1.out",
-        },
-        t.itemsAt
+    const timeline = gsap.timeline({ onComplete: () => this.cancelIntro() });
+    timeline.to(
+      this.brand,
+      { opacity: 1, duration: t.logo, ease: "power1.out" },
+      -origin
+    );
+    items.forEach((item, index) =>
+      timeline.to(
+        item,
+        { opacity: 1, duration: t.item, ease: "power1.out" },
+        starts[index] - origin
       )
-      .call(() => this.screen.classList.remove("is-intro-hold"))
-      .to({}, { duration: t.reveal });
+    );
+    timeline.call(
+      () => this.screen.classList.remove("is-intro-hold"),
+      undefined,
+      revealAt - origin
+    );
+    timeline.to({}, { duration: 0.7 }, Math.max(revealAt, itemsEnd) - origin);
+    if (t.delay >= 0) timeline.delay(t.delay);
+    else timeline.time(-t.delay);
+    this.intro = timeline;
   }
 
   private cancelIntro(): void {
