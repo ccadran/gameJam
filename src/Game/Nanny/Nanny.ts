@@ -29,6 +29,11 @@ const INVESTIGATE_APPROACH_RATE = 1.25;
 const CAPTURE_TURN_RATE = 14;
 const CAPTURE_MAX_RUN_TIME = 0.8;
 const DOOR_LANE_ARRIVAL = 0.08;
+// A door her way goes through within this many waypoints ahead is never pushed shut: she would
+// only open it again
+const DOOR_PATH_LOOKAHEAD = 3;
+// How close to a doorway's middle (m) her way must cross it to count as going through it
+const DOORWAY_RADIUS = 0.9;
 const PATROL_ORDER = [
   "entrance",
   "living",
@@ -84,6 +89,10 @@ export default class Nanny extends EventEmitter<{
     waypointJitter: 0.25,
     arriveDistance: 0.3,
     doorReach: 1,
+    // After she opens (closes) a door she won't close (open) it again before this long (s):
+    // whatever her rules say, a door can never flap. Doing the same again is fine (the players
+    // shut a door she had just opened: she opens it at once)
+    doorCooldown: 1.5,
     stuckDuration: 1.5,
     stepLength: 0.8,
     leanAngle: 25,
@@ -153,6 +162,11 @@ export default class Nanny extends EventEmitter<{
   private retriedInvestigation = false;
   private listeningAfterBlockedInvestigation = false;
   private lockedInvestigationDoor: Door | null = null;
+  private clock = 0;
+  // When she last opened or closed each door (clock time) and which of the two, by index in
+  // doors.doors
+  private doorTouchedAt: Float64Array;
+  private doorOpenedLast: Uint8Array;
   private stepDistance = 0;
   private lean = 0;
   private speed = 0;
@@ -182,6 +196,8 @@ export default class Nanny extends EventEmitter<{
     this.senses = senses;
     this.acoustics = acoustics;
 
+    this.doorTouchedAt = new Float64Array(doors.doors.length).fill(-Infinity);
+    this.doorOpenedLast = new Uint8Array(doors.doors.length);
     this.graph = new NavGraph(house, collisions, doors.doors, {
       radius: this.settings.radius,
       height: this.settings.height,
@@ -273,6 +289,7 @@ export default class Nanny extends EventEmitter<{
     movement.addBinding(s, "cornerRadius", { min: 0, max: 3 });
     movement.addBinding(s, "waypointJitter", { min: 0, max: 1 });
     movement.addBinding(s, "doorReach", { min: 0, max: 3 });
+    movement.addBinding(s, "doorCooldown", { min: 0, max: 5 });
     movement.addBinding(s, "stuckDuration", { min: 0.2, max: 5 });
     movement.addBinding(s, "stepLength", { min: 0.2, max: 2 });
     movement.addBinding(s, "leanAngle", { min: 0, max: 60 });
@@ -351,6 +368,7 @@ export default class Nanny extends EventEmitter<{
     this.stuckTime = 0;
     this.listeningAfterBlockedInvestigation = false;
     this.lockedInvestigationDoor = null;
+    this.doorTouchedAt.fill(-Infinity);
     this.listenTime = 0;
     this.captureTime = -1;
     this.pauseTime = 0;
@@ -722,6 +740,7 @@ export default class Nanny extends EventEmitter<{
   public update(): void {
     const delta = this.time.delta;
     const s = this.settings;
+    this.clock += delta;
 
     if (this.frozen) {
       this.stand();
@@ -1031,11 +1050,15 @@ export default class Nanny extends EventEmitter<{
     toward = this.target,
     requireDirectRoute = false
   ): boolean {
-    for (const door of this.doors.doors) {
-      if (!door.isOpen || door.holdOpen) continue;
+    const doors = this.doors.doors;
+    for (let i = 0; i < doors.length; i++) {
+      const door = doors[i];
+      if (!door.isOpen || door.holdOpen || !this.canTouchDoor(i, false))
+        continue;
       if (!this.isDoorWithinReach(door)) continue;
       if (door.isCrossedBy(this.position, toward)) continue;
       if (!this.crossesLeaf(door, toward)) continue;
+      if (this.isDoorOnPathAhead(door)) continue;
       // Ignore moving leaves while ruling out walls or stairs between her and the noise.
       if (
         requireDirectRoute &&
@@ -1043,9 +1066,38 @@ export default class Nanny extends EventEmitter<{
       )
         continue;
       door.close();
+      this.touchDoor(i, false);
       return true;
     }
     return false;
+  }
+
+  private canTouchDoor(index: number, opening: boolean): boolean {
+    if (this.doorOpenedLast[index] === (opening ? 1 : 0)) return true;
+    return this.clock - this.doorTouchedAt[index] >= this.settings.doorCooldown;
+  }
+
+  private touchDoor(index: number, opened: boolean): void {
+    this.doorTouchedAt[index] = this.clock;
+    this.doorOpenedLast[index] = opened ? 1 : 0;
+  }
+
+  // Her next few waypoints, not only the straight line to where she is heading (the noise she
+  // investigates may lie past the leaf while her way goes through the doorway)
+  private isDoorOnPathAhead(door: Door): boolean {
+    const waypoints = this.graph.waypoints;
+    let from = this.position;
+    let to = this.target;
+    const last = Math.min(
+      this.path.length - 1,
+      this.pathIndex + DOOR_PATH_LOOKAHEAD
+    );
+    for (let i = this.pathIndex; ; i++) {
+      if (door.isCrossedNear(from, to, DOORWAY_RADIUS)) return true;
+      if (i + 1 > last) return false;
+      from = to;
+      to = waypoints[this.path[i + 1]].position;
+    }
   }
 
   private crossesLeaf(door: Door, toward: THREE.Vector3): boolean {
@@ -1098,11 +1150,15 @@ export default class Nanny extends EventEmitter<{
 
   // Only the doorways her way goes through: a door she pushed shut beside her stays shut
   private openDoorsAhead(): void {
-    for (const door of this.doors.doors) {
-      if (door.isLocked || door.isOpen) continue;
+    const doors = this.doors.doors;
+    for (let i = 0; i < doors.length; i++) {
+      const door = doors[i];
+      if (door.isLocked || door.isOpen || !this.canTouchDoor(i, true)) continue;
       if (!this.isDoorWithinReach(door)) continue;
-      if (door.isCrossedBy(this.position, this.target))
+      if (door.isCrossedBy(this.position, this.target)) {
         door.open(this.position);
+        this.touchDoor(i, true);
+      }
     }
   }
 

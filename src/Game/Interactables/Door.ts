@@ -185,6 +185,23 @@ export default class Door extends EventEmitter<{
     return this.sideOf(a) * this.sideOf(b) < 0;
   }
 
+  // Like isCrossedBy, but only when the segment goes through the doorway plane within `radius` of
+  // the doorway's middle: the plane runs along the whole wall
+  public isCrossedNear(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    radius: number
+  ): boolean {
+    const sideA = this.sideOf(a);
+    const sideB = this.sideOf(b);
+    if (sideA * sideB >= 0) return false;
+
+    const t = sideA / (sideA - sideB);
+    const x = a.x + (b.x - a.x) * t - this.closedCenter.x;
+    const z = a.z + (b.z - a.z) * t - this.closedCenter.z;
+    return x * x + z * z <= radius * radius;
+  }
+
   private sideOf(point: THREE.Vector3): number {
     return (
       (point.x - this.closedCenter.x) * this.doorwayNormal.x +
