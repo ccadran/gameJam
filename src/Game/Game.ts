@@ -150,10 +150,15 @@ export default class Game extends EventEmitter<{
       max: 3,
       step: 0.05,
     });
-    title.addButton({ title: "replay" }).on("click", () => {
+    const replay = (): void => {
       if (this.phase !== "title" || this.leavingTitle) return;
       this.titleMenu.reset();
       this.titleMenu.enter();
+    };
+    title.addButton({ title: "replay" }).on("click", replay);
+    // A slider is only read when the sequence starts: replay on release
+    title.on("change", (event) => {
+      if (event.last) replay();
     });
 
     const death = this.debugFolder.addFolder({ title: "Death" });

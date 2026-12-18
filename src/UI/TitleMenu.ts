@@ -18,12 +18,12 @@ const STICK_RELEASE = 0.3;
 // is in. Everything but the durations may be negative: an earlier start, a reversed stagger, a
 // halo before the end, a delay that skips the start of the sequence
 export const INTRO_DEFAULTS = {
-  delay: 0.4,
-  logo: 1.3,
-  itemsAt: 0.9,
+  delay: 0.05,
+  logo: 2.85,
+  itemsAt: 0.5,
   item: 1,
-  stagger: 0.22,
-  reveal: 0.7,
+  stagger: 0.16,
+  reveal: -0.85,
 };
 
 // The needle left of the selected item. Sizes in vw like the rest of the title; `gap` is the
