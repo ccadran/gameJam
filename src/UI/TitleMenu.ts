@@ -1,4 +1,5 @@
 import Experience from "../Experience/Experience";
+import gsap from "gsap";
 import type { InputState } from "../Input/InputState";
 import EventEmitter from "../Utils/EventEmitter";
 import NoiseDissolve from "./NoiseDissolve";
@@ -10,6 +11,20 @@ type TitleView = "menu" | "credits" | "quit";
 // A stick tilted past PRESS moves the selection once; it must come back under RELEASE first
 const STICK_PRESS = 0.5;
 const STICK_RELEASE = 0.3;
+
+// Entrance, in seconds (tunable in the "Title intro" debug folder): after `delay` (the screen
+// itself fades in over 0.6 s) the logo fades in over `logo`, the menu items follow `itemsAt`
+// later, one every `stagger`, then the halo and the needle come in `reveal` after the last item
+// is in. Everything but the durations may be negative: an earlier start, a reversed stagger, a
+// halo before the end, a delay that skips the start of the sequence
+export const INTRO_DEFAULTS = {
+  delay: 0.05,
+  logo: 2.85,
+  itemsAt: 0.5,
+  item: 1,
+  stagger: 0.16,
+  reveal: -0.85,
+};
 
 // The needle left of the selected item. Sizes in vw like the rest of the title; `gap` is the
 // space before the first letter, `middle` the height of its point in the text box, from its top
@@ -59,6 +74,10 @@ export default class TitleMenu extends EventEmitter<{
   private markerDirty = true;
   private markerY: number | null = null;
   private tipAnimation: Animation | null = null;
+  private brand: HTMLElement;
+  public introSettings = { ...INTRO_DEFAULTS };
+  private intro: gsap.core.Timeline | null = null;
+  private entering = false;
 
   constructor() {
     super();
@@ -68,6 +87,7 @@ export default class TitleMenu extends EventEmitter<{
 
     this.panel = panel;
     this.views = this.query(".title-views");
+    this.brand = this.query(".title-brand");
     const screen = panel.closest<HTMLElement>(".screen");
     if (!screen) throw new Error("Title menu: no .screen around #title-panel");
     this.screen = screen;
@@ -131,6 +151,7 @@ export default class TitleMenu extends EventEmitter<{
   };
 
   public reset(): void {
+    this.cancelIntro();
     this.noise.show();
     this.haloFade?.cancel();
     this.haloFade = null;
@@ -143,6 +164,11 @@ export default class TitleMenu extends EventEmitter<{
   // Returns the action the players confirmed this frame, if any
   public update(): TitleAction | null {
     if (this.markerDirty) this.placeMarker();
+    if (this.entering) {
+      this.clicked = false;
+      this.stickArmed = false;
+      return null;
+    }
 
     const confirm =
       this.input.grab.justPressed || this.input.use.justPressed || this.clicked;
@@ -309,6 +335,57 @@ export default class TitleMenu extends EventEmitter<{
     this.panel.classList.toggle("is-quit", view === "quit");
   }
 
+  // The menu ignores the players until the entrance ends. Opacity only; the halo and the needle
+  // stay hidden (.is-intro-hold) until the items are in
+  public enter(): void {
+    this.cancelIntro();
+    this.entering = true;
+    this.screen.classList.add("is-entering", "is-intro-hold");
+
+    const items = this.items.menu;
+    const t = this.introSettings;
+    const count = items.length;
+    const itemStart = (index: number): number =>
+      t.itemsAt + (t.stagger >= 0 ? index : index - (count - 1)) * t.stagger;
+    const starts = items.map((_, index) => itemStart(index));
+    const itemsEnd = Math.max(...starts) + t.item;
+    const revealAt = itemsEnd + t.reveal;
+    // A timeline can't start before 0: everything is shifted by the earliest event
+    const origin = Math.min(0, revealAt, ...starts);
+
+    gsap.set([this.brand, items], { opacity: 0 });
+    const timeline = gsap.timeline({ onComplete: () => this.cancelIntro() });
+    timeline.to(
+      this.brand,
+      { opacity: 1, duration: t.logo, ease: "sine.inOut" },
+      -origin
+    );
+    items.forEach((item, index) =>
+      timeline.to(
+        item,
+        { opacity: 1, duration: t.item, ease: "sine.inOut" },
+        starts[index] - origin
+      )
+    );
+    timeline.call(
+      () => this.screen.classList.remove("is-intro-hold"),
+      undefined,
+      revealAt - origin
+    );
+    timeline.to({}, { duration: 0.7 }, Math.max(revealAt, itemsEnd) - origin);
+    if (t.delay >= 0) timeline.delay(t.delay);
+    else timeline.time(-t.delay);
+    this.intro = timeline;
+  }
+
+  private cancelIntro(): void {
+    this.intro?.kill();
+    this.intro = null;
+    gsap.set([this.brand, this.items.menu], { clearProps: "opacity" });
+    this.entering = false;
+    this.screen.classList.remove("is-entering", "is-intro-hold");
+  }
+
   // Play: the logo and the menu dissolve, the grain fades (.is-leaving) at the same pace
   public dissolve(duration: number): void {
     this.screen.style.setProperty("--title-leave", `${duration}s`);
@@ -318,6 +395,7 @@ export default class TitleMenu extends EventEmitter<{
   }
 
   public destroy(): void {
+    this.cancelIntro();
     this.noise.destroy();
     this.tipAnimation?.cancel();
     this.haloFade?.cancel();

@@ -168,6 +168,35 @@ export default class Game extends EventEmitter<{
     wakeUp.addBinding(w, "doorDuration", { min: 0.1, max: 4 });
     wakeUp.addBinding(w, "getUpDuration", { min: 0.1, max: 4 });
 
+    const title = this.debugFolder.addFolder({ title: "Title intro" });
+    const intro = this.titleMenu.introSettings;
+    title.addBinding(intro, "delay", { min: -3, max: 3, step: 0.05 });
+    title.addBinding(intro, "logo", { min: 0.05, max: 4, step: 0.05 });
+    title.addBinding(intro, "itemsAt", {
+      label: "items at",
+      min: -4,
+      max: 4,
+      step: 0.05,
+    });
+    title.addBinding(intro, "item", { min: 0.05, max: 3, step: 0.05 });
+    title.addBinding(intro, "stagger", { min: -1, max: 1, step: 0.02 });
+    title.addBinding(intro, "reveal", {
+      label: "halo + needle",
+      min: -3,
+      max: 3,
+      step: 0.05,
+    });
+    const replay = (): void => {
+      if (this.phase !== "title" || this.leavingTitle) return;
+      this.titleMenu.reset();
+      this.titleMenu.enter();
+    };
+    title.addButton({ title: "replay" }).on("click", replay);
+    // A slider is only read when the sequence starts: replay on release
+    title.on("change", (event) => {
+      if (event.last) replay();
+    });
+
     const death = this.debugFolder.addFolder({ title: "Death" });
     const d = this.death.settings;
     death.addBinding(d, "duration", { min: 0.1, max: 4 });
@@ -193,6 +222,7 @@ export default class Game extends EventEmitter<{
     this.world?.stageTitle();
     this.titleMenu.reset();
     this.screens.show("title");
+    this.titleMenu.enter();
     this.screens.fade(0, TITLE_FADE_IN);
     this.setPhase("title");
   }
