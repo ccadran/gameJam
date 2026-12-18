@@ -1,6 +1,6 @@
 import gsap from "gsap";
 
-export type ScreenName = "title" | "victory";
+export type ScreenName = "title";
 
 export default class Screens {
   private veil: HTMLElement;
@@ -11,7 +11,6 @@ export default class Screens {
     this.veil = this.getElement("veil");
     this.screens = {
       title: this.getElement("screen-title"),
-      victory: this.getElement("screen-victory"),
     };
   }
 

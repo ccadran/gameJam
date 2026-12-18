@@ -20,11 +20,12 @@ export default class Eyes extends EventEmitter<{
   public intervalJitter = 0.3;
   public readonly preflashTiming = {
     enabled: true,
-    duration: 0.71,
-    betweenMin: 0.47,
-    betweenMax: 0.62,
-    beforeMin: 0.53,
-    beforeMax: 0.65,
+    count: 3,
+    duration: 1.1,
+    betweenMin: 0.7,
+    betweenMax: 0.9,
+    beforeMin: 1,
+    beforeMax: 1.25,
   };
   // A screamer seen with open eyes haunts the doll with the thought for `hauntDuration` seconds
   // (`haunt` rises 0 → 1; about the flash minus the fade out of the thoughts sound, which ends with it), adding `hauntPenalty` to the madness along the way: covering the eyes
@@ -33,6 +34,9 @@ export default class Eyes extends EventEmitter<{
   public hauntPenalty = 0.3;
 
   public enabled = true;
+  // The exit corridor: no more screamers or haunting thoughts, the madness fades away
+  public calm = false;
+  public calmFade = 1.5;
   public madness = 0;
   public mad = false;
   public runTime = 0;
@@ -40,11 +44,13 @@ export default class Eyes extends EventEmitter<{
   public growthStage = 1;
   public nextScreamerIn = 0;
   public haunted = false;
+  public scareHold = false;
   public haunt = 0;
   public recoveryElapsed = 0;
   public preflashRemaining = 0;
   private recoveryStart = 0;
-  private screamerPhase: "idle" | "secondPreflash" | "mainFlash" = "idle";
+  private screamerPhase: "idle" | "preflash" | "mainFlash" = "idle";
+  private preflashesShown = 0;
 
   constructor() {
     super();
@@ -54,21 +60,32 @@ export default class Eyes extends EventEmitter<{
   public triggerScreamer(): void {
     if (
       !this.enabled ||
+      this.calm ||
       this.mad ||
       this.haunted ||
       this.screamerPhase !== "idle"
     )
       return;
 
-    const timing = this.preflashTiming;
-    if (timing.enabled) {
-      this.screamerPhase = "secondPreflash";
-      this.showPreflash(
-        MathUtils.randFloat(timing.betweenMin, timing.betweenMax)
-      );
+    if (this.preflashTiming.enabled) {
+      this.screamerPhase = "preflash";
+      this.preflashesShown = 0;
+      this.showNextPreflash();
     } else {
       this.showScreamer();
     }
+  }
+
+  private showNextPreflash(): void {
+    const timing = this.preflashTiming;
+    this.preflashesShown++;
+    const last = this.preflashesShown >= timing.count;
+    if (last) this.screamerPhase = "mainFlash";
+    this.showPreflash(
+      last
+        ? MathUtils.randFloat(timing.beforeMin, timing.beforeMax)
+        : MathUtils.randFloat(timing.betweenMin, timing.betweenMax)
+    );
   }
 
   private showPreflash(gap: number): void {
@@ -104,6 +121,14 @@ export default class Eyes extends EventEmitter<{
       return;
     }
     if (this.mad) return;
+    if (this.calm) {
+      this.madness = Math.max(0, this.madness - delta / this.calmFade);
+      this.haunted = false;
+      this.haunt = 0;
+      this.screamerPhase = "idle";
+      this.preflashRemaining = 0;
+      return;
+    }
 
     this.runTime += delta;
 
@@ -133,7 +158,9 @@ export default class Eyes extends EventEmitter<{
     }
 
     // The next sequence waits until the current haunt has ended.
-    if (!this.haunted) this.updateScreamer(delta);
+    // A hold only freezes the countdown to the next sequence, never one already running.
+    const held = this.scareHold && this.screamerPhase === "idle";
+    if (!this.haunted && !held) this.updateScreamer(delta);
   }
 
   private updateScreamer(delta: number): void {
@@ -141,14 +168,13 @@ export default class Eyes extends EventEmitter<{
     this.nextScreamerIn -= delta;
     if (this.nextScreamerIn > 0) return;
 
-    const timing = this.preflashTiming;
     if (this.screamerPhase === "idle") {
       this.triggerScreamer();
-    } else if (this.screamerPhase === "secondPreflash" && timing.enabled) {
-      this.screamerPhase = "mainFlash";
-      this.showPreflash(
-        MathUtils.randFloat(timing.beforeMin, timing.beforeMax)
-      );
+    } else if (
+      this.screamerPhase === "preflash" &&
+      this.preflashTiming.enabled
+    ) {
+      this.showNextPreflash();
     } else {
       this.showScreamer();
     }
@@ -184,12 +210,14 @@ export default class Eyes extends EventEmitter<{
     this.recoveryStart = 0;
     this.madness = 0;
     this.mad = false;
+    this.calm = false;
     this.runTime = 0;
     this.growthStage = 1;
     this.screamerPhase = "idle";
     this.preflashRemaining = 0;
     this.haunted = false;
     this.haunt = 0;
+    this.scareHold = false;
     this.nextScreamerIn = this.rollInterval();
   }
 }

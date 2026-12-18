@@ -3,37 +3,47 @@ import gsap from "gsap";
 import type { FolderApi } from "tweakpane";
 import Experience from "../Experience/Experience";
 import type AudioManager from "../Audio/AudioManager";
-import type { InputState } from "../Input/InputState";
+import type Renderer from "../Experience/Renderer";
 import EventEmitter from "../Utils/EventEmitter";
 import Eyelids from "../UI/Eyelids";
+import LoadingScreen from "../UI/LoadingScreen";
 import ObjectiveBanner from "../UI/ObjectiveBanner";
 import Screens from "../UI/Screens";
 import TitleMenu from "../UI/TitleMenu";
+import preloadPage from "../UI/preloadPage";
 import World from "./World/World";
 import WakeUpSequence from "./Sequences/WakeUpSequence";
 import DeathSequence from "./Sequences/DeathSequence";
+import CaptureSequence from "./Sequences/CaptureSequence";
+import type Time from "../Utils/Time";
 
 export type GamePhase =
-  "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying" | "victory";
+  "loading" | "title" | "wakeUp" | "playing" | "paused" | "dying";
 
-export type DeathCause = "caught" | "madness";
+export type DeathCause = "caught" | "madness" | "corridor";
 
 const TITLE_FADE_IN = 2;
 const TITLE_FADE_OUT = 1.4;
+// How much of the loading thread each step draws: the files, then the warm-up
+const LOADED_FILES = 0.8;
+const BUILT_WORLD = 0.85;
+const PRELOADED_PAGE = 0.9;
 
 export default class Game extends EventEmitter<{
   phase: { from: GamePhase; to: GamePhase };
   death: { cause: DeathCause };
-  victory: void;
 }> {
   public phase: GamePhase = "loading";
 
-  private input: InputState;
   private audio: AudioManager;
+  private renderer: Renderer;
+  private loading = new LoadingScreen();
   private screens = new Screens();
   private world: World | null = null;
   private wakeUp: WakeUpSequence | null = null;
   private death: DeathSequence | null = null;
+  private capture: CaptureSequence | null = null;
+  private time: Time;
   private leavingTitle = false;
   private objective: ObjectiveBanner;
   // Only the run started from the title shows the objective, not the retries after a death
@@ -43,6 +53,7 @@ export default class Game extends EventEmitter<{
   // confirm the selected title menu item
   private skipTitleInput = false;
   private unsubscribeReady: () => void;
+  private unsubscribeProgress: () => void;
   private unsubscribeMenuSelect: () => void;
   private unsubscribeMenuNavigate: () => void;
   private debugFolder: FolderApi | null = null;
@@ -51,8 +62,9 @@ export default class Game extends EventEmitter<{
   constructor() {
     super();
     const experience = new Experience();
-    this.input = experience.input.state;
+    this.time = experience.time;
     this.audio = experience.audio;
+    this.renderer = experience.renderer;
     this.titleMenu = new TitleMenu();
     this.objective = new ObjectiveBanner();
     this.unsubscribeMenuSelect = this.titleMenu.on("selected", () =>
@@ -64,23 +76,48 @@ export default class Game extends EventEmitter<{
     this.screens.setVeil(1);
     this.setExitOverlay();
 
+    this.unsubscribeProgress = experience.resources.on("progress", (share) =>
+      this.loading.setProgress(share * LOADED_FILES)
+    );
     this.unsubscribeReady = experience.resources.on("ready", () => {
-      const world = new World();
-      this.world = world;
-      const wakeUpMarker = world.house.getMarker("SPAWN_wakeup");
-      const wakeUpDoor: unknown = wakeUpMarker.userData.door;
-      this.wakeUp = new WakeUpSequence(
-        world.house,
-        world.doors.get(
-          typeof wakeUpDoor === "string" ? wakeUpDoor : "bedroom"
-        ),
-        this.screens,
-        new Eyelids()
-      );
-      this.death = new DeathSequence(this.screens);
-      this.setDebug();
-      this.showTitle();
+      void this.prepare();
     });
+  }
+
+  // Once the files are in: build the world and warm everything up behind the loading screen,
+  // so the title and the first run don't hitch, then fade the loader out into the title. A
+  // failed warm-up step still ends on the title rather than on the loader
+  private async prepare(): Promise<void> {
+    this.renderer.enabled = false;
+    // Building the world blocks for a moment: let a frame of the loader paint first
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => setTimeout(resolve))
+    );
+    const world = new World();
+    this.world = world;
+    const wakeUpMarker = world.house.getMarker("SPAWN_wakeup");
+    const wakeUpDoor: unknown = wakeUpMarker.userData.door;
+    this.wakeUp = new WakeUpSequence(
+      world.house,
+      world.doors.get(typeof wakeUpDoor === "string" ? wakeUpDoor : "bedroom"),
+      this.screens,
+      new Eyelids()
+    );
+    this.death = new DeathSequence(this.screens);
+    this.capture = new CaptureSequence(world.nanny, world.player, this.screens);
+    this.setDebug();
+    try {
+      this.loading.setProgress(BUILT_WORLD);
+      await preloadPage();
+      this.loading.setProgress(PRELOADED_PAGE);
+      world.stageTitle();
+      await this.renderer.warmUp();
+    } catch (error) {
+      console.error("Warm-up failed", error);
+    }
+    this.renderer.enabled = true;
+    await this.loading.finish();
+    this.showTitle();
   }
 
   private setExitOverlay(): void {
@@ -109,7 +146,7 @@ export default class Game extends EventEmitter<{
 
   private setDebug(): void {
     const ui = new Experience().debug.ui;
-    if (!ui || !this.wakeUp || !this.death) return;
+    if (!ui || !this.wakeUp || !this.death || !this.capture) return;
 
     this.debugFolder = ui.addFolder({ title: "Game", expanded: false });
     this.debugFolder.addBinding(this, "phase", { readonly: true });
@@ -119,7 +156,6 @@ export default class Game extends EventEmitter<{
     this.debugFolder
       .addButton({ title: "kill (madness)" })
       .on("click", () => this.kill("madness"));
-    this.debugFolder.addButton({ title: "win" }).on("click", () => this.win());
 
     const wakeUp = this.debugFolder.addFolder({ title: "Wake-up" });
     const w = this.wakeUp.settings;
@@ -132,6 +168,35 @@ export default class Game extends EventEmitter<{
     wakeUp.addBinding(w, "doorDuration", { min: 0.1, max: 4 });
     wakeUp.addBinding(w, "getUpDuration", { min: 0.1, max: 4 });
 
+    const title = this.debugFolder.addFolder({ title: "Title intro" });
+    const intro = this.titleMenu.introSettings;
+    title.addBinding(intro, "delay", { min: -3, max: 3, step: 0.05 });
+    title.addBinding(intro, "logo", { min: 0.05, max: 4, step: 0.05 });
+    title.addBinding(intro, "itemsAt", {
+      label: "items at",
+      min: -4,
+      max: 4,
+      step: 0.05,
+    });
+    title.addBinding(intro, "item", { min: 0.05, max: 3, step: 0.05 });
+    title.addBinding(intro, "stagger", { min: -1, max: 1, step: 0.02 });
+    title.addBinding(intro, "reveal", {
+      label: "halo + needle",
+      min: -3,
+      max: 3,
+      step: 0.05,
+    });
+    const replay = (): void => {
+      if (this.phase !== "title" || this.leavingTitle) return;
+      this.titleMenu.reset();
+      this.titleMenu.enter();
+    };
+    title.addButton({ title: "replay" }).on("click", replay);
+    // A slider is only read when the sequence starts: replay on release
+    title.on("change", (event) => {
+      if (event.last) replay();
+    });
+
     const death = this.debugFolder.addFolder({ title: "Death" });
     const d = this.death.settings;
     death.addBinding(d, "duration", { min: 0.1, max: 4 });
@@ -139,6 +204,10 @@ export default class Game extends EventEmitter<{
     death.addBinding(d, "pitch", { min: -90, max: 90 });
     death.addBinding(d, "roll", { min: -90, max: 90 });
     death.addBinding(d, "fadeOut", { min: 0.1, max: 4 });
+
+    this.capture.setDebug(
+      this.debugFolder.addFolder({ title: "Death by the nanny" })
+    );
   }
 
   private setPhase(phase: GamePhase): void {
@@ -153,6 +222,7 @@ export default class Game extends EventEmitter<{
     this.world?.stageTitle();
     this.titleMenu.reset();
     this.screens.show("title");
+    this.titleMenu.enter();
     this.screens.fade(0, TITLE_FADE_IN);
     this.setPhase("title");
   }
@@ -171,14 +241,17 @@ export default class Game extends EventEmitter<{
   }
 
   private playWakeUp(): void {
-    if (!this.world || !this.wakeUp) return;
+    const { world, wakeUp } = this;
+    if (!world || !wakeUp) return;
 
     this.leavingTitle = false;
     this.reset();
-    this.world.player.enabled = false;
+    world.player.enabled = false;
     this.setPhase("wakeUp");
-    this.wakeUp.play(() => {
-      if (this.world) this.world.player.enabled = true;
+    wakeUp.play(() => {
+      const { player } = world;
+      player.setPose(player.position.add(wakeUp.arrivalShift), player.yaw);
+      player.enabled = true;
       this.setPhase("playing");
       if (this.objectivePending) {
         this.objectivePending = false;
@@ -196,17 +269,11 @@ export default class Game extends EventEmitter<{
 
     // Stay in the dark until the capture sound is over, so it is heard alone
     const hold = this.audio.getDuration("capture") ?? 0;
-    this.death.play(() => this.playWakeUp(), hold);
-  }
-
-  public win(): void {
-    if (this.phase !== "playing" || !this.world) return;
-
-    this.world.player.enabled = false;
-    this.setPhase("victory");
-    this.trigger("victory");
-    this.screens.fade(1, 0.6);
-    this.screens.show("victory");
+    if (cause === "caught" && this.capture) {
+      this.capture.play(() => this.playWakeUp(), hold);
+    } else {
+      this.death.play(() => this.playWakeUp(), hold);
+    }
   }
 
   public pause(): void {
@@ -221,11 +288,8 @@ export default class Game extends EventEmitter<{
     this.setPhase("playing");
   }
 
-  private anyButtonPressed(): boolean {
-    return this.input.grab.justPressed || this.input.use.justPressed;
-  }
-
   public reset(): void {
+    this.capture?.stop();
     this.objective.hide();
     this.world?.reset();
   }
@@ -240,21 +304,25 @@ export default class Game extends EventEmitter<{
           this.startRun();
         }
         break;
-      case "victory":
-        if (this.anyButtonPressed()) this.showTitle();
-        break;
       case "playing":
         this.world?.update();
         break;
+      case "dying":
+        this.capture?.update(this.time.delta);
+        break;
     }
+    this.world?.updateView();
   }
 
   public destroy(): void {
     this.unsubscribeReady();
+    this.unsubscribeProgress();
+    this.loading.destroy();
     Axis.removeEventListener("exit:attempted", this.onExitAttempted);
     Axis.removeEventListener("exit:canceled", this.onExitCanceled);
     this.wakeUp?.stop();
     this.death?.stop();
+    this.capture?.stop();
     this.screens.destroy();
     this.unsubscribeMenuSelect();
     this.unsubscribeMenuNavigate();

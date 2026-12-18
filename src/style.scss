@@ -17,6 +17,7 @@ body {
   width: 100vw;
   overflow: hidden;
 }
+#game-viewport,
 #canvas-3d {
   width: 100%;
   height: 100%;
@@ -35,6 +36,62 @@ body {
 }
 #veil {
   background: #000;
+}
+#loader {
+  position: fixed;
+  inset: 0;
+  // Above everything, the overlays it hides while they are painted once (is-preloading below)
+  z-index: 10;
+  background: #000;
+  pointer-events: none;
+  &.is-done {
+    display: none;
+  }
+}
+// preloadPage paints every overlay once, under the black loader, so their first real
+// appearance doesn't have to rasterize them on the fly
+html.is-preloading {
+  #senses-overlay,
+  #objective,
+  .screen {
+    &,
+    *,
+    *::before,
+    *::after {
+      opacity: 1 !important;
+      visibility: visible !important;
+      transform: none !important;
+      translate: none !important;
+      transition: none !important;
+    }
+  }
+  .eye-wrap[hidden] {
+    display: block !important;
+  }
+}
+.loader__art {
+  position: absolute;
+  right: 4vw;
+  bottom: 6vh;
+  width: 11vw;
+  aspect-ratio: 911 / 872;
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+// The mask's stroke covers the drawn line with its hand-made wobble; LoadingScreen moves the
+// dash offset from 1.05 (nothing: the dash and its round cap sit before the start) to 0 (the
+// whole thread). The gap is longer than the path so the next dash never shows
+.loader__reveal {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 34;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.05;
 }
 // Black everywhere except inside one soft ellipse, the gap between the lids.
 // The shape lives here (could become a mask image) and Eyelids only sizes it
@@ -62,13 +119,6 @@ body {
     opacity: 1;
     visibility: visible;
   }
-}
-.screen__text {
-  font-size: 3rem;
-}
-.screen__hint {
-  font-size: 1.4rem;
-  opacity: 0.6;
 }
 $title-ink-dim: #b9ae9b;
 $menu-ink: #d0c4b2;
@@ -110,6 +160,28 @@ $font-menu: "Spectral", serif;
   pointer-events: none;
   will-change: transform;
   animation: title-grain 0.4s steps(1) infinite;
+}
+.screen--title.is-entering .title-menu__item {
+  pointer-events: none;
+}
+// Entrance: the halo and the needle wait for the items (is-intro-hold); the halo's own
+// transition and the marker's one bring them in once released
+.screen--title.is-intro-hold {
+  .title-menu__item.is-selected {
+    color: #fff;
+  }
+  .title-menu__item::before {
+    opacity: 0;
+    animation: none;
+  }
+  // Hidden at once: the fade-out of its transition would show the needle at the very start
+  .title-marker {
+    opacity: 0;
+    transition: none !important;
+  }
+}
+.title-marker {
+  transition: opacity 0.7s ease-out;
 }
 .screen--title.is-leaving {
   &::after {
@@ -186,50 +258,36 @@ $font-menu: "Spectral", serif;
   cursor: pointer;
   isolation: isolate;
   transition: color 0.3s ease-out;
-  // Selected: the text turns the logo's red over a dark red halo stretched sideways (a
-  // radial gradient), its edges melting away through a radial mask so no rectangle ever
-  // shows; the halo breathes slowly once it is in. The mark beside it is shared by the items
-  // (.title-marker). Opacity / transform only, so nothing is repainted while it runs
-  &::before {
-    content: "";
-    position: absolute;
-    pointer-events: none;
-    opacity: 0;
-    inset: -1.4vw -5vw -1.4vw -0.5vw;
-    z-index: -1;
-    background: radial-gradient(
-      ellipse 55% 50% at 32% 50%,
-      rgba(#5e1510, 0.75) 0%,
-      rgba(#46100c, 0.5) 40%,
-      rgba(#2a0907, 0.2) 70%,
-      transparent 100%
-    );
-    mask-image: radial-gradient(
-      ellipse 50% 46% at 34% 50%,
-      #000 25%,
-      rgba(0, 0, 0, 0.55) 55%,
-      transparent 100%
-    );
-    transform: scaleX(0.85);
-    transform-origin: 20% 50%;
-    // Cut at once on deselect: a fade-out would start from the base opacity, not from where
-    // the pulse was, and flash back up before fading
-    transition: none;
-  }
   &.is-selected {
     color: $menu-ink-selected;
-    &::before {
-      opacity: 1;
-      transform: none;
-    }
-    // Starts once the 300 ms fade-in is over; it begins and ends at full opacity, so the
-    // hand-over is seamless
-    &::before {
-      transition:
-        opacity 0.3s ease-out,
-        transform 0.3s ease-out;
-      animation: menu-halo-pulse 3.4s ease-in-out 0.3s infinite;
-    }
+  }
+}
+// The selected item's halo: a dark red glow stretched sideways (a prerendered falloff that
+// fades to zero inside its box, so no rectangle shows), placed over the selected item by
+// TitleMenu. It lives beside the panel, not in it: the noise dissolve is a binary mask and cut
+// the soft glow into hard-edged patches, so on Play TitleMenu fades it on its own over the
+// same time. A prerendered image with a dithered alpha, because a CSS gradient of a dark colour
+// at low alpha is quantised into visible ovals. It breathes slowly once it is in. Opacity /
+// transform only, so nothing is repainted while it runs
+.title-halo {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  background: url("/images/ui/menu-halo.webp") 0 0 / 100% 100% no-repeat;
+  transform: scaleX(0.85);
+  transform-origin: 20% 50%;
+  // Cut at once on deselect: a fade-out would start from the base opacity, not from where
+  // the pulse was, and flash back up before fading
+  transition: none;
+  // The pulse starts once the 300 ms fade-in is over; it begins and ends at full opacity, so
+  // the hand-over is seamless
+  &.is-on {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.3s ease-out,
+      transform 0.3s ease-out;
+    animation: menu-halo-pulse 3.4s ease-in-out 0.3s infinite;
   }
 }
 // The selected item's mark (a needle, see TitleMenu), placed
@@ -253,7 +311,9 @@ $font-menu: "Spectral", serif;
   }
 }
 .title-views.is-placed .title-marker {
-  transition: translate 0.45s cubic-bezier(0.34, 1.3, 0.5, 1);
+  transition:
+    translate 0.45s cubic-bezier(0.34, 1.3, 0.5, 1),
+    opacity 0.7s ease-out;
 }
 @keyframes menu-halo-pulse {
   0%,
@@ -463,6 +523,7 @@ $font-menu: "Spectral", serif;
   left: 50%;
   bottom: 24px;
   display: flex;
+  align-items: center;
   gap: 24px;
   transform: translateX(-50%);
 }
@@ -480,12 +541,15 @@ $font-menu: "Spectral", serif;
   }
 }
 .sense-icon--ears {
+  width: 50px;
   mask-image: url("/images/senses/icon-ears.svg");
 }
 .sense-icon--mouth {
+  height: 32px;
   mask-image: url("/images/senses/icon-mouth.svg");
 }
 .sense-icon--eyes {
+  height: 37px;
   mask-image: url("/images/senses/icon-eyes.svg");
 }
 .sense-icon__fill {

@@ -4,6 +4,7 @@ import {
   FullScreenQuad,
   type Pass,
 } from "three/examples/jsm/postprocessing/Pass.js";
+import GameOverPass from "./GameOverPass";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import Experience from "./Experience";
 import ScreamerLayer from "./ScreamerLayer";
@@ -246,7 +247,7 @@ export default class DollVision {
   // final pass then reads directly (no copy, unlike three.js' AfterimagePass)
   private trailTargets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
   private trailHistory = 0;
-  private eyes: ShaderPass;
+  public eyes: ShaderPass;
   private trailMaterial: THREE.ShaderMaterial;
   private trailQuad: FullScreenQuad;
   private trailsOn = false;
@@ -254,6 +255,7 @@ export default class DollVision {
   private finalMaterial: THREE.RawShaderMaterial;
   private finalQuad: FullScreenQuad;
   public readonly screamer: ScreamerLayer;
+  public readonly gameOver = new GameOverPass();
   private debugFolder: FolderApi | null = null;
 
   public enabled = true;
@@ -263,6 +265,9 @@ export default class DollVision {
   // trails last as long whatever the framerate
   public trailLevel = 0;
   public trailSettings = { enabled: false, maxDamp: 0.993, curve: 0.35 };
+  // Scripted trails (the exit corridor): shown even while trailSettings.enabled is off, and they
+  // leave the glass eyes alone, unlike trailLevel
+  public forcedTrailLevel = 0;
   public edgeIntensity = 1.2;
   // Debug only: forces the level over whatever gameplay sets, to test the trails at will
   private trailOverride = { enabled: false, level: 0.5 };
@@ -381,6 +386,7 @@ export default class DollVision {
     this.debugFolder = folder;
     folder.addBinding(this, "enabled");
     this.screamer.setDebug(folder);
+    this.gameOver.setDebug(folder);
 
     // ShaderPass clones the uniforms it is given: bind its own copies
     const u = this.eyes.uniforms;
@@ -460,19 +466,25 @@ export default class DollVision {
     this.trailFresh = true;
     this.eyes.uniforms.uAspect.value = width / height;
     this.screamer.resize(w, h);
+    this.gameOver.setSize(w, h);
   }
 
   public clearTrails(): void {
     this.trailLevel = 0;
+    this.forcedTrailLevel = 0;
     this.trailsOn = false;
   }
 
   // Off at level 0, so the trails cost nothing between screamers
   private updateTrails(delta: number): void {
-    const level = this.trailOverride.enabled
+    const gameplay = this.trailOverride.enabled
       ? this.trailOverride.level
       : this.trailLevel;
-    if (!this.trailSettings.enabled || level <= 0.001) {
+    const level = Math.max(
+      this.trailSettings.enabled ? gameplay : 0,
+      this.forcedTrailLevel
+    );
+    if (level <= 0.001) {
       this.trailsOn = false;
       return;
     }
@@ -525,6 +537,18 @@ export default class DollVision {
     return write;
   }
 
+  // One frame with the ghost trails and the game over pass on, so their shaders are compiled
+  // before the first screamer or death, then both are off again
+  public warmUp(camera: THREE.Camera): void {
+    this.trailLevel = 1;
+    // The trails are off by default (trailSettings.enabled): forced, they compile all the same
+    this.forcedTrailLevel = 1;
+    this.gameOver.progress = 0.01;
+    this.render(camera);
+    this.gameOver.progress = 0;
+    this.clearTrails();
+  }
+
   public render(camera: THREE.Camera): void {
     const { delta, elapsed } = this.experience.time;
     const renderer = this.renderer;
@@ -543,6 +567,7 @@ export default class DollVision {
     if (this.trailsOn) read = this.blendTrails(read);
 
     if (this.screamer.active) read = this.screamer.render(read, delta);
+    if (this.gameOver.progress > 0) read = this.gameOver.render(renderer, read);
 
     this.updateFinal(delta);
     this.finalMaterial.uniforms.tDiffuse.value = read.texture;
@@ -553,6 +578,7 @@ export default class DollVision {
   public destroy(): void {
     this.debugFolder?.dispose();
     this.screamer.destroy();
+    this.gameOver.destroy();
     this.eyes.dispose();
     this.trailQuad.dispose();
     this.trailMaterial.dispose();

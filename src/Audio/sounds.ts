@@ -92,12 +92,39 @@ const sounds = [
   },
   {
     name: "radio",
-    files: ["/sounds/ambience/radio.ogg"],
+    // radio.ogg (the old radio sound) now plays in the exit corridor, see corridorRadio
+    files: ["/sounds/ambience/violin.ogg"],
     bus: "ambience",
     volume: 1.0,
     loop: true,
     refDistance: 0.5,
     maxDistance: 3,
+  },
+  {
+    // Fades in instead of the house ambience once the player walks into the exit corridor
+    name: "corridorAmbience",
+    files: ["/sounds/ambience/corridor.ogg"],
+    bus: "ambience",
+    volume: 0.26,
+    loop: true,
+  },
+  {
+    // The exit corridor's lamp, on each outage of its flicker
+    name: "lampCrackle",
+    files: ["/sounds/ambience/light.ogg"],
+    bus: "sfx",
+    volume: 0.4,
+    refDistance: 2,
+    pitchVariation: 0.08,
+  },
+  {
+    // Played once from the far end of the exit corridor: the run ends with it
+    name: "corridorRadio",
+    files: ["/sounds/ambience/radio.ogg"],
+    bus: "ambience",
+    volume: 1.4,
+    // Heard from the corridor's entrance, 16 m away (inverse model: half as loud at 2 × refDistance)
+    refDistance: 8,
   },
   {
     name: "tv",
@@ -164,7 +191,8 @@ const sounds = [
     name: "breathing",
     files: ["/sounds/doll/breathing.ogg"],
     bus: "body",
-    volume: 0.3,
+    // About 10 dB under the racing heartbeat at full level, see GameAudio
+    volume: 0.65,
     loop: true,
   },
   {
@@ -173,7 +201,7 @@ const sounds = [
     name: "panicBreathing",
     files: ["/sounds/doll/panic_breathing.ogg"],
     bus: "body",
-    volume: 0.25,
+    volume: 0.55,
     loop: true,
   },
   {
@@ -286,12 +314,6 @@ const sounds = [
     files: ["/sounds/game/capture.ogg"],
     bus: "ui",
     volume: 1,
-  },
-  {
-    name: "victory",
-    files: ["/sounds/game/victory.ogg"],
-    bus: "ui",
-    volume: 0.8,
   },
 ] as const satisfies readonly SoundDefinition[];
 

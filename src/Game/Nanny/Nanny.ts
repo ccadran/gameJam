@@ -12,7 +12,7 @@ import type Senses from "../Senses/Senses";
 import type AcousticOcclusion from "../Audio/AcousticOcclusion";
 import SoundEmitter from "../../Audio/SoundEmitter";
 import NavGraph from "./NavGraph";
-import NannyBody, { type NannyClip } from "./NannyBody";
+import NannyBody, { type AttackBody, type NannyClip } from "./NannyBody";
 import NannyDebugView from "./NannyDebugView";
 import NannyDebugHud from "./NannyDebugHud";
 
@@ -26,11 +26,14 @@ const STUCK_RATIO = 0.25;
 const INVESTIGATE_PROGRESS_DISTANCE = 0.02;
 const WALKING_SPEED = 0.05;
 const INVESTIGATE_APPROACH_RATE = 1.25;
-const CAPTURE_MAX_TURN_TIME = 0.3;
-const CAPTURE_TURN_THRESHOLD = 8 * THREE.MathUtils.DEG2RAD;
-const CAPTURE_LEAN_TIME = 0.22;
-const CAPTURE_LEAN_ANGLE = 35 * THREE.MathUtils.DEG2RAD;
+const CAPTURE_TURN_RATE = 14;
+const CAPTURE_MAX_RUN_TIME = 0.8;
 const DOOR_LANE_ARRIVAL = 0.08;
+// A door her way goes through within this many waypoints ahead is never pushed shut: she would
+// only open it again
+const DOOR_PATH_LOOKAHEAD = 3;
+// How close to a doorway's middle (m) her way must cross it to count as going through it
+const DOORWAY_RADIUS = 0.9;
 const PATROL_ORDER = [
   "entrance",
   "living",
@@ -55,7 +58,7 @@ export default class Nanny extends EventEmitter<{
     height: 1.9,
     radius: 0.2,
     patrolSpeed: 0.7,
-    investigateSpeed: 1.4,
+    investigateSpeed: 3,
     turnSpeed: 160,
     // How fast her turning speed builds up and dies down, instead of snapping
     turnAcceleration: 5,
@@ -71,6 +74,8 @@ export default class Nanny extends EventEmitter<{
     hearingRadius: 4.5,
     killRadius: 1.4,
     contactRadius: 0.3,
+    // Where the doll stands in front of her when the attack starts: she runs at it up to here
+    captureDistance: 0.6,
     stepLoudness: 0.8,
     listenDuration: 2.1,
     listenCaptureGrace: 0.8,
@@ -84,12 +89,17 @@ export default class Nanny extends EventEmitter<{
     waypointJitter: 0.25,
     arriveDistance: 0.3,
     doorReach: 1,
+    // After she opens (closes) a door she won't close (open) it again before this long (s):
+    // whatever her rules say, a door can never flap. Doing the same again is fine (the players
+    // shut a door she had just opened: she opens it at once)
+    doorCooldown: 1.5,
     stuckDuration: 1.5,
     stepLength: 0.8,
     leanAngle: 25,
     leanSpeed: 3,
     screamMinInterval: 20,
     screamMaxInterval: 45,
+    scareGrace: 5,
   };
 
   // Debug switches to make solo playtests easier
@@ -101,10 +111,13 @@ export default class Nanny extends EventEmitter<{
     screams: true,
   };
 
+  // Once the players open the exit door she is never heard again this run, nor screams
+  public silenced = false;
   public readonly position = new THREE.Vector3();
   public yaw = 0;
   public state: NannyState = "patrol";
   public nextScreamIn = 0;
+  public scareGraceRemaining = 0;
   public readonly voice: SoundEmitter;
   public readonly object: THREE.Object3D;
   // Debug: she stands still, deaf and harmless, to look at the clips
@@ -144,14 +157,16 @@ export default class Nanny extends EventEmitter<{
   private pauseTime = 0;
   private listenTime = 0;
   private captureTime = -1;
-  private captureStartYaw = 0;
-  private captureTurn = 0;
-  private captureTurnTime = 0;
   private stuckTime = 0;
   private bestInvestigateDistance = Infinity;
   private retriedInvestigation = false;
   private listeningAfterBlockedInvestigation = false;
   private lockedInvestigationDoor: Door | null = null;
+  private clock = 0;
+  // When she last opened or closed each door (clock time) and which of the two, by index in
+  // doors.doors
+  private doorTouchedAt: Float64Array;
+  private doorOpenedLast: Uint8Array;
   private stepDistance = 0;
   private lean = 0;
   private speed = 0;
@@ -181,6 +196,8 @@ export default class Nanny extends EventEmitter<{
     this.senses = senses;
     this.acoustics = acoustics;
 
+    this.doorTouchedAt = new Float64Array(doors.doors.length).fill(-Infinity);
+    this.doorOpenedLast = new Uint8Array(doors.doors.length);
     this.graph = new NavGraph(house, collisions, doors.doors, {
       radius: this.settings.radius,
       height: this.settings.height,
@@ -196,7 +213,10 @@ export default class Nanny extends EventEmitter<{
         );
       });
     this.searchedRooms = new Uint8Array(this.graph.rooms.length);
-    this.body = new NannyBody();
+    this.body = new NannyBody(
+      this.experience.scene,
+      this.experience.resources.getGLTF("nanny")
+    );
     this.object = this.body.instance;
     this.voice = new SoundEmitter(this.object);
     this.setSpawn(house);
@@ -247,6 +267,7 @@ export default class Nanny extends EventEmitter<{
     hearing.addBinding(s, "hearingRadius", { min: 0, max: 20 });
     hearing.addBinding(s, "killRadius", { min: 0, max: 10 });
     hearing.addBinding(s, "contactRadius", { min: 0.1, max: 2 });
+    hearing.addBinding(s, "captureDistance", { min: 0.3, max: 1.5 });
     hearing.addBinding(s, "stepLoudness", { min: 0, max: 2 });
     hearing.addBinding(s, "listenDuration", { min: 0, max: 10 });
     hearing.addBinding(s, "listenDistance", { min: 0.3, max: 3 });
@@ -268,6 +289,7 @@ export default class Nanny extends EventEmitter<{
     movement.addBinding(s, "cornerRadius", { min: 0, max: 3 });
     movement.addBinding(s, "waypointJitter", { min: 0, max: 1 });
     movement.addBinding(s, "doorReach", { min: 0, max: 3 });
+    movement.addBinding(s, "doorCooldown", { min: 0, max: 5 });
     movement.addBinding(s, "stuckDuration", { min: 0.2, max: 5 });
     movement.addBinding(s, "stepLength", { min: 0.2, max: 2 });
     movement.addBinding(s, "leanAngle", { min: 0, max: 60 });
@@ -275,6 +297,15 @@ export default class Nanny extends EventEmitter<{
     const scream = this.debugFolder.addFolder({ title: "Scream" });
     scream.addBinding(s, "screamMinInterval", { min: 1, max: 120 });
     scream.addBinding(s, "screamMaxInterval", { min: 1, max: 120 });
+    scream.addBinding(s, "scareGrace", {
+      label: "scare grace (s)",
+      min: 0,
+      max: 30,
+    });
+    scream.addBinding(this, "scareGraceRemaining", {
+      label: "grace left",
+      readonly: true,
+    });
     scream.addButton({ title: "Scream now" }).on("click", () => {
       if (
         this.experience.game.phase !== "playing" ||
@@ -321,6 +352,9 @@ export default class Nanny extends EventEmitter<{
 
   public reset(position = this.spawnPosition): void {
     this.voice.stop();
+    this.silenced = false;
+    this.scareGraceRemaining = 0;
+    this.senses.eyes.scareHold = false;
     this.position.copy(position);
     this.previousPosition.copy(position);
     this.yaw = this.spawnYaw;
@@ -334,6 +368,7 @@ export default class Nanny extends EventEmitter<{
     this.stuckTime = 0;
     this.listeningAfterBlockedInvestigation = false;
     this.lockedInvestigationDoor = null;
+    this.doorTouchedAt.fill(-Infinity);
     this.listenTime = 0;
     this.captureTime = -1;
     this.pauseTime = 0;
@@ -399,7 +434,7 @@ export default class Nanny extends EventEmitter<{
       this.isInSameSpace(position)
     ) {
       if (this.listenTime >= this.settings.listenCaptureGrace)
-        this.startListenCapture(position);
+        this.startListenCapture();
       return;
     }
 
@@ -421,38 +456,74 @@ export default class Nanny extends EventEmitter<{
     }
   }
 
-  private startListenCapture(noise: THREE.Vector3): void {
-    this.captureStartYaw = this.yaw;
-    this.captureTurn = this.getTurnTo(
-      noise.x - this.position.x,
-      noise.z - this.position.z
-    );
-    const angle = Math.abs(this.captureTurn);
-    this.captureTurnTime =
-      angle > CAPTURE_TURN_THRESHOLD
-        ? (angle / Math.PI) * CAPTURE_MAX_TURN_TIME
-        : 0;
+  // She runs at the doll, turning to face it, until she is at `captureDistance`; then the attack
+  private startListenCapture(): void {
     this.captureTime = 0;
   }
 
   private updateListenCapture(delta: number): void {
     this.captureTime += delta;
-    const turnProgress =
-      this.captureTurnTime === 0
-        ? 1
-        : THREE.MathUtils.smoothstep(this.captureTime, 0, this.captureTurnTime);
-    this.stand();
-    this.yaw = this.captureStartYaw + this.captureTurn * turnProgress;
-    const leanProgress = THREE.MathUtils.smoothstep(
-      this.captureTime - this.captureTurnTime,
-      0,
-      CAPTURE_LEAN_TIME
+    const s = this.settings;
+    const dx = this.player.position.x - this.position.x;
+    const dz = this.player.position.z - this.position.z;
+    const distance = Math.hypot(dx, dz);
+    this.yaw +=
+      this.getTurnTo(dx, dz) * (1 - Math.exp(-CAPTURE_TURN_RATE * delta));
+    const step = Math.min(
+      s.investigateSpeed * delta,
+      Math.max(distance - s.captureDistance, 0)
     );
-    this.updateBody(delta, CAPTURE_LEAN_ANGLE * leanProgress);
-    if (leanProgress === 1) {
+    if (distance > 0) {
+      this.position.x += (dx / distance) * step;
+      this.position.z += (dz / distance) * step;
+    }
+    this.speed = delta > 0 ? step / delta : 0;
+    this.turn = 0;
+    this.yawVelocity = 0;
+    this.updateBody(delta);
+    if (
+      distance - step <= s.captureDistance + 1e-3 ||
+      this.captureTime >= CAPTURE_MAX_RUN_TIME
+    ) {
       this.captureTime = -1;
       this.experience.game.kill("caught");
     }
+  }
+
+  // Called by the death sequence once she has caught the doll: she is put in front of it, facing
+  // it, where the attack clip and the death camera expect it, and the clip is played from there
+  public beginAttack(): void {
+    const player = this.player.position;
+    const dx = player.x - this.position.x;
+    const dz = player.z - this.position.z;
+    if (dx !== 0 || dz !== 0) this.yaw = Math.atan2(-dx, -dz);
+    const distance = this.settings.captureDistance;
+    this.position.set(
+      player.x + Math.sin(this.yaw) * distance,
+      player.y,
+      player.z + Math.cos(this.yaw) * distance
+    );
+    this.captureTime = -1;
+    this.stand();
+    this.body.setPose(this.position, this.yaw, 0);
+  }
+
+  public updateAttack(time: number): void {
+    this.body.setPose(this.position, this.yaw, 0);
+    this.body.playAttack(time, this.yaw);
+  }
+
+  // Attack time at which her clip is held and she shakes the doll in place
+  public setAttackDebug(folder: FolderApi): void {
+    this.body.setAttackDebug(folder);
+  }
+
+  public get attackFreeze(): number {
+    return this.body.settings.attackFreeze;
+  }
+
+  public getAttackBody(out: AttackBody): void {
+    this.body.getAttackBody(out);
   }
 
   // Tested at head height so furniture doesn't count, only walls and closed doors
@@ -669,6 +740,7 @@ export default class Nanny extends EventEmitter<{
   public update(): void {
     const delta = this.time.delta;
     const s = this.settings;
+    this.clock += delta;
 
     if (this.frozen) {
       this.stand();
@@ -732,6 +804,7 @@ export default class Nanny extends EventEmitter<{
     }
     if (this.captureTime < 0 && !this.experience.debug.acousticsUi)
       this.checkPlayer(playerOnDifferentFloor);
+    this.updateScareGrace(delta);
     this.updateScream(delta, playerOnDifferentFloor);
 
     this.debugView?.update(this.position, s.hearingRadius, s.killRadius);
@@ -751,7 +824,7 @@ export default class Nanny extends EventEmitter<{
     this.yawVelocity = 0;
   }
 
-  private updateBody(delta: number, captureLean = 0): void {
+  private updateBody(delta: number): void {
     const s = this.settings;
     const leanTarget = this.state === "listen" ? 1 : 0;
     this.lean = THREE.MathUtils.damp(this.lean, leanTarget, s.leanSpeed, delta);
@@ -772,7 +845,8 @@ export default class Nanny extends EventEmitter<{
       (this.state === "search" && this.pauseTime > 0)
     ) {
       clip = "listen";
-    } else if (stepping > WALKING_SPEED) clip = "walk";
+    } else if (stepping > WALKING_SPEED)
+      clip = this.body.getLocomotionClip(stepping);
     this.body.animate(clip, stepping, delta);
     const ears = this.senses.ears;
     if (ears.phase === "scream") {
@@ -781,7 +855,7 @@ export default class Nanny extends EventEmitter<{
     this.body.setPose(
       this.position,
       this.yaw,
-      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD + captureLean,
+      this.lean * s.leanAngle * THREE.MathUtils.DEG2RAD,
       this.twist
     );
   }
@@ -976,11 +1050,15 @@ export default class Nanny extends EventEmitter<{
     toward = this.target,
     requireDirectRoute = false
   ): boolean {
-    for (const door of this.doors.doors) {
-      if (!door.isOpen || door.holdOpen) continue;
+    const doors = this.doors.doors;
+    for (let i = 0; i < doors.length; i++) {
+      const door = doors[i];
+      if (!door.isOpen || door.holdOpen || !this.canTouchDoor(i, false))
+        continue;
       if (!this.isDoorWithinReach(door)) continue;
       if (door.isCrossedBy(this.position, toward)) continue;
       if (!this.crossesLeaf(door, toward)) continue;
+      if (this.isDoorOnPathAhead(door)) continue;
       // Ignore moving leaves while ruling out walls or stairs between her and the noise.
       if (
         requireDirectRoute &&
@@ -988,9 +1066,38 @@ export default class Nanny extends EventEmitter<{
       )
         continue;
       door.close();
+      this.touchDoor(i, false);
       return true;
     }
     return false;
+  }
+
+  private canTouchDoor(index: number, opening: boolean): boolean {
+    if (this.doorOpenedLast[index] === (opening ? 1 : 0)) return true;
+    return this.clock - this.doorTouchedAt[index] >= this.settings.doorCooldown;
+  }
+
+  private touchDoor(index: number, opened: boolean): void {
+    this.doorTouchedAt[index] = this.clock;
+    this.doorOpenedLast[index] = opened ? 1 : 0;
+  }
+
+  // Her next few waypoints, not only the straight line to where she is heading (the noise she
+  // investigates may lie past the leaf while her way goes through the doorway)
+  private isDoorOnPathAhead(door: Door): boolean {
+    const waypoints = this.graph.waypoints;
+    let from = this.position;
+    let to = this.target;
+    const last = Math.min(
+      this.path.length - 1,
+      this.pathIndex + DOOR_PATH_LOOKAHEAD
+    );
+    for (let i = this.pathIndex; ; i++) {
+      if (door.isCrossedNear(from, to, DOORWAY_RADIUS)) return true;
+      if (i + 1 > last) return false;
+      from = to;
+      to = waypoints[this.path[i + 1]].position;
+    }
   }
 
   private crossesLeaf(door: Door, toward: THREE.Vector3): boolean {
@@ -1043,11 +1150,15 @@ export default class Nanny extends EventEmitter<{
 
   // Only the doorways her way goes through: a door she pushed shut beside her stays shut
   private openDoorsAhead(): void {
-    for (const door of this.doors.doors) {
-      if (door.isLocked || door.isOpen) continue;
+    const doors = this.doors.doors;
+    for (let i = 0; i < doors.length; i++) {
+      const door = doors[i];
+      if (door.isLocked || door.isOpen || !this.canTouchDoor(i, true)) continue;
       if (!this.isDoorWithinReach(door)) continue;
-      if (door.isCrossedBy(this.position, this.target))
+      if (door.isCrossedBy(this.position, this.target)) {
         door.open(this.position);
+        this.touchDoor(i, true);
+      }
     }
   }
 
@@ -1072,8 +1183,22 @@ export default class Nanny extends EventEmitter<{
     }
   }
 
+  private updateScareGrace(delta: number): void {
+    this.scareGraceRemaining =
+      this.state === "investigate"
+        ? this.settings.scareGrace
+        : Math.max(0, this.scareGraceRemaining - delta);
+    this.senses.eyes.scareHold = this.scareGraceRemaining > 0;
+  }
+
   private updateScream(delta: number, playerOnDifferentFloor: boolean): void {
-    if (this.state !== "patrol" || !this.abilities.screams) return;
+    if (
+      this.state !== "patrol" ||
+      !this.abilities.screams ||
+      this.silenced ||
+      this.scareGraceRemaining > 0
+    )
+      return;
 
     this.nextScreamIn = Math.max(0, this.nextScreamIn - delta);
     if (

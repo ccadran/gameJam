@@ -10,7 +10,7 @@ Complements [CLAUDE.md](../CLAUDE.md) (code reference). This file holds what the
 
 ## Status (14/12/2026)
 
-Done and merged into `dev`: input layer (keyboard, cabinet joysticks/buttons, P2 Arduino via Web Serial and via the cabinet launcher), player and collisions, doors and key, game loop (title, wake-up, death, victory, reset), senses + DOM overlay, audio engine and mix, nanny AI + animated model, the art team's house (`prepare_house.py`), debug panel (`H`).
+Done and merged into `dev`: input layer (keyboard, cabinet joysticks/buttons, P2 Arduino via Web Serial and via the cabinet launcher), player and collisions, doors and key, game loop (title, wake-up, death, reset), senses + DOM overlay, audio engine and mix, nanny AI + animated model, the art team's house (`prepare_house.py`), debug panel (`H`).
 
 Open PRs (check GitHub for the latest):
 

@@ -6,6 +6,7 @@ and .glb paths after --. The input file is kept as delivered by the art team.
 import hashlib
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 import bmesh
@@ -279,6 +280,25 @@ def set_cellar():
     shader.inputs["Emission Strength"].default_value = .38
 
 
+def set_exit_corridor():
+    # Beyond the exit door the art team's corridor ("Ending") is only a visible floor with a
+    # radio at its far end: walk on it, stay between its sides, and keep the nanny inside
+    remove("FLOOR_porch")
+    floor("FLOOR_porch", [quad(5.4, 22.76, -5.5, -3.4, 0)])
+    for name, lo, hi in (
+        ("South", (5.60, -5.60), (22.86, -5.49)),
+        ("North", (5.60, -3.40), (22.86, -3.29)),
+        ("End", (22.76, -5.60), (22.86, -3.29)),
+    ):
+        box(f"COL_corridor{name}", (*lo, 0), (*hi, 2.8))
+    doorway = box("COL_exitDoorway", (5.45, -4.95, 0), (5.75, -4.0, 2.1))
+    doorway["nannyOnly"] = True
+    doorway["acousticMaterial"] = "none"
+    radio = OBJECTS["Radio.002"]
+    corners = [radio.matrix_world @ Vector(v) for v in radio.bound_box]
+    marker("ENDING_radio", sum(corners, Vector()) / 8)
+
+
 def prepare_furniture():
     scene = bpy.context.scene
     bpy.context.view_layer.update()
@@ -330,29 +350,61 @@ def deduplicate_images():
             bpy.data.images.remove(image)
 
 
-def set_lights():
-    keep = {
-        "LIGHT_salon_lustre", "LIGHT_cuisine_suspendu", "LIGHT_entrance_suspendu",
-        "LIGHT_stairs_suspendu", "LIGHT_salleMannequin_suspendu", "LIGHT_bureau_chevetHigh",
-        "LIGHT_spawn_suspendu", "LIGHT_spawn_chevet", "LIGHT_nurse_suspendu.001",
-        "LIGHT_cave_suspendu", "LIGHT_cave_chevet",
-    }
-    for obj in list(MARKERS.objects):
-        if not obj.name.startswith("LIGHT_"):
+# Largest dimension of the objects using a texture (m) -> its maximum size (px). The props' 2048 px
+# atlases cost 16 MB of GPU memory each once decoded, for detail a 1.1 m tall doll can't see
+TEXTURE_LIMITS = ((0.5, 512), (2.5, 1024))
+# Seen in the doll's hand, right in front of the camera
+TEXTURE_CLOSE_UPS = ("KEY_",)
+IMAGE_EXTENSIONS = {"WEBP": "webp", "JPEG": "jpg", "PNG": "png"}
+
+
+def texture_limit(users):
+    if any(obj.name.startswith(TEXTURE_CLOSE_UPS) for obj in users):
+        return 1024
+    size = max(max(obj.dimensions) for obj in users)
+    for max_size, limit in TEXTURE_LIMITS:
+        if size <= max_size:
+            return limit
+    return None
+
+
+def downscale_textures():
+    users = {}
+    for obj in OBJECTS:
+        if obj.type != "MESH":
             continue
-        if obj.name not in keep:
-            remove(obj.name)
-        else:
+        for slot in obj.material_slots:
+            if not slot.material or not slot.material.use_nodes:
+                continue
+            for node in slot.material.node_tree.nodes:
+                if node.type == "TEX_IMAGE" and node.image:
+                    users.setdefault(node.image.name, set()).add(obj)
+    folder = Path(tempfile.mkdtemp())
+    for name, objects in users.items():
+        image = bpy.data.images[name]
+        limit = texture_limit(objects)
+        extension = IMAGE_EXTENSIONS.get(image.file_format)
+        width, height = image.size
+        if limit is None or extension is None or max(width, height) <= limit:
+            continue
+        scale = limit / max(width, height)
+        image.scale(max(1, round(width * scale)), max(1, round(height * scale)))
+        # Packing a scaled image would store it as PNG, several times heavier than the source
+        path = folder / f"{len(list(folder.iterdir()))}.{extension}"
+        image.save(filepath=str(path), quality=90)
+        resized = bpy.data.images.load(str(path))
+        resized.colorspace_settings.name = image.colorspace_settings.name
+        resized.alpha_mode = image.alpha_mode
+        image.user_remap(resized)
+        bpy.data.images.remove(image)
+        resized.name = name
+        resized.pack()
+
+
+def set_lights():
+    for obj in MARKERS.objects:
+        if obj.name.startswith("LIGHT_"):
             obj["castShadow"] = obj.name == "LIGHT_salon_lustre"
-    for name, position in (
-        ("LIGHT_upstairsHall", (1.05, -1.80, 5.38)),
-        ("LIGHT_upstairsLanding", (1.15, 4.20, 5.30)),
-        ("LIGHT_upstairsStairs", (4.67, 4.97, 5.37)),
-    ):
-        lamp = marker(name, position)
-        for key, value in dict(type="point", color="#ffd9a0", intensity=2.6,
-                               distance=5.5, flicker=False, castShadow=False).items():
-            lamp[key] = value
 
 
 def set_audio():
@@ -380,10 +432,12 @@ def main():
     set_title_camera()
     set_upstairs()
     set_cellar()
+    set_exit_corridor()
     prepare_furniture()
     set_lights()
     set_audio()
     deduplicate_images()
+    downscale_textures()
     bpy.context.view_layer.update()
     OBJECTS["CEILING_house"].hide_set(False)
     bpy.ops.file.pack_all()
