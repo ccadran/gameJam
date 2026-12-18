@@ -124,8 +124,10 @@ $font-menu: "Spectral", serif;
     opacity: 0;
     animation: none;
   }
+  // Hidden at once: the fade-out of its transition would show the needle at the very start
   .title-marker {
     opacity: 0;
+    transition: none !important;
   }
 }
 .title-marker {
